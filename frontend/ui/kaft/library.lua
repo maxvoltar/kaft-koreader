@@ -227,9 +227,8 @@ function Library:showAdd()
         tabs = self.fm.menu.tab_item_table
     end
     local options = {}
-    for _i, add in ipairs({ { "opds", _("OPDS catalog") }, { "cloudstorage", _("Cloud storage") },
-                            { "calibre", _("Calibre") }, { "news_downloader", _("News downloader") },
-                            { "wallabag", _("Wallabag") }, { "mass_storage_actions", _("USB storage") } }) do
+    for _i, add in ipairs({ { "opds", _("OPDS catalog") }, { "calibre", _("Calibre") },
+                            { "mass_storage_actions", _("USB storage") } }) do
         local item = Menus.pick(tabs, { add[1] })[1]
         if item then
             table.insert(options, { text = add[2], tap = function()
