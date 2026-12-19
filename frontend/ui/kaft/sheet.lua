@@ -6,11 +6,10 @@ The content keeps its widgets and behavior; only its place and frame change.
 
 local Blitbuffer = require("ffi/blitbuffer")
 local Geom = require("ui/geometry")
+local Kit = require("ui/kaft/kit")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local Screen = require("device").screen
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-
-local DIVIDER = Blitbuffer.COLOR_GRAY_D
 
 -- The paper: as wide as the screen, with the content in the middle.
 local Paper = WidgetContainer:extend{ pad = 0 }
@@ -33,7 +32,7 @@ function Sheet:paintTo(bb, x, y)
     if self.veil then
         bb:darkenRect(x, y, self.dimen.w, top, 0.3)
     elseif top > 0 then
-        bb:paintRect(x, y + top - 1, self.dimen.w, 1, DIVIDER)
+        bb:paintRect(x, y + top - 1, self.dimen.w, 1, Kit.DIVIDER)
     end
     self[1]:paintTo(bb, x, y + top)
 end

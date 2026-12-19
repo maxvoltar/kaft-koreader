@@ -171,6 +171,7 @@ end
 
 --- Updates the history list after renaming/moving a file.
 function ReadHistory:updateItem(file, new_filepath)
+    require("ui/kaft/hidden").moved(file, new_filepath)
     local index = self:getIndexByFile(file)
     if index then
         local item = self.hist[index]
@@ -183,6 +184,7 @@ end
 function ReadHistory:updateItems(files, new_path) -- files = { filepath = true, }
     local history_updated
     for file in pairs(files) do
+        require("ui/kaft/hidden").moved(file, new_path .. "/" .. (file:gsub(".*/", "")))
         local index = self:getIndexByFile(file)
         if index then
             local item = self.hist[index]
@@ -197,6 +199,7 @@ end
 
 --- Updates the history list after renaming/moving a folder.
 function ReadHistory:updateItemsByPath(old_path, new_path)
+    require("ui/kaft/hidden").moved(old_path, new_path)
     local old_path1 = old_path .. "/"
     local len1 = #old_path1
     local history_updated

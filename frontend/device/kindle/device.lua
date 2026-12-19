@@ -326,6 +326,7 @@ end
 --[[
 Test if a kindle device is flagged as a Special Offers device (i.e., ad supported) (FW >= 5.x)
 --]]
+local special_offers_unknown = true
 local function isSpecialOffers()
     -- Look at the current blanket modules to see if the SO screensavers are enabled...
     local haslipc, lipc = pcall(require, "liblipclua")
@@ -344,6 +345,7 @@ local function isSpecialOffers()
         logger.warn("could not get lipc property")
         return true
     end
+    special_offers_unknown = false
     if string.find(loaded_blanket_modules, "ad_screensaver") then
         is_so = true
     else
@@ -525,6 +527,9 @@ function Kindle:initNetworkManager(NetworkMgr)
     NetworkMgr.isWifiOn = NetworkMgr.sysfsWifiOn
     NetworkMgr.isConnected = NetworkMgr.ifHasAnAddress
 end
+
+-- Whether the above was a guess.
+Kindle.specialOffersUnknown = special_offers_unknown
 
 function Kindle:supportsScreensaver()
     if self.isSpecialOffers then

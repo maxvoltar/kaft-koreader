@@ -1177,6 +1177,7 @@ function FileManager:deleteFile(file, is_file)
             DocSettings.updateLocation(file) -- delete sdr
             ReadHistory:fileDeleted(file)
             ReadCollection:removeItem(file)
+            require("ui/kaft/hidden").moved(file)
             return true
         end
     else
@@ -1184,6 +1185,7 @@ function FileManager:deleteFile(file, is_file)
         if ok then
             ReadHistory:folderDeleted(file) -- will delete sdr
             ReadCollection:removeItemsByPath(file)
+            require("ui/kaft/hidden").moved(file)
             self.folder_shortcuts:updateItemsByPath(nil, file) -- will delete system folders in settings
             return true
         end
@@ -1202,6 +1204,7 @@ function FileManager:deleteSelectedFiles()
         if ok then
             BookList.resetBookInfoCache(file_abs_path)
             DocSettings.updateLocation(file_abs_path) -- delete sdr
+            require("ui/kaft/hidden").moved(file_abs_path)
             ok_files[orig_file] = true
             self.selected_files[orig_file] = nil
         end

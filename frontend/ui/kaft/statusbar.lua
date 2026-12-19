@@ -68,8 +68,11 @@ function StatusBar:paintTo(bb, x, y)
         local start, stop = left, right
         if s.battery and Device:hasBattery() then
             local powerd = Device:getPowerDevice()
-            left = left + Kit.icon(bb, Panel.batteryIcon(powerd), left, top, 18) + px(4)
-            left = left + Kit.text(bb, powerd:getCapacity() .. "%", left, cy, style) + gap
+            left = left + Kit.icon(bb, Panel.batteryIcon(powerd), left, top, 18)
+            if Panel.showBatteryPercent(true) then
+                left = left + px(4) + Kit.text(bb, powerd:getCapacity() .. "%", left + px(4), cy, style)
+            end
+            left = left + gap
         end
         if s.clock then
             left = left + Kit.text(bb, datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),

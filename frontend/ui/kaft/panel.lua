@@ -154,13 +154,21 @@ end
 Panel.batteryIcon = batteryIcon
 
 --- Battery, clock and Wi-Fi along the top.
+--- Whether the battery's percentage goes next to its icon: "always", "library" (not while reading) or "never".
+function Panel.showBatteryPercent(reading)
+    local show = G_reader_settings:readSetting("kaft_battery_percent") or "always"
+    return show == "always" or show == "library" and not reading
+end
+
 function Panel:drawStatusRow(bb)
     local pad, icon = px(16), px(18)
     local cy = pad + math.floor(icon / 2)
     if Device:hasBattery() then
         local powerd = Device:getPowerDevice()
         local w = Kit.icon(bb, batteryIcon(powerd), pad, pad, 18)
-        Kit.text(bb, powerd:getCapacity() .. "%", pad + w + px(4), cy, { style = "caption" })
+        if Panel.showBatteryPercent() then
+            Kit.text(bb, powerd:getCapacity() .. "%", pad + w + px(4), cy, { style = "caption" })
+        end
     end
     Kit.text(bb, datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
         self.w / 2, cy, { style = "caption", align = "center" })

@@ -8,6 +8,7 @@ already knows show at once and others are read in the background.
 local BookList = require("ui/widget/booklist")
 local DataStorage = require("datastorage")
 local Device = require("device")
+local Hidden = require("ui/kaft/hidden")
 local Kit = require("ui/kaft/kit")
 local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
@@ -96,8 +97,8 @@ function Books.info(file)
     return { title = title, author = author, raw = info }
 end
 
---- Sorts every book into reading, unread and finished.
-function Books.load()
+-- Every book: in the books folder, or opened from elsewhere.
+local function findAll()
     local files, seen = {}, {}
     local home = Books.home()
     if home then scan(home, 0, files) end
@@ -114,8 +115,21 @@ function Books.load()
             end
         end
     end
-    local shelves = { reading = {}, unread = {}, finished = {} }
+    return files, opened
+end
+
+local natural = sort.natsort_cmp()
+local function byTitle(a, b)
+    if a.title == b.title then return a.file < b.file end
+    return natural(a.title, b.title)
+end
+
+--- Sorts every book into reading, unread and finished. Hidden ones only count.
+function Books.load()
+    local files, opened = findAll()
+    local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
     for _, f in ipairs(files) do
+        if Hidden.is(f) then goto continue end
         local status = BookList.getBookStatus(f)
         local book = Books.info(f)
         book.file, book.time = f, opened[f] or 0
@@ -128,11 +142,7 @@ function Books.load()
             book.percent, book.pages = info.percent_finished or 0, info.pages
             table.insert(shelves.reading, book)
         end
-    end
-    local natural = sort.natsort_cmp()
-    local function byTitle(a, b)
-        if a.title == b.title then return a.file < b.file end
-        return natural(a.title, b.title)
+        ::continue::
     end
     local function byTime(a, b)
         if a.time == b.time then return byTitle(a, b) end
@@ -141,8 +151,21 @@ function Books.load()
     table.sort(shelves.reading, byTime)
     table.sort(shelves.finished, byTime)
     table.sort(shelves.unread, byTitle)
-    shelves.count = #files
     return shelves
+end
+
+--- Hidden books that are on the device, by title.
+function Books.hidden()
+    local books = {}
+    for file in pairs(Hidden.all()) do
+        if lfs.attributes(file, "mode") == "file" then
+            local book = Books.info(file)
+            book.file = file
+            table.insert(books, book)
+        end
+    end
+    table.sort(books, byTitle)
+    return books
 end
 
 -- Covers --------------------------------------------------------------------

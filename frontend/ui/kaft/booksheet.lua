@@ -3,6 +3,7 @@ What a long press on a book offers, and the book's details.
 ]]
 
 local Books = require("ui/kaft/books")
+local Hidden = require("ui/kaft/hidden")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
@@ -48,6 +49,11 @@ function BookSheet.show(fm, file, changed)
     if Books.isBook(file) then
         table.insert(options, { text = finished and _("Mark as reading") or _("Mark as finished"), tap = function()
             Books.setFinished(file, not finished)
+            changed()
+        end })
+        local hidden = Hidden.is(file)
+        table.insert(options, { text = hidden and _("Show in library") or _("Hide from library"), tap = function()
+            Hidden.set(file, not hidden)
             changed()
         end })
         table.insert(options, { text = _("Book details"), tap = function() BookSheet.details(file) end })

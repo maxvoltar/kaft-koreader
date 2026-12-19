@@ -24,10 +24,11 @@ end
 
 local Kit = {
     PAPER = gray(0),
-    PLATE = gray(1),
-    DIVIDER = gray(3),
-    TRACK = gray(4),
-    TERTIARY = gray(6),
+    -- Lighter than this, plates fade into the paper of a Kindle.
+    PLATE = gray(3),
+    DIVIDER = gray(4),
+    TRACK = gray(6),
+    TERTIARY = gray(7),
     SECONDARY = gray(10),
     STRONG = gray(13),
     INK = gray(15),
