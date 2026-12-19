@@ -41,6 +41,7 @@ local STYLES = {
     value = { "Medium", 15 },
     tile = { "SemiBold", 14 },
     body = { "Medium", 14 },
+    status = { "Regular", 14 },
     caption = { "SemiBold", 13 },
     small = { "Medium", 12 },
     key = { "Medium", 20 },

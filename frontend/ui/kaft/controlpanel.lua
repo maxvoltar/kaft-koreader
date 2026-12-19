@@ -1,11 +1,12 @@
 --[[--
-Control panel: brightness, warmth, sleep and inverted colors. Drops from the top.
+Control panel: brightness, warmth, sleep, inverted colors and Wi-Fi. Drops from the top.
 ]]
 
 local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
+local NetworkMgr = require("ui/network/manager")
 local Panel = require("ui/kaft/panel")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
@@ -31,6 +32,50 @@ function ControlPanel:changed()
     self:redraw("ui", Geom:new{ x = 0, y = 0, w = self.w, h = self.panel_h })
 end
 
+-- Wi-Fi takes a moment to switch; until then the tile shows what was asked for.
+function ControlPanel:wifiOn()
+    if self.wifi_wanted ~= nil then return self.wifi_wanted end
+    return NetworkMgr:isWifiOn()
+end
+
+function ControlPanel:wifiSettled()
+    self.wifi_wanted = nil
+    if not self.closed then self:redraw("ui", Geom:new{ x = 0, y = 0, w = self.w, h = self.panel_h }) end
+end
+ControlPanel.onNetworkConnected = ControlPanel.wifiSettled
+ControlPanel.onNetworkDisconnected = ControlPanel.wifiSettled
+
+function ControlPanel:toggleWifi()
+    local on = not self:wifiOn()
+    self.wifi_wanted = on
+    self:changed()
+    local function done() self:wifiSettled() end
+    if on then
+        NetworkMgr:toggleWifiOn(done, false, true)
+    else
+        NetworkMgr:toggleWifiOff(done, true)
+    end
+end
+
+--- Icon, the label broken after its first word and a status line, centred. Off: icon and status in gray.
+function ControlPanel:drawTile(bb, x, y, w, h, tile)
+    local ink = tile.on and Kit.PAPER or Kit.INK
+    local soft = tile.on and Kit.PAPER or Kit.SECONDARY
+    local lines = { { tile.text, "tile", ink } }
+    local first, rest = tile.text:match("^(%S+)%s+(.+)$")
+    if first and w < px(200) then lines = { { first, "tile", ink }, { rest, "tile", ink } } end
+    if tile.status then table.insert(lines, { tile.status, "status", soft }) end
+    local line = px(18)
+    local top = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
+    Kit.plate(bb, x, y, w, h, 8, tile.on and Kit.INK or Kit.PLATE)
+    Kit.icon(bb, tile.icon, x + (w - px(24)) / 2, top, 24, soft)
+    for i, l in ipairs(lines) do
+        Kit.text(bb, l[1], x + w / 2, top + px(24 + 8) + math.floor((i - 0.5) * line),
+            { style = l[2], color = l[3], align = "center", w = w - px(16) })
+    end
+    self:hit(x, y, w, h, tile.tap)
+end
+
 function ControlPanel:draw(bb)
     local pad, gap = px(16), px(8)
     local powerd = Device:getPowerDevice()
@@ -46,9 +91,15 @@ function ControlPanel:draw(bb)
         UIManager:broadcastEvent(Event:new("ToggleNightMode"))
         self:redraw("full")
     end })
+    if Device:hasWifiToggle() then
+        local on = self:wifiOn()
+        table.insert(tiles, { icon = on and "wifi-100" or "wifi-off", text = _("Wi-Fi"), on = on,
+            status = on and _("Enabled") or _("Disabled"), tap = function() self:toggleWifi() end })
+    end
 
     local tile_w = math.floor((self.w - 2 * pad - (#tiles - 1) * gap) / #tiles)
-    local tile_h = math.min(math.floor((self.w - 2 * pad - 2 * gap) / 3), px(104))
+    local tile_h = math.floor((self.w - 2 * pad - 2 * gap) / 3)
+    if self.w > self.h then tile_h = math.min(tile_h, px(104)) end
     local top = px(50)
     self.panel_h = top + rows * px(48) + tile_h + pad
     bb:paintRect(0, 0, self.w, self.panel_h, Kit.PAPER)
@@ -97,13 +148,7 @@ function ControlPanel:draw(bb)
     end
     for i, tile in ipairs(tiles) do
         local x = pad + (i - 1) * (tile_w + gap)
-        local ink = tile.on and Kit.PAPER or Kit.INK
-        Kit.plate(bb, x, y, tile_w, tile_h, 8, tile.on and Kit.INK or Kit.PLATE)
-        local cy = y + tile_h / 2
-        Kit.icon(bb, tile.icon, x + (tile_w - px(24)) / 2, cy - px(26), 24, ink)
-        Kit.text(bb, tile.text, x + tile_w / 2, cy + px(16),
-            { style = "tile", color = ink, align = "center", w = tile_w - px(16) })
-        self:hit(x, y, tile_w, tile_h, tile.tap)
+        self:drawTile(bb, x, y, tile_w, tile_h, tile)
     end
 end
 
