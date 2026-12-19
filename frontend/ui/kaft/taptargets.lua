@@ -108,15 +108,25 @@ function TapTargets:draw(bb)
     })
     local pad, gap, caption = px(32), px(16), px(8 + 20)
     local top = px(Panel.HEADER_H) + pad
-    local w = math.floor((self.w - 2 * pad - gap) / 2)
-    -- 2:3, unless the screen is too short for two of them
-    local h = math.min(math.floor(w * 1.5), math.floor((self.h - top - pad - gap) / 2) - caption)
+    -- Cards are 2:3 like a book, as large as fits: two by two, or side by side on a wide screen.
+    local across = self.w > self.h and 4 or 2
+    local down = 4 / across
+    local w = math.min(math.floor((self.w - 2 * pad - (across - 1) * gap) / across),
+        math.floor((math.floor((self.h - top - pad - (down - 1) * gap) / down) - caption) * 2 / 3))
+    local h = math.floor(w * 1.5)
+    -- Columns move apart when a name is wider than its card.
+    local column = w + gap
+    for _i, layout in ipairs(LAYOUTS) do
+        column = math.max(column, Kit.textWidth(layout.text, "label") + px(8))
+    end
+    column = math.min(column, math.floor(self.w / across))
+    local left = math.floor((self.w - across * column + column - w) / 2)
     local now = TapTargets.current()
     for i, layout in ipairs(LAYOUTS) do
-        local x = pad + (i - 1) % 2 * (w + gap)
-        local y = top + math.floor((i - 1) / 2) * (h + caption + gap)
+        local x = left + (i - 1) % across * column
+        local y = top + math.floor((i - 1) / across) * (h + caption + gap)
         self:drawCard(bb, x, y, w, h, layout, layout == now)
-        Kit.text(bb, layout.text, x + w / 2, y + h + px(8 + 10), { style = "label", align = "center", w = w })
+        Kit.text(bb, layout.text, x + w / 2, y + h + px(8 + 10), { style = "label", align = "center", w = column - px(4) })
         self:hit(x, y, w, h + caption, function()
             G_reader_settings:saveSetting("kaft_tap_targets", layout.id)
             if self.on_change then self.on_change() end

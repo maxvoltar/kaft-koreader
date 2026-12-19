@@ -640,7 +640,7 @@ end
 
 function ReaderMenu:advanced()
     local rolling = self.ui.rolling
-    self:push{ title = _("Advanced settings"), live = true, rows = function()
+    self:push{ title = _("Advanced settings"), rows = function()
         local rows = {
             { text = _("Status bar"), value = _("Customize"), tap = function() self:statusBar() end },
             { text = _("Page turning"), tap = function() self:pageTurning() end },
