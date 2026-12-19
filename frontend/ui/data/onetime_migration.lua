@@ -12,7 +12,7 @@ local util = require("util")
 local _ = require("gettext")
 
 -- Date at which the last migration snippet was added
-local CURRENT_MIGRATION_DATE = 20260804
+local CURRENT_MIGRATION_DATE = 20261219
 
 -- Retrieve the date of the previous migration, if any
 local last_migration_date = G_reader_settings:readSetting("last_migration_date", 0)
@@ -1030,6 +1030,37 @@ end
 if last_migration_date < 20260804 then
     logger.info("Performing one-time migration for 20260804")
     ffiUtil.purgeDir(DataStorage:getDataDir() .. "/frontend/apps/cloudstorage")
+end
+
+-- 20261219, Kaft: someone coming from plain KOReader has its old defaults saved. Switch the ones Kaft changes.
+if last_migration_date < 20261219 then
+    logger.info("Performing one-time migration for 20261219")
+
+    local footer = G_reader_settings:readSetting("footer")
+    if footer then
+        footer.all_at_once = true
+        footer.auto_refresh_time = true
+        footer.lock_tap = true
+        G_reader_settings:saveSetting("footer", footer)
+    end
+    G_reader_settings:delSetting("reader_footer_mode")
+
+    -- Corner taps turn pages, unless they were given another action.
+    local gestures_path = DataStorage:getSettingsDir() .. "/gestures.lua"
+    if lfs.attributes(gestures_path, "mode") == "file" then
+        local settings = LuaSettings:open(gestures_path)
+        local reader = settings:readSetting("gesture_reader")
+        if reader then
+            for corner, action in pairs({
+                tap_top_left_corner = "toggle_page_flipping",
+                tap_top_right_corner = "toggle_bookmark",
+                tap_left_bottom_corner = "toggle_frontlight",
+            }) do
+                if util.tableEquals(reader[corner], { [action] = true }) then reader[corner] = nil end
+            end
+            settings:flush()
+        end
+    end
 end
 
 -- We're done, store the current migration date
