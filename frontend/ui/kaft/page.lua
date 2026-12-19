@@ -1,0 +1,105 @@
+--[[--
+Full-screen Kaft list: header with a back arrow, rows that scroll on swipe.
+
+Levels are stacked inside one page: `push` opens a deeper one, Back returns.
+A level: { title, value, rows = function(page) return {...} end, right, empty = {icon, title, text} }
+]]
+
+local Panel = require("ui/kaft/panel")
+local Kit = require("ui/kaft/kit")
+local Rows = require("ui/kaft/rows")
+local px = Kit.px
+
+local Page = Panel:extend{
+    name = "kaft_page",
+    covers_fullscreen = true,
+    level = nil, -- first level
+    on_close = nil,
+}
+
+function Page:setup()
+    self.stack = { self.level }
+end
+
+function Page:current() return self.stack[#self.stack] end
+
+function Page:push(level)
+    table.insert(self.stack, level)
+    self:refresh()
+end
+
+function Page:back()
+    local level = self:current()
+    if level.on_back and level.on_back(self) then return end
+    if #self.stack > 1 then
+        table.remove(self.stack)
+        self:refresh()
+    else
+        self:close()
+        if self.on_close then self.on_close() end
+    end
+end
+
+--- Rebuilds the rows from their source and redraws.
+function Page:refresh(mode)
+    self:current().built = nil
+    self:redraw(mode or "ui")
+end
+
+function Page:draw(bb)
+    local level = self:current()
+    if not level.built then
+        level.built = level.rows(self)
+    end
+    local rows = level.built
+    bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
+    self:drawStatusRow(bb)
+    self:drawHeader(bb, {
+        title = level.title,
+        value = level.value,
+        left = { "chevron-left", function() self:back() end },
+        right = level.right,
+    })
+    local top, bottom = px(Panel.HEADER_H), self.h - (level.footer and px(40) or 0)
+    if #rows == 0 and level.empty then
+        self:drawEmpty(bb, top, bottom, unpack(level.empty))
+        return
+    end
+    local last = Rows.lastFirst(rows, self.w, bottom - top)
+    if level.start_at then -- open with this row in view
+        level.first = math.max(1, level.start_at - 2)
+        level.start_at = nil
+    end
+    level.first = math.min(math.max(level.first or 1, 1), last)
+    level.shown = Rows.scrolled(self, bb, rows, level.first, top, bottom)
+    level.last_first = last
+    if level.footer then
+        Kit.text(bb, level.footer, self.w / 2, self.h - px(20),
+            { style = "small", color = Kit.SECONDARY, align = "center", w = self.w - px(32) })
+    end
+end
+
+function Page:onSwiped(direction, distance)
+    local level = self:current()
+    if direction == "east" then
+        self:back()
+        return
+    end
+    if not level.last_first then return end
+    local n = level.shown
+    if distance > 0 then
+        n = math.min(math.max(math.floor(distance / px(57)), 1), level.shown)
+    end
+    local first = level.first
+    if direction == "north" then
+        first = math.min(first + n, level.last_first)
+    elseif direction == "south" then
+        first = math.max(first - n, 1)
+    end
+    if first ~= level.first then
+        level.first = first
+        self:redraw("ui")
+    end
+end
+
+return Page

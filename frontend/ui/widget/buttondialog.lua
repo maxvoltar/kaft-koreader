@@ -172,12 +172,12 @@ function ButtonDialog:init()
         self.title_group = VerticalSpan:new{}
         title_group_height = 0
     end
-    self.top_to_content_offset = Size.padding.buttontable + Size.margin.default + title_group_height
+    self.top_to_content_offset = Size.padding.buttontable + Size.padding.buttongap + Size.margin.default + title_group_height
 
     -- If the ButtonTable ends up being taller than the screen, wrap it inside a ScrollableContainer.
     -- Ensure some small top and bottom padding, so the scrollbar stand out, and some outer margin
     -- so the this dialog does not take the full height and stand as a popup.
-    local max_height = Screen:getHeight() - 2*Size.padding.buttontable - 2*Size.margin.default - title_group_height
+    local max_height = Screen:getHeight() - 2*Size.padding.buttontable - 2*Size.padding.buttongap - 2*Size.margin.default - title_group_height
     local height = self.buttontable:getSize().h
     local scontainer, scrollbar_width
     if height > max_height then
@@ -241,11 +241,7 @@ function ButtonDialog:init()
             background = Blitbuffer.COLOR_WHITE,
             bordersize = Size.border.window,
             radius = Size.radius.window,
-            padding = Size.padding.button,
-            -- No padding at top or bottom to make all buttons
-            -- look the same size
-            padding_top = 0,
-            padding_bottom = 0,
+            padding = Size.padding.buttongap, -- Kaft: the pills stay clear of the window's edge
             VerticalGroup:new{
                 self.title_group,
                 separator,

@@ -1,6 +1,5 @@
 local BookList = require("ui/widget/booklist")
 local BookStatusWidget = require("ui/widget/bookstatuswidget")
-local ButtonDialog = require("ui/widget/buttondialog")
 local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
@@ -57,72 +56,31 @@ function ReaderStatus:onEndOfBook()
     local settings = G_reader_settings:readSetting("end_document_action") or "pop-up"
     local top_widget = UIManager:getTopmostVisibleWidget() or {}
     if settings == "pop-up" and top_widget.name ~= "end_document" then
-        local button_dialog
-        local buttons = {
-            {
-                {
-                    text_func = function()
-                        local status = self.ui.doc_settings:readSetting("summary").status
-                        return status == "complete" and _("Mark as reading") or _("Mark as finished")
-                    end,
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:markBook()
-                    end,
-                },
-                {
-                    text = _("Book status"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:onShowBookStatus()
-                    end,
-                },
-
-            },
-            {
-                {
-                    text = _("Go to beginning"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self.ui.gotopage:onGoToBeginning()
-                    end,
-                },
-                {
-                    text = _("Open next file"),
-                    enabled = next_file_enabled,
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:onOpenNextOrPreviousFileInFolder()
-                    end,
-                },
-            },
-            {
-                {
-                    text = _("Delete file"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:deleteFile()
-                    end,
-                },
-                {
-                    text = _("File browser"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        -- Ditto
-                        UIManager:nextTick(function()
-                            self:openFileBrowser()
-                        end)
-                    end,
-                },
-            },
+        -- Kaft: a sheet at the bottom, closed by tapping the page.
+        local finished = self.ui.doc_settings:readSetting("summary").status == "complete"
+        local options = {
+            { text = finished and _("Mark as reading") or _("Mark as finished"), tap = function()
+                self:markBook()
+            end },
+            { text = _("Back to the library"), tap = function()
+                -- Ditto
+                UIManager:nextTick(function()
+                    self:openFileBrowser()
+                end)
+            end },
+            { text = _("Open next file"), disabled = not next_file_enabled, tap = function()
+                self:onOpenNextOrPreviousFileInFolder()
+            end },
+            { text = _("Go to beginning"), tap = function() self.ui.gotopage:onGoToBeginning() end },
+            { text = _("Book status"), tap = function() self:onShowBookStatus() end },
+            { text = _("Remove from device"), icon = "trash", tap = function() self:deleteFile() end },
         }
-        button_dialog = ButtonDialog:new{
+        require("ui/kaft/picker").show{
             name = "end_document",
-            title = _("You've reached the end of the document.\nWhat would you like to do?"),
-            title_align = "center",
-            buttons = buttons,
+            title = _("You've reached the end"),
+            subtitle = self.ui.doc_props.display_title,
+            options = options,
         }
-        UIManager:show(button_dialog)
     elseif settings == "book_status" then
         self:onShowBookStatus()
     elseif settings == "next_file" then

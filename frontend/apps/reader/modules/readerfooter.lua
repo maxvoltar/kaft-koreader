@@ -477,7 +477,7 @@ local ReaderFooter = WidgetContainer:extend{
 ReaderFooter.default_settings = {
     disable_progress_bar = false, -- enable progress bar by default
     chapter_progress_bar = false, -- the whole book
-    all_at_once = false,
+    all_at_once = true,
     reclaim_height = false,
     toc_markers = true,
     page_progress = true,
@@ -517,11 +517,11 @@ ReaderFooter.default_settings = {
     progress_bar_position = "alongside",
     bottom_horizontal_separator = false,
     align = "center",
-    auto_refresh_time = false,
+    auto_refresh_time = true,
     progress_style_thin_height = 3, -- unscaled_size_check: ignore
     progress_style_thick_height = 7, -- unscaled_size_check: ignore
     hide_empty_generators = false,
-    lock_tap = false,
+    lock_tap = true,
     items_separator = "bar",
     progress_pct_format = "0",
     pages_left_includes_current_page = false,
@@ -819,6 +819,8 @@ function ReaderFooter:updateFooterContainer()
         padding = 0,
         padding_bottom = self.bottom_padding,
     }
+    -- Kaft draws its own status bar in the footer's place.
+    self.footer_content = require("ui/kaft/statusbar"):new{ footer = self }
 
     self.footer_positioner = BottomContainer:new{
         dimen = Geom:new(),
@@ -858,6 +860,7 @@ function ReaderFooter:rescheduleFooterAutoRefreshIfNeeded()
     if not self.autoRefreshFooter then
         -- Create this function the first time we're called
         self.autoRefreshFooter = function()
+            if not self.ui.document then return end -- the book was closed meanwhile
             -- Only actually repaint the footer if nothing's being shown over ReaderUI (#6616)
             -- (We want to avoid the footer to be painted over a widget covering it - we would
             -- be fine refreshing it if the widget is not covering it, but this is hard to

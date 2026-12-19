@@ -1,0 +1,279 @@
+--[[--
+Kaft's home screen: what you are reading, and shelves for unread and finished books.
+]]
+
+local BookSheet = require("ui/kaft/booksheet")
+local Books = require("ui/kaft/books")
+local ControlPanel = require("ui/kaft/controlpanel")
+local Kit = require("ui/kaft/kit")
+local Menus = require("ui/kaft/menus")
+local Panel = require("ui/kaft/panel")
+local Picker = require("ui/kaft/picker")
+local Rows = require("ui/kaft/rows")
+local UIManager = require("ui/uimanager")
+local T = require("ffi/util").template
+local _ = require("gettext")
+local px = Kit.px
+
+local TABS = { "reading", "unread", "finished" }
+local BAND = 72
+
+local Library = Panel:extend{
+    name = "kaft_library",
+    covers_fullscreen = true,
+    tab = 1,
+    front = 1,
+    first = 1,
+    fm = nil,
+}
+
+function Library:setup()
+    self.books = Books.load()
+end
+
+--- Reads the shelves again, after books changed.
+function Library:reload()
+    if self.closed then return end
+    self.books = Books.load()
+    self.front = math.max(1, math.min(self.front, #self.books.reading))
+    self:redraw("ui")
+end
+
+function Library:draw(bb)
+    local key = TABS[self.tab]
+    local shelf = self.books[key]
+    bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
+    self:drawStatusRow(bb)
+    self:drawHeader(bb, {
+        title = "Kaft",
+        left = { "logo" },
+        right = {
+            { "add", function() self:showAdd() end }, "|",
+            { "settings", function()
+                require("ui/kaft/settings").show(self.fm, function() self:reload() end)
+            end },
+            { "frontlight", ControlPanel.show },
+        },
+        divider = key ~= "reading" and #shelf > 0,
+    })
+    local top, bottom = px(Panel.HEADER_H), self.h - px(BAND)
+    if self.books.count == 0 then
+        self:drawEmpty(bb, top, bottom, "empty-book", _("Welcome to Kaft"),
+            T(_("Copy books to the folder \"%1\" on this device and they show up here."), Books.home():match("[^/]+$") or "/"))
+    elseif #shelf == 0 then
+        local empty = ({
+            reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
+            unread = { "empty-unread", _("No unread books"), _("Books you have not opened yet show up here") },
+            finished = { "empty-finished", _("No finished books"), _("Books you finish show up here") },
+        })[key]
+        self:drawEmpty(bb, top, bottom, unpack(empty))
+    elseif key == "reading" then
+        self:drawShelf(bb, shelf, top, bottom)
+    elseif G_reader_settings:readSetting("kaft_library_view") == "grid" then
+        self:drawGrid(bb, shelf, top, bottom)
+    else
+        self:drawList(bb, shelf, top, bottom)
+    end
+    if key ~= "reading" and #shelf > 0 then
+        bb:paintRect(0, bottom, self.w, px(BAND), Kit.PAPER)
+    end
+    self:drawSegments(bb, px(16), bottom + px(16), self.w - px(32),
+        { _("Reading"), _("Unread"), _("Finished") }, self.tab, function(i)
+            if i == self.tab then return end
+            self.tab, self.first = i, 1
+            self:redraw("ui")
+        end)
+    UIManager:nextTick(function()
+        Books.fetchWanted(function() self:reload() end)
+    end)
+end
+
+function Library:drawShelf(bb, shelf, top, bottom)
+    local book = shelf[self.front]
+    local text_w = math.min(self.w - px(64), px(340))
+    local title_style = { style = "title", align = "center", line = 24, lines = 2 }
+    local title_h = Kit.paragraphHeight(book.title, text_w, title_style)
+    local below = px(16 + 8 + 16 + 4 + 18) + title_h + (book.author and px(24) or 0)
+    local ch = math.min(bottom - top - below - px(16), math.floor(self.w * 0.56 * 1.5))
+    local cw = math.floor(ch * 183 / 275)
+    local x = math.floor((self.w - cw) / 2)
+    local y = top + math.floor((bottom - top - ch - below) / 2)
+
+    -- Neighbours behind the front cover, furthest first.
+    for d = 2, 1, -1 do
+        local w, h = math.floor(cw * (d == 1 and 162 or 141) / 183), math.floor(ch * (d == 1 and 243 or 211) / 275)
+        local out, fade = math.floor(cw * 53 * d / 183), d * 0.25
+        local ny = y + math.floor((ch - h) / 2)
+        if shelf[self.front - d] then
+            Books.drawCover(bb, shelf[self.front - d].file, x - out, ny, w, h, 8, fade)
+        end
+        if shelf[self.front + d] then
+            Books.drawCover(bb, shelf[self.front + d].file, x + cw + out - w, ny, w, h, 8, fade)
+        end
+    end
+    Books.drawCover(bb, book.file, x, y, cw, ch, 8)
+    if self.front > 1 then self:hit(0, top, x, bottom - top, function() self:step(-1) end) end
+    if self.front < #shelf then self:hit(x + cw, top, self.w - x - cw, bottom - top, function() self:step(1) end) end
+    self:hit(x, y, cw, ch, function() Library.open(self.fm, book.file) end, { hold = function()
+        BookSheet.show(self.fm, book.file, function() self:reload() end)
+    end })
+
+    y = y + ch + px(16)
+    Kit.progress(bb, x, y, cw, px(8), book.percent)
+    y = y + px(8 + 16)
+    y = y + Kit.paragraph(bb, book.title, math.floor((self.w - text_w) / 2), y, text_w, title_style)
+    if book.author then
+        Kit.text(bb, book.author, self.w / 2, y + px(14),
+            { style = "body", color = Kit.SECONDARY, align = "center", w = text_w })
+        y = y + px(24)
+    end
+    local percent = math.floor(book.percent * 100 + 0.5)
+    local where = percent .. "%"
+    if book.pages then
+        where = T(_("Page %1 of %2 (%3%)"), math.max(1, math.floor(book.percent * book.pages + 0.5)), book.pages, percent)
+    end
+    Kit.text(bb, where, self.w / 2, y + px(4 + 9), { style = "caption", align = "center", w = text_w })
+end
+
+function Library:step(by)
+    local front = math.min(math.max(self.front + by, 1), #self.books.reading)
+    if front ~= self.front then
+        self.front = front
+        self:redraw("ui")
+    end
+end
+
+function Library:bookActions(book)
+    return function() Library.open(self.fm, book.file) end,
+        function() BookSheet.show(self.fm, book.file, function() self:reload() end) end
+end
+
+function Library:drawList(bb, shelf, top, bottom)
+    local rows = {}
+    for i, book in ipairs(shelf) do
+        local tap, hold = self:bookActions(book)
+        rows[i] = { kind = "book", text = book.title, author = book.author, tap = tap, hold = hold,
+            cover = function(target, x, y, w, h) Books.drawCover(target, book.file, x, y, w, h, 4) end }
+    end
+    self.last_first = Rows.lastFirst(rows, self.w, bottom - top)
+    self.first = math.min(self.first, self.last_first)
+    self.shown = Rows.scrolled(self, bb, rows, self.first, top, bottom)
+    self.row_h, self.columns = px(77), 1
+end
+
+function Library:drawGrid(bb, shelf, top, bottom)
+    local pad, cols = px(16), self.w > self.h and 5 or 3
+    local cw = math.floor((self.w - (cols + 1) * pad) / cols)
+    local ch = math.floor(cw * 1.5)
+    local cell = ch + px(8 + 20 + 20) + pad
+    local total = math.ceil(#shelf / cols)
+    local fit = math.max(1, math.floor((bottom - top) / cell))
+    self.last_first = math.max(1, total - fit + 1)
+    self.first = math.min(self.first, self.last_first)
+    self.shown, self.row_h, self.columns = fit, cell, cols
+    local y = top + pad
+    for line = self.first, total do
+        if y >= bottom then break end
+        for c = 1, cols do
+            local book = shelf[(line - 1) * cols + c]
+            if book then
+                local x = pad + (c - 1) * (cw + pad)
+                local tap, hold = self:bookActions(book)
+                Books.drawCover(bb, book.file, x, y, cw, ch, 8)
+                Kit.text(bb, book.title, x + cw / 2, y + ch + px(18), { style = "tile", align = "center", w = cw })
+                Kit.text(bb, book.author, x + cw / 2, y + ch + px(38),
+                    { style = "body", color = Kit.SECONDARY, align = "center", w = cw })
+                self:hit(x, y, cw, math.min(cell, bottom - y), tap, { hold = hold })
+            end
+        end
+        y = y + cell
+    end
+end
+
+function Library:onSwiped(direction, distance)
+    if TABS[self.tab] == "reading" then
+        if direction == "west" or direction == "north" then self:step(1)
+        elseif direction == "east" or direction == "south" then self:step(-1) end
+        return
+    end
+    if #self.books[TABS[self.tab]] == 0 then return end
+    local n = self.shown
+    if distance > 0 then n = math.min(math.max(math.floor(distance / self.row_h), 1), math.max(self.shown, 1)) end
+    local first = self.first
+    if direction == "north" then first = math.min(first + n, self.last_first)
+    elseif direction == "south" then first = math.max(first - n, 1) end
+    if first ~= self.first then
+        self.first = first
+        self:redraw("ui")
+    end
+end
+
+--- Ways to get books onto the device that KOReader has here.
+function Library:showAdd()
+    local tabs = self.fm.menu.tab_item_table
+    if not tabs then
+        self.fm.menu:setUpdateItemTable()
+        tabs = self.fm.menu.tab_item_table
+    end
+    local options = {}
+    for _i, add in ipairs({ { "opds", _("OPDS catalog") }, { "cloudstorage", _("Cloud storage") },
+                            { "calibre", _("Calibre") }, { "news_downloader", _("News downloader") },
+                            { "wallabag", _("Wallabag") }, { "mass_storage_actions", _("USB storage") } }) do
+        local item = Menus.pick(tabs, { add[1] })[1]
+        if item then
+            table.insert(options, { text = add[2], tap = function()
+                if item.sub_item_table or item.sub_item_table_func then
+                    UIManager:show(require("ui/kaft/page"):new{
+                        level = Menus.level(add[2], item),
+                        on_close = function() self:reload() end,
+                    }, "ui")
+                elseif item.callback then
+                    item.callback()
+                end
+            end })
+        end
+    end
+    Picker.show{ title = _("Add books"),
+        text = #options == 0 and _("Copy books to this device from a computer.") or nil, options = options }
+end
+
+-- Home has nowhere to go back to.
+function Library:back()
+    if self.tab ~= 1 then
+        self.tab, self.first = 1, 1
+        self:redraw("ui")
+    end
+end
+
+-- Coming back from sleep: battery and clock moved on.
+function Library:onResume()
+    self:redraw("ui")
+end
+
+function Library.open(fm, file)
+    if not require("document/documentregistry"):hasProvider(file, nil, true) then
+        Picker.show{ title = _("This file can't be opened"), text = file:match("[^/]+$"), options = {} }
+        return
+    end
+    fm:openFile(file)
+end
+
+--- Puts the library on top of the file manager.
+function Library.show(fm)
+    if Library.instance then return end
+    fm.is_always_active = true -- device keys and gestures keep working
+    Library.instance = Library:new{ fm = fm }
+    UIManager:show(Library.instance, "full")
+end
+
+function Library:onCloseWidget()
+    Library.instance = nil
+end
+
+--- The file manager goes away, and the library with it.
+function Library.hide()
+    local library = Library.instance
+    if library then library:close() end
+end
+
+return Library

@@ -1,0 +1,265 @@
+--[[--
+Base of every Kaft screen, sheet and panel.
+
+A panel draws itself in `draw(bb)` and calls `hit` for whatever can be touched,
+so what you see and what reacts always match.
+]]
+
+local Device = require("device")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local Kit = require("ui/kaft/kit")
+local NetworkMgr = require("ui/network/manager")
+local UIManager = require("ui/uimanager")
+local datetime = require("datetime")
+local Screen = Device.screen
+local px = Kit.px
+
+local Panel = InputContainer:extend{
+    name = "kaft_panel",
+    disable_double_tap = true,
+    STATUS_H = 42,
+    HEADER_H = 91,
+}
+
+function Panel:init()
+    self.hits = {}
+    if Device:isTouchDevice() then
+        local function full() return Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() } end
+        for event, ges in pairs({ Tap = "tap", Hold = "hold", Swipe = "swipe", Pan = "pan",
+                                  PanRelease = "pan_release", HoldRelease = "hold_release" }) do
+            self.ges_events["Kaft" .. event] = { GestureRange:new{ ges = ges, range = full } }
+        end
+    end
+    if Device:hasKeys() then
+        self.key_events.KaftBack = { { Device.input.group.Back } }
+        self.key_events.KaftNext = { { Device.input.group.PgFwd } }
+        self.key_events.KaftPrev = { { Device.input.group.PgBack } }
+    end
+    self:measure()
+    self:setup()
+end
+
+function Panel:measure()
+    self.w, self.h = Screen:getWidth(), Screen:getHeight()
+    self.dimen = Geom:new{ x = 0, y = 0, w = self.w, h = self.h }
+end
+
+function Panel:setup() end
+function Panel:draw(bb) end -- luacheck: ignore 212
+
+function Panel:paintTo(bb)
+    self.hits = {}
+    self:draw(bb)
+end
+
+--- Registers a touch area. opts: hold (function), drag (function called with each x)
+function Panel:hit(x, y, w, h, tap, opts)
+    table.insert(self.hits, { x = x, y = y, w = w, h = h, tap = tap, opts = opts or {} })
+end
+
+function Panel:hitAt(pos, what)
+    for i = #self.hits, 1, -1 do
+        local r = self.hits[i]
+        if pos.x >= r.x and pos.x < r.x + r.w and pos.y >= r.y and pos.y < r.y + r.h
+                and (not what or r[what] or r.opts[what]) then
+            return r
+        end
+    end
+end
+
+--- Redraws the panel; region is the part of the screen that changed.
+function Panel:redraw(mode, region)
+    UIManager:setDirty(self, mode or "ui", region)
+end
+
+function Panel:close(mode)
+    self.closed = true
+    UIManager:close(self, mode or "ui")
+end
+
+function Panel:onKaftTap(_, ges)
+    local r = self:hitAt(ges.pos, "tap")
+    if r then
+        r.tap(ges.pos)
+    else
+        self:onOutside(ges.pos)
+    end
+    return true
+end
+
+function Panel:onKaftHold(_, ges)
+    local r = self:hitAt(ges.pos, "hold")
+    if r then r.opts.hold(ges.pos) end
+    return true
+end
+
+function Panel:onKaftHoldRelease() return true end
+
+function Panel:onKaftPan(_, ges)
+    if not self.dragging then
+        local start = ges.start_pos or ges.pos
+        local r = self:hitAt(start, "drag")
+        self.dragging = r or { opts = {} }
+    end
+    if self.dragging.opts.drag then self.dragging.opts.drag(ges.pos.x, false) end
+    return true
+end
+
+function Panel:onKaftPanRelease(_, ges)
+    local r = self.dragging
+    self.dragging = nil
+    if r and r.opts.drag then r.opts.drag(ges.pos.x, true) end
+    return true
+end
+
+function Panel:onKaftSwipe(_, ges)
+    local r = self.dragging
+    self.dragging = nil
+    if not (r and r.opts.drag) then
+        r = self:hitAt(ges.pos, "drag")
+    end
+    if r and r.opts.drag and (ges.direction == "east" or ges.direction == "west") then
+        local end_x = ges.end_pos and ges.end_pos.x
+            or ges.pos.x + (ges.direction == "east" and ges.distance or -ges.distance)
+        r.opts.drag(end_x, true)
+        return true
+    end
+    self:onSwiped(ges.direction, ges.distance, ges.pos)
+    return true
+end
+
+function Panel:onSwiped() end
+function Panel:onOutside() end
+function Panel:onKaftBack() self:back() return true end
+function Panel:onKaftNext() self:onSwiped("north", 0, { x = 0, y = 0 }) return true end
+function Panel:onKaftPrev() self:onSwiped("south", 0, { x = 0, y = 0 }) return true end
+function Panel:back() self:close() end
+
+-- The screen was rotated or resized.
+function Panel:onSetDimensions()
+    self:measure()
+    self:redraw("full")
+end
+
+-- Shared bands --------------------------------------------------------------
+
+local function batteryIcon(powerd)
+    if powerd:isCharging() then return "battery-charging" end
+    local c = powerd:getCapacity()
+    return c > 87 and "battery-100" or c > 62 and "battery-75" or c > 37 and "battery-50"
+        or c > 12 and "battery-25" or "battery-00"
+end
+Panel.batteryIcon = batteryIcon
+
+--- Battery, clock and Wi-Fi along the top.
+function Panel:drawStatusRow(bb)
+    local pad, icon = px(16), px(18)
+    local cy = pad + math.floor(icon / 2)
+    if Device:hasBattery() then
+        local powerd = Device:getPowerDevice()
+        local w = Kit.icon(bb, batteryIcon(powerd), pad, pad, 18)
+        Kit.text(bb, powerd:getCapacity() .. "%", pad + w + px(4), cy, { style = "caption" })
+    end
+    Kit.text(bb, datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
+        self.w / 2, cy, { style = "caption", align = "center" })
+    local right = self.w - pad - icon
+    if Device:hasWifiToggle() then
+        local on = NetworkMgr:isWifiOn()
+        Kit.icon(bb, on and (NetworkMgr:isConnected() and "wifi-100" or "wifi-00") or "wifi-off", right, pad, 18)
+        right = right - icon - px(8)
+    end
+    if Screen.night_mode then
+        Kit.icon(bb, "moon", right, pad, 18)
+    end
+end
+
+--- Title row under the status row.
+-- opts: title, left = {icon, fn}, right = { {icon, fn} or "|", ... } left to right, center, value, divider
+function Panel:drawHeader(bb, opts)
+    local y, box = px(Panel.STATUS_H), px(40)
+    local cy = y + math.floor(box / 2)
+    local inset = math.floor((box - px(24)) / 2)
+    local x = px(16)
+    if opts.left then
+        Kit.icon(bb, opts.left[1], px(8) + inset, y + inset, 24)
+        if opts.left[2] then
+            self:hit(0, y - px(4), px(52), box + px(8), opts.left[2])
+        end
+        x = px(52)
+    end
+    local right = self.w - px(8)
+    for i = #(opts.right or {}), 1, -1 do
+        local item = opts.right[i]
+        if item == "|" then
+            right = right - px(9)
+            bb:paintRect(right, cy - px(12), px(1), px(24), Kit.DIVIDER)
+            right = right - px(8)
+        else
+            right = right - box
+            Kit.icon(bb, item[1], right + inset, y + inset, 24)
+            self:hit(right, y - px(4), box, box + px(8), item[2])
+        end
+    end
+    if opts.value then
+        right = self.w - px(16)
+        right = right - Kit.text(bb, opts.value, right, cy,
+            { style = "heading", color = Kit.SECONDARY, align = "right", w = math.floor(self.w / 2) }) - px(12)
+    end
+    if opts.center then
+        local room = 2 * math.min(self.w / 2 - x, right - self.w / 2)
+        Kit.text(bb, opts.title, self.w / 2, cy, { style = "title", align = "center", w = math.floor(room) })
+    else
+        Kit.text(bb, opts.title, x, cy, { style = "title", w = right - x })
+    end
+    if opts.divider ~= false then
+        Kit.divider(bb, 0, px(Panel.HEADER_H) - px(1), self.w)
+    end
+end
+
+--- Three way switch and the like: outer corners round, 2 px gaps.
+function Panel:drawSegments(bb, x, y, w, labels, current, fn)
+    local gap, h, n = px(2), px(40), #labels
+    for i, label in ipairs(labels) do
+        local x0 = x + math.floor((w + gap) * (i - 1) / n)
+        local x1 = x + math.floor((w + gap) * i / n) - gap
+        local on = i == current
+        local side = n == 1 and nil or i == 1 and "left" or i == n and "right" or "none"
+        Kit.plate(bb, x0, y, x1 - x0, h, 8, on and Kit.INK or Kit.PLATE, side)
+        Kit.text(bb, label, (x0 + x1) / 2, y + h / 2,
+            { style = "tile", color = on and Kit.PAPER or Kit.INK, align = "center", w = x1 - x0 - px(8) })
+        self:hit(x0, y, x1 - x0 + gap, h, function() fn(i) end)
+    end
+end
+
+--- "chevron, N of M, chevron"
+function Panel:drawPager(bb, y, page, pages, go)
+    local box, cy = px(40), y + px(20)
+    local label = string.format("%d of %d", page, pages)
+    local half = math.floor(Kit.textWidth(label, "tile") / 2) + px(4)
+    local mid = math.floor(self.w / 2)
+    Kit.text(bb, label, mid, cy, { style = "tile", align = "center" })
+    for side, icon in pairs({ [-1] = "chevron-left", [1] = "chevron-right" }) do
+        local x = side < 0 and mid - half - box or mid + half
+        local target = page + side
+        local ok = target >= 1 and target <= pages
+        Kit.icon(bb, icon, x + px(8), y + px(8), 24, not ok and Kit.DIVIDER or nil)
+        if ok then self:hit(x - px(12), y, box + px(12), box, function() go(target) end) end
+    end
+end
+
+--- Large icon, title and explanation in the middle of an empty screen.
+function Panel:drawEmpty(bb, top, bottom, icon, title, text)
+    local size, w = px(96), math.min(self.w - px(64), px(300))
+    local text_h = Kit.paragraphHeight(text, w, { style = "body", align = "center" })
+    local h = size + px(16 + 24 + 4) + text_h
+    local y = top + math.floor((bottom - top - h) / 2)
+    Kit.icon(bb, icon, (self.w - size) / 2, y, 96)
+    y = y + size + px(16)
+    Kit.text(bb, title, self.w / 2, y + px(12), { style = "title", align = "center", w = w })
+    Kit.paragraph(bb, text, math.floor((self.w - w) / 2), y + px(28), w,
+        { style = "body", color = Kit.SECONDARY, align = "center" })
+end
+
+return Panel

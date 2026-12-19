@@ -1,0 +1,295 @@
+--[[--
+Kaft drawing kit: the design's sizes, grays, type, icons and covers.
+
+Sizes are design px, as in Kaft for CrossPoint; `Kit.px` turns them into
+screen px for the device's size and DPI.
+]]
+
+local Blitbuffer = require("ffi/blitbuffer")
+local Device = require("device")
+local Font = require("ui/font")
+local RenderImage = require("ui/renderimage")
+local TextBoxWidget = require("ui/widget/textboxwidget")
+local TextWidget = require("ui/widget/textwidget")
+local Screen = Device.screen
+
+-- KOReader's unit is a little smaller than the design px reads on the X4.
+local SCALE = 1.2
+local FONT_DIR = "./resources/kaft/fonts/AlloRound-"
+local ICON_DIR = "resources/kaft/icons/"
+
+local function gray(level)
+    return Blitbuffer.Color8(0xFF - level * 0x11)
+end
+
+local Kit = {
+    PAPER = gray(0),
+    PLATE = gray(1),
+    DIVIDER = gray(3),
+    TRACK = gray(4),
+    TERTIARY = gray(6),
+    SECONDARY = gray(10),
+    STRONG = gray(13),
+    INK = gray(15),
+}
+
+local STYLES = {
+    title = { "Bold", 18 },
+    heading = { "SemiBold", 16 },
+    label = { "SemiBold", 15 },
+    value = { "Medium", 15 },
+    tile = { "SemiBold", 14 },
+    body = { "Medium", 14 },
+    caption = { "SemiBold", 13 },
+    small = { "Medium", 12 },
+    key = { "Medium", 20 },
+}
+
+function Kit.px(n)
+    if n == 0 then return 0 end
+    local v = math.floor(n * Screen:scaleBySize(1000 * SCALE) / 1000 + 0.5)
+    return math.max(v, 1)
+end
+local px = Kit.px
+
+function Kit.face(style)
+    local s = STYLES[style or "label"]
+    return Font:getFace(FONT_DIR .. s[1] .. ".ttf", s[2] * SCALE)
+end
+
+function Kit.textWidth(str, style)
+    local tw = TextWidget:new{ text = str, face = Kit.face(style), padding = 0 }
+    local w = tw:getWidth()
+    tw:free()
+    return w
+end
+
+--- Draws one line of text, vertically centred on cy. Returns its width.
+-- opts: style, color, w (max width), align ("left", "center", "right" of x)
+function Kit.text(bb, str, x, cy, opts)
+    opts = opts or {}
+    if not str or str == "" then return 0 end
+    if opts.w and opts.w <= 0 then return 0 end
+    local tw = TextWidget:new{
+        text = str,
+        face = Kit.face(opts.style),
+        fgcolor = opts.color or Kit.INK,
+        max_width = opts.w,
+        padding = 0,
+    }
+    local size = tw:getSize()
+    if opts.align == "center" then
+        x = x - math.floor(size.w / 2)
+    elseif opts.align == "right" then
+        x = x - size.w
+    end
+    tw:paintTo(bb, math.floor(x), math.floor(cy - size.h / 2 + 0.5))
+    local w = size.w
+    tw:free()
+    return w
+end
+
+local function paragraph(str, w, opts)
+    local face = Kit.face(opts.style)
+    local line_px = px(opts.line or 20)
+    return TextBoxWidget:new{
+        text = str,
+        face = face,
+        width = w,
+        fgcolor = opts.color or Kit.INK,
+        bgcolor = opts.bg or Kit.PAPER,
+        alignment = opts.align or "left",
+        line_height = math.max(0, line_px / face.size - 1),
+        height = opts.lines and opts.lines * line_px or nil,
+        height_adjust = opts.lines and true or nil,
+        height_overflow_show_ellipsis = opts.lines and true or nil,
+    }
+end
+
+--- Height a wrapped text takes; same opts as Kit.paragraph.
+function Kit.paragraphHeight(str, w, opts)
+    local box = paragraph(str, w, opts or {})
+    local h = box:getSize().h
+    box:free()
+    return h
+end
+
+--- Draws wrapped text. opts: style, color, bg, align, line (line height), lines (max).
+function Kit.paragraph(bb, str, x, y, w, opts)
+    if not str or str == "" then return 0 end
+    local box = paragraph(str, w, opts or {})
+    local h = box:getSize().h
+    box:paintTo(bb, x, y)
+    box:free()
+    return h
+end
+
+-- Icons ---------------------------------------------------------------------
+
+local icon_cache = {}
+
+local function iconArt(name, size)
+    local key = name .. size
+    local art = icon_cache[key]
+    if art then return art end
+    local rgba = RenderImage:renderSVGImageFileWithNanoSVG(ICON_DIR .. name .. ".svg", size, size)
+    if not rgba then return end
+    local mask = Blitbuffer.new(size, size, Blitbuffer.TYPE_BB8)
+    for j = 0, size - 1 do
+        for i = 0, size - 1 do
+            mask:setPixel(i, j, Blitbuffer.Color8(rgba:getPixel(i, j):getColorRGB32().alpha))
+        end
+    end
+    art = { rgba = rgba, mask = mask }
+    icon_cache[key] = art
+    return art
+end
+
+--- Draws an icon in a box of `size` design px. Without a color it keeps its own grays.
+function Kit.icon(bb, name, x, y, size, color)
+    size = px(size or 24)
+    local art = iconArt(name, size)
+    if not art then return size end
+    x, y = math.floor(x), math.floor(y)
+    if color then
+        bb:colorblitFrom(art.mask, x, y, 0, 0, size, size, color)
+    else
+        bb:alphablitFrom(art.rgba, x, y, 0, 0, size, size)
+    end
+    return size
+end
+
+-- Rounded shapes ------------------------------------------------------------
+
+local corner_cache = {}
+
+-- Coverage (0..255) of a filled quarter circle: the top left corner.
+local function cornerCoverage(r)
+    local cov = corner_cache[r]
+    if cov then return cov end
+    cov = {}
+    for j = 0, r - 1 do
+        for i = 0, r - 1 do
+            local dx, dy = r - i - 0.5, r - j - 0.5
+            local d = r - math.sqrt(dx * dx + dy * dy) + 0.5
+            cov[j * r + i] = math.floor(math.min(math.max(d, 0), 1) * 255 + 0.5)
+        end
+    end
+    local masks = {}
+    for n = 1, 4 do
+        local m = Blitbuffer.new(r, r, Blitbuffer.TYPE_BB8)
+        for j = 0, r - 1 do
+            for i = 0, r - 1 do
+                local tx = (n == 2 or n == 4) and r - 1 - i or i
+                local ty = n >= 3 and r - 1 - j or j
+                m:setPixel(tx, ty, Blitbuffer.Color8(cov[j * r + i]))
+            end
+        end
+        masks[n] = m
+    end
+    cov.masks = masks
+    corner_cache[r] = cov
+    return cov
+end
+
+--- Filled box with smooth round corners.
+-- sides: nil for all corners, "left" / "right" for a segment's outer corners, "none"
+function Kit.plate(bb, x, y, w, h, radius, color, sides)
+    x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
+    if w <= 0 or h <= 0 then return end
+    local r = math.min(px(radius or 8), math.floor(w / 2), math.floor(h / 2))
+    if r <= 0 or sides == "none" then
+        bb:paintRect(x, y, w, h, color)
+        return
+    end
+    local left, right = sides ~= "right", sides ~= "left"
+    bb:paintRect(x + r, y, w - 2 * r, h, color)
+    bb:paintRect(x, y + (left and r or 0), r, h - (left and 2 * r or 0), color)
+    bb:paintRect(x + w - r, y + (right and r or 0), r, h - (right and 2 * r or 0), color)
+    local masks = cornerCoverage(r).masks
+    if left then
+        bb:colorblitFrom(masks[1], x, y, 0, 0, r, r, color)
+        bb:colorblitFrom(masks[3], x, y + h - r, 0, 0, r, r, color)
+    end
+    if right then
+        bb:colorblitFrom(masks[2], x + w - r, y, 0, 0, r, r, color)
+        bb:colorblitFrom(masks[4], x + w - r, y + h - r, 0, 0, r, r, color)
+    end
+end
+
+--- Draws an image with round corners; what is behind it shows through them.
+function Kit.roundedImage(bb, img, x, y, radius)
+    x, y = math.floor(x), math.floor(y)
+    local w, h = img:getWidth(), img:getHeight()
+    local r = math.min(px(radius), math.floor(w / 2), math.floor(h / 2))
+    local spots = { { x, y }, { x + w - r, y }, { x, y + h - r }, { x + w - r, y + h - r } }
+    local saved = {}
+    for n, s in ipairs(spots) do
+        saved[n] = Blitbuffer.new(r, r, bb:getType())
+        saved[n]:blitFrom(bb, 0, 0, s[1], s[2], r, r)
+    end
+    if Screen.sw_dithering then
+        bb:ditherblitFrom(img, x, y, 0, 0, w, h)
+    else
+        bb:blitFrom(img, x, y, 0, 0, w, h)
+    end
+    local cov = cornerCoverage(r)
+    local sw, sh = bb:getWidth(), bb:getHeight()
+    for n, s in ipairs(spots) do
+        for j = 0, r - 1 do
+            for i = 0, r - 1 do
+                local ci = (n == 2 or n == 4) and r - 1 - i or i
+                local cj = n >= 3 and r - 1 - j or j
+                local a = cov[cj * r + ci]
+                local tx, ty = s[1] + i, s[2] + j
+                if a < 255 and tx >= 0 and ty >= 0 and tx < sw and ty < sh then
+                    local under = saved[n]:getPixel(i, j):getColorRGB32()
+                    local over = bb:getPixel(tx, ty):getColorRGB32()
+                    local function mix(o, u) return math.floor((o * a + u * (255 - a)) / 255) end
+                    bb:setPixel(tx, ty, Blitbuffer.ColorRGB32(mix(over.r, under.r),
+                        mix(over.g, under.g), mix(over.b, under.b), 0xFF))
+                end
+            end
+        end
+        saved[n]:free()
+    end
+end
+
+-- Controls ------------------------------------------------------------------
+
+--- On/off switch, 40x24, right aligned to x1 and centred on cy.
+function Kit.toggle(bb, x1, cy, on)
+    local w, h, inset = px(40), px(24), px(3)
+    local x, y = x1 - w, math.floor(cy - h / 2)
+    Kit.plate(bb, x, y, w, h, 12, on and Kit.INK or Kit.TERTIARY)
+    local d = h - 2 * inset
+    Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, Kit.PAPER)
+end
+
+--- Progress bar. marks: chapter starts as fractions of the bar.
+function Kit.progress(bb, x, y, w, h, fraction, marks)
+    local r = h / 2 / px(1)
+    Kit.plate(bb, x, y, w, h, r, Kit.TRACK)
+    local fill = math.floor(w * math.min(math.max(fraction or 0, 0), 1))
+    if fill > 0 then
+        if fill < h then fill = h end
+        Kit.plate(bb, x, y, fill, h, r, Kit.STRONG, fill < w and "left" or nil)
+    end
+    if marks then
+        -- No segment narrower than the bar is thick.
+        local mark_w, last = px(1), x
+        for _, m in ipairs(marks) do
+            local mx = math.floor(x + w * m - mark_w / 2)
+            if mx - last >= h and x + w - (mx + mark_w) >= h then
+                bb:paintRect(mx, y, mark_w, h, Kit.PAPER)
+                last = mx + mark_w
+            end
+        end
+    end
+end
+
+function Kit.divider(bb, x, y, w)
+    bb:paintRect(x, y, w, px(1), Kit.DIVIDER)
+end
+
+return Kit

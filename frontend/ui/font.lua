@@ -16,6 +16,11 @@ _bold_font_variant["NotoSansArabicUI-Regular.ttf"] = "NotoSansArabicUI-Bold.ttf"
 _bold_font_variant["NotoSerif-Regular.ttf"] = "NotoSerif-Bold.ttf"
 _bold_font_variant["NotoSerif-Italic.ttf"] = "NotoSerif-BoldItalic.ttf"
 
+-- Kaft's typeface for the whole interface. Scripts it lacks use the fallbacks below.
+local KAFT_REGULAR = "./resources/kaft/fonts/AlloRound-Medium.ttf"
+local KAFT_BOLD = "./resources/kaft/fonts/AlloRound-Bold.ttf"
+_bold_font_variant[KAFT_REGULAR] = KAFT_BOLD
+
 -- Build the reverse mapping, so we can know a font is bold
 local _regular_font_variant = {}
 for regular, bold in pairs(_bold_font_variant) do
@@ -39,22 +44,22 @@ local Font = {
 
     fontmap = {
         -- default font for menu contents
-        cfont = "NotoSans-Regular.ttf",
+        cfont = KAFT_REGULAR,
         -- default font for title
         --tfont = "NimbusSanL-BoldItal.cff",
-        tfont = "NotoSans-Bold.ttf",
-        smalltfont = "NotoSans-Bold.ttf",
-        x_smalltfont = "NotoSans-Bold.ttf",
+        tfont = KAFT_BOLD,
+        smalltfont = KAFT_BOLD,
+        x_smalltfont = KAFT_BOLD,
         -- default font for footer
-        ffont = "NotoSans-Regular.ttf",
-        smallffont = "NotoSans-Regular.ttf",
-        largeffont = "NotoSans-Regular.ttf",
+        ffont = KAFT_REGULAR,
+        smallffont = KAFT_REGULAR,
+        largeffont = KAFT_REGULAR,
 
         -- default font for reading position info
-        rifont = "NotoSans-Regular.ttf",
+        rifont = KAFT_REGULAR,
 
         -- default font for pagination display
-        pgfont = "NotoSans-Regular.ttf",
+        pgfont = KAFT_REGULAR,
 
         -- selectmenu: font for item shortcut
         scfont = "DroidSansMono.ttf",
@@ -62,7 +67,7 @@ local Font = {
         -- help page: font for displaying keys
         hpkfont = "DroidSansMono.ttf",
         -- font for displaying help messages
-        hfont = "NotoSans-Regular.ttf",
+        hfont = KAFT_REGULAR,
 
         -- font for displaying input content
         -- we have to use mono here for better distance controlling
@@ -71,16 +76,16 @@ local Font = {
         smallinfont = "DroidSansMono.ttf",
 
         -- font for info messages
-        infofont = "NotoSans-Regular.ttf",
+        infofont = KAFT_REGULAR,
 
         -- small font for info messages
-        smallinfofont = "NotoSans-Regular.ttf",
+        smallinfofont = KAFT_REGULAR,
         -- small bold font for info messages
-        smallinfofontbold = "NotoSans-Bold.ttf",
+        smallinfofontbold = KAFT_BOLD,
         -- extra small font for info messages
-        x_smallinfofont = "NotoSans-Regular.ttf",
+        x_smallinfofont = KAFT_REGULAR,
         -- extra extra small font for info messages
-        xx_smallinfofont = "NotoSans-Regular.ttf",
+        xx_smallinfofont = KAFT_REGULAR,
     },
     sizemap = {
         cfont = 24,

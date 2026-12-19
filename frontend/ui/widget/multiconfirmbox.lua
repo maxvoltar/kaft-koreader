@@ -129,7 +129,6 @@ function MultiConfirmBox:init()
                 background = Blitbuffer.COLOR_WHITE,
                 radius = Size.radius.window,
                 padding = self.padding,
-                padding_bottom = 0, -- no padding below buttontable
                 VerticalGroup:new{
                     align = "left",
                     content,

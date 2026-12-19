@@ -1,0 +1,240 @@
+--[[--
+List rows shared by Kaft's sheets and full screens.
+
+A row is a table:
+  text, value, desc            label, text at the right, smaller lines below
+  icon, color                  24 px icon before the label and its gray
+  child, radio (bool)          indented option, choice in a set
+  toggle (bool)                on/off switch at the right
+  disabled, tap, hold
+  kind = "heading" | "slider" | "segments" | "button" | "book" | "note"
+]]
+
+local Device = require("device")
+local Kit = require("ui/kaft/kit")
+local Screen = Device.screen
+local px = Kit.px
+
+local Rows = {}
+
+local PAD, LEAD, LINE = 16, 36, 20
+local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
+
+local function hasLead(row)
+    return row.icon or row.child or row.radio ~= nil
+end
+
+local function descWidth(row, w)
+    return w - px(2 * PAD) - (hasLead(row) and px(LEAD) or 0) - (row.toggle ~= nil and px(52) or 0)
+end
+
+--- Height of a row with its divider.
+function Rows.height(row, w)
+    if row.kind == "heading" then return px(32) end
+    if row.kind == "slider" then return px(65) end
+    if row.kind == "segments" or row.kind == "button" then return px(72) end
+    if row.kind == "book" then return px(77) end
+    if row.kind == "note" then
+        return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL) + px(33)
+    end
+    if row.desc and row.desc ~= "" then
+        row.desc_h = Kit.paragraphHeight(row.desc, descWidth(row, w), DETAIL)
+        return math.max(px(80), px(24 + 24) + row.desc_h) + px(1)
+    end
+    return px(57)
+end
+
+--- Minus button, value track and plus button. The text inverts over the fill.
+-- s: min, max, value, label, text, set(value, done), step
+function Rows.slider(panel, bb, x, y, w, s)
+    local box, gap = px(40), px(2)
+    local tx, tw = x + box + gap, w - 2 * (box + gap)
+    local cy = y + math.floor(box / 2)
+    local span = math.max(s.max - s.min, 1e-6)
+    local ink = s.disabled and Kit.TERTIARY or Kit.INK
+    Kit.plate(bb, x, y, box, box, 8, Kit.PLATE, "left")
+    Kit.icon(bb, "minus", x + px(8), y + px(8), 24, ink)
+    Kit.plate(bb, x + w - box, y, box, box, 8, Kit.PLATE, "right")
+    Kit.icon(bb, "plus", x + w - box + px(8), y + px(8), 24, ink)
+
+    local fill = math.floor(tw * math.min(math.max((s.value - s.min) / span, 0), 1) + 0.5)
+    local function face(target, ox, oy, bg, fg)
+        target:paintRect(ox, oy, tw, box, bg)
+        local tcy = oy + math.floor(box / 2)
+        Kit.text(target, s.label, ox + px(12), tcy, { style = "tile", color = fg })
+        Kit.text(target, s.text, ox + tw - px(12), tcy, { style = "tile", color = fg, align = "right" })
+    end
+    face(bb, tx, y, Kit.PLATE, ink)
+    if fill > 0 then
+        local Blitbuffer = require("ffi/blitbuffer")
+        local over = Blitbuffer.new(tw, box, bb:getType())
+        face(over, 0, 0, s.disabled and Kit.TRACK or Kit.INK, s.disabled and Kit.INK or Kit.PAPER)
+        bb:blitFrom(over, tx, y, 0, 0, fill, box)
+        over:free()
+    end
+    if s.disabled then return cy end
+
+    local step = s.step or 1
+    local function snap(v)
+        v = s.min + math.floor((v - s.min) / step + 0.5) * step
+        return math.min(math.max(v, s.min), s.max)
+    end
+    panel:hit(x, y, box + gap, box, function() s.set(snap(s.value - step), true) end)
+    panel:hit(x + w - box - gap, y, box + gap, box, function() s.set(snap(s.value + step), true) end)
+    local function at(pos_x) return snap(s.min + (pos_x - tx) / tw * span) end
+    panel:hit(tx, y, tw, box, function(pos) s.set(at(pos.x), true) end,
+        { drag = function(pos_x, done) s.set(at(pos_x), done) end })
+    return cy
+end
+
+--- Draws a row at y, registers its touch area and returns its height.
+function Rows.draw(panel, bb, row, y, opts)
+    opts = opts or {}
+    local w = opts.w or panel.w
+    local h = Rows.height(row, w)
+    local pad = px(PAD)
+    local body = h - px(1)
+    local divider = opts.divider ~= false
+
+    if row.kind == "heading" then
+        Kit.text(bb, row.text, pad, y + px(18), { style = "caption", color = Kit.SECONDARY, w = w - 2 * pad })
+        return h
+    elseif row.kind == "note" then
+        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, DETAIL)
+        return h
+    elseif row.kind == "slider" then
+        Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
+        return h
+    elseif row.kind == "segments" then
+        panel:drawSegments(bb, pad, y + px(16), w - 2 * pad, row.labels, row.current, row.set)
+        return h
+    elseif row.kind == "button" then
+        Kit.plate(bb, pad, y + px(16), w - 2 * pad, px(40), 8, row.strong and Kit.INK or Kit.PLATE)
+        Kit.text(bb, row.text, w / 2, y + px(36), { style = "tile", align = "center",
+            color = row.strong and Kit.PAPER or row.disabled and Kit.TERTIARY or Kit.INK })
+        if not row.disabled then panel:hit(pad, y + px(16), w - 2 * pad, px(40), row.tap) end
+        return h
+    end
+
+    local ink = row.disabled and Kit.TERTIARY or Kit.INK
+    local x, right = pad, w - pad
+    local cy = y + math.floor(body / 2)
+
+    if row.kind == "book" then
+        row.cover(bb, pad, y + px(14), px(32), px(48))
+        x = px(60)
+        local tw = right - x
+        if row.author and row.author ~= "" then
+            Kit.text(bb, row.text, x, cy - px(10), { w = tw })
+            Kit.text(bb, row.author, x, cy + px(10), { style = "body", color = Kit.SECONDARY, w = tw })
+        else
+            Kit.text(bb, row.text, x, cy, { w = tw })
+        end
+    else
+        local line_cy = cy
+        if row.desc and row.desc ~= "" then
+            local block = px(24) + row.desc_h
+            local top = y + math.floor((body - block) / 2)
+            line_cy = top + px(12)
+            Kit.paragraph(bb, row.desc, x + (hasLead(row) and px(LEAD) or 0), top + px(24), descWidth(row, w), DETAIL)
+        end
+        if hasLead(row) then
+            local icon, color = row.icon, row.color
+            if row.radio ~= nil then
+                icon, color = row.radio and "radio-checked" or "radio-unchecked", row.disabled and Kit.TERTIARY or nil
+            elseif row.child then
+                icon, color = "child", Kit.TERTIARY
+            end
+            Kit.icon(bb, icon, x, line_cy - px(12), 24, color)
+            x = x + px(LEAD)
+        end
+        if row.toggle ~= nil then
+            Kit.toggle(bb, right, cy, row.toggle)
+            right = right - px(52)
+        end
+        if row.value and row.value ~= "" then
+            -- The label keeps its width; a long value is cut first.
+            local label_w = math.min(Kit.textWidth(row.text), math.floor((right - x) * 0.65))
+            right = right - Kit.text(bb, row.value, right, line_cy, { style = "value", align = "right",
+                color = row.disabled and Kit.TERTIARY or Kit.SECONDARY, w = right - x - label_w - px(12) }) - px(12)
+        end
+        Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
+    end
+    if divider then Kit.divider(bb, 0, y + body, w) end
+    if (row.tap and not row.disabled) or row.hold then
+        panel:hit(0, y, w, h, not row.disabled and row.tap or function() end, { hold = row.hold })
+    end
+    return h
+end
+
+--- Splits rows over pages of `room` px. Returns a list of {first, last}.
+function Rows.paginate(rows, w, room)
+    local pages, first, used = {}, 1, 0
+    for i, row in ipairs(rows) do
+        local h = Rows.height(row, w)
+        if used + h > room and i > first then
+            table.insert(pages, { first, i - 1 })
+            first, used = i, 0
+        end
+        used = used + h
+    end
+    table.insert(pages, { first, #rows })
+    return pages
+end
+
+--- Draws as many rows as fit from `first`; the last one is cut off at the bottom.
+-- Returns the number of rows fully shown.
+function Rows.scrolled(panel, bb, rows, first, top, bottom)
+    local y, shown = top, 0
+    for i = first, #rows do
+        local h = Rows.height(rows[i], panel.w)
+        if y + h > bottom + px(1) then
+            if bottom - y > px(16) then
+                local Blitbuffer = require("ffi/blitbuffer")
+                local strip = Blitbuffer.new(panel.w, h, bb:getType())
+                strip:fill(Kit.PAPER)
+                local hits = panel.hits
+                panel.hits = {}
+                Rows.draw(panel, strip, rows[i], 0)
+                for _, r in ipairs(panel.hits) do
+                    if r.y < bottom - y then
+                        r.h = math.min(r.h, bottom - y - r.y)
+                        r.y = r.y + y
+                        table.insert(hits, r)
+                    end
+                end
+                panel.hits = hits
+                bb:blitFrom(strip, 0, y, 0, 0, panel.w, bottom - y)
+                strip:free()
+            end
+            break
+        end
+        Rows.draw(panel, bb, rows[i], y)
+        y = y + h
+        shown = shown + 1
+    end
+    if shown < #rows then -- thin bar at the right: where you are in the list
+        local track = bottom - top
+        local bar = math.max(px(24), math.floor(track * shown / #rows))
+        local at = math.floor((track - bar) * (first - 1) / math.max(#rows - shown, 1))
+        bb:paintRect(panel.w - px(3), top + math.min(at, track - bar), px(2), bar, Kit.TERTIARY)
+    end
+    return shown
+end
+
+--- Highest first row that still fills the screen.
+function Rows.lastFirst(rows, w, room)
+    local used = 0
+    for i = #rows, 1, -1 do
+        used = used + Rows.height(rows[i], w)
+        if used > room then return i + 1 end
+    end
+    return 1
+end
+
+function Rows.sheetLimit()
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    return math.floor(h * (w > h and 0.8 or 0.6))
+end
+
+return Rows

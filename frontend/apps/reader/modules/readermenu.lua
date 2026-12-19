@@ -97,8 +97,7 @@ function ReaderMenu:initGesListener()
             id = "readermenu_tap",
             ges = "tap",
             screen_zone = {
-                ratio_x = DTAP_ZONE_MENU.x, ratio_y = DTAP_ZONE_MENU.y,
-                ratio_w = DTAP_ZONE_MENU.w, ratio_h = DTAP_ZONE_MENU.h,
+                ratio_x = 1/3, ratio_y = 0, ratio_w = 1/3, ratio_h = 1, -- Kaft: middle third
             },
             overrides = {
                 "tap_forward",
@@ -110,8 +109,7 @@ function ReaderMenu:initGesListener()
             id = "readermenu_ext_tap",
             ges = "tap",
             screen_zone = {
-                ratio_x = DTAP_ZONE_MENU_EXT.x, ratio_y = DTAP_ZONE_MENU_EXT.y,
-                ratio_w = DTAP_ZONE_MENU_EXT.w, ratio_h = DTAP_ZONE_MENU_EXT.h,
+                ratio_x = 1/3, ratio_y = 0, ratio_w = 1/3, ratio_h = 1, -- Kaft: middle third
             },
             overrides = {
                 "readermenu_tap",
@@ -471,10 +469,7 @@ end
 
 function ReaderMenu:onSwipeShowMenu(ges)
     if self.activation_menu ~= "tap" and ges.direction == "south" then
-        if G_reader_settings:nilOrTrue("show_bottom_menu") then
-            self.ui:handleEvent(Event:new("ShowConfigMenu"))
-        end
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
+        require("ui/kaft/controlpanel").show()
         self.ui:handleEvent(Event:new("HandledAsSwipe")) -- cancel any pan scroll made
         return true
     end
@@ -482,27 +477,26 @@ end
 
 function ReaderMenu:onTapShowMenu(ges)
     if self.activation_menu ~= "swipe" then
-        if G_reader_settings:nilOrTrue("show_bottom_menu") then
-            self.ui:handleEvent(Event:new("ShowConfigMenu"))
-        end
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
-        return true
+        return self:onShowKaftMenu()
     end
 end
 
 function ReaderMenu:onPressMenu()
-    if G_reader_settings:nilOrTrue("show_bottom_menu") then
-        self.ui:handleEvent(Event:new("ShowConfigMenu"))
-    end
-    self:onShowMenu()
+    return self:onShowKaftMenu()
+end
+
+function ReaderMenu:onShowKaftMenu()
+    self.ui.keyselection:stopHighlightIndicator(true) -- stop any text selection in progress, if applicable
+    require("ui/kaft/readermenu").show(self.ui)
     return true
 end
 
 function ReaderMenu:onKeyPressShowMenu(_, key_ev)
-    return self:onShowMenu()
+    return self:onShowKaftMenu()
 end
 
 function ReaderMenu:onTapCloseMenu()
+    if self.kaft_menu then self.kaft_menu:close() end
     self:onCloseReaderMenu()
     self.ui:handleEvent(Event:new("CloseConfigMenu"))
 end

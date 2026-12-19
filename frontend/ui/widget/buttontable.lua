@@ -26,7 +26,7 @@ local ButtonTable = FocusManager:extend{
             {text="Cancel", enabled=false, callback=nil},
         },
     },
-    sep_width = Size.line.medium,
+    sep_width = Size.padding.buttongap, -- Kaft: space between pills, no lines
     zero_sep = false,
 }
 
@@ -99,7 +99,7 @@ function ButtonTable:init()
                 text_font_face = btn_entry.font_face,
                 text_font_size = btn_entry.font_size,
                 text_font_bold = btn_entry.font_bold,
-                background = btn_entry.background,
+                background = btn_entry.background or Blitbuffer.COLOR_GRAY_E, -- Kaft: pills
                 menu_style = btn_entry.menu_style,
                 show_parent = self.show_parent,
             }
@@ -123,7 +123,7 @@ function ButtonTable:init()
             end
             local button_dim = button:getSize()
             local vertical_sep = LineWidget:new{
-                background = btn_entry.no_vertical_sep and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_GRAY,
+                background = Blitbuffer.COLOR_WHITE,
                 dimen = Geom:new{
                     w = self.sep_width,
                     h = button_dim.h,
@@ -183,7 +183,7 @@ end
 
 function ButtonTable:addVerticalSeparator(black_line)
     table.insert(self.container, LineWidget:new{
-        background = black_line and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+        background = black_line and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE,
         dimen = Geom:new{
             w = self.width,
             h = self.sep_width,

@@ -831,6 +831,7 @@ function FileManager:onFlushSettings()
 end
 
 function FileManager:onCloseWidget()
+    require("ui/kaft/library").hide()
     if FileManager.instance == self then
         logger.dbg("Tearing down FileManager", tostring(self))
     else
@@ -856,6 +857,8 @@ end
 
 function FileManager:onRefresh()
     self.file_chooser:refreshPath()
+    local library = require("ui/kaft/library").instance
+    if library then library:reload() end
     return true
 end
 
@@ -1328,6 +1331,8 @@ function FileManager:showFiles(path, focused_file, selected_files)
         selected_files = selected_files,
     }
     UIManager:show(file_manager)
+    -- Kaft: the library is the home screen, the file manager runs behind it.
+    require("ui/kaft/library").show(file_manager)
 end
 
 --- A shortcut to execute mv.

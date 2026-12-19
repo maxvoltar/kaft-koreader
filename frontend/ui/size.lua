@@ -52,13 +52,14 @@ local Size = {
         small = Screen:scaleBySize(2),
         large = Screen:scaleBySize(10),
         button = Screen:scaleBySize(2),
-        buttontable = Screen:scaleBySize(4),
+        buttontable = Screen:scaleBySize(8),
+        buttongap = Screen:scaleBySize(6),
         fullscreen = Screen:scaleBySize(15),
     },
     radius = {
         default = Screen:scaleBySize(2),
-        window = Screen:scaleBySize(7),
-        button = Screen:scaleBySize(7),
+        window = Screen:scaleBySize(12),
+        button = Screen:scaleBySize(9),
     },
     line = {
         thin = Screen:scaleBySize(0.5),

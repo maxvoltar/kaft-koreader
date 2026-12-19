@@ -151,16 +151,14 @@ function ReaderConfig:onShowConfigMenu()
 end
 
 function ReaderConfig:onTapShowConfigMenu()
-    if self.activation_menu ~= "swipe" then
-        self:onShowConfigMenu()
-        return true
-    end
+    -- Kaft: taps at the bottom of the page turn pages, as on the rest of it.
+    return false
 end
 
 function ReaderConfig:onSwipeShowConfigMenu(ges)
     if self.activation_menu ~= "tap" and ges.direction == "north" then
-        self:onShowConfigMenu()
-        return true
+        self.ui:handleEvent(Event:new("HandledAsSwipe")) -- cancel any pan scroll made
+        return self.ui.menu:onShowKaftMenu()
     end
 end
 
