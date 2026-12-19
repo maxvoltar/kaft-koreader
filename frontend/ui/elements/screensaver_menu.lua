@@ -314,6 +314,33 @@ local sub_item_table = {
     },
 }
 
+-- Kaft: the clock, and how it looks, right after the book cover
+if require("ui/kaft/sleepclock").isSupported() then
+    local wallpapers = sub_item_table[1].sub_item_table
+    table.insert(wallpapers, 2, genMenuItem(_("Show clock on sleep screen"), "screensaver_type", "clock"))
+    local function styleItem(text, dark)
+        return {
+            text = text,
+            radio = true,
+            checked_func = function() return G_reader_settings:isTrue("kaft_clock_dark") == dark end,
+            callback = function() G_reader_settings:saveSetting("kaft_clock_dark", dark) end,
+        }
+    end
+    table.insert(wallpapers, 3, {
+        text = _("Clock style"),
+        enabled_func = function() return G_reader_settings:readSetting("screensaver_type") == "clock" end,
+        sub_item_table = {
+            {
+                text = _("Book cover in the digits"),
+                checked_func = function() return G_reader_settings:nilOrTrue("kaft_clock_cover") end,
+                callback = function() G_reader_settings:flipNilOrTrue("kaft_clock_cover") end,
+            },
+            styleItem(_("Light"), false),
+            styleItem(_("Dark"), true),
+        },
+    })
+end
+
 if ui.document then
     table.insert(sub_item_table, {
         text = _("Do not show this book cover on sleep screen"),

@@ -342,6 +342,7 @@ end
 
 function Screensaver:modeIsImage()
     return self.screensaver_type == "cover"
+        or self.screensaver_type == "clock"
         or self.screensaver_type == "random_image"
 end
 
@@ -378,6 +379,18 @@ function Screensaver:setup(event, event_message)
     -- Check lastfile and setup the requested mode's resources, or a fallback mode if the required resources are unavailable.
     local lastfile = G_reader_settings:readSetting("lastfile")
     local is_document_cover = false
+    if self.screensaver_type == "clock" then -- Kaft
+        if event or not require("ui/kaft/sleepclock").isSupported() then
+            self.screensaver_type = "cover" -- a clock that stands still would be wrong
+        elseif G_reader_settings:nilOrTrue("kaft_clock_cover") and not Screensaver.isExcluded(self.ui)
+                and lastfile and lfs.attributes(lastfile, "mode") == "file" then
+            if DocumentRegistry:isImageFile(lastfile) then
+                self.image = RenderImage:renderImageFile(lastfile, false)
+            else
+                self.image = self.ui.bookinfo:getCoverImage(self.ui.document, lastfile)
+            end
+        end
+    end
     if self.screensaver_type == "document_cover" then
         -- Set lastfile to the document of which we want to show the cover.
         lastfile = G_reader_settings:readSetting("screensaver_document_cover")
@@ -546,6 +559,14 @@ function Screensaver:show()
             widget_settings.rotation_angle = angle
         end
         widget = ImageWidget:new(widget_settings)
+    elseif self.screensaver_type == "clock" then
+        widget = require("ui/kaft/sleepclock"):new{
+            width = screen_w,
+            height = screen_h,
+            cover = self.image,
+            dark = G_reader_settings:isTrue("kaft_clock_dark"),
+        }
+        self.clock = widget
     elseif self.screensaver_type == "bookstatus" then
         widget = BookStatusWidget:new{
             ui = self.ui,
@@ -675,6 +696,7 @@ function Screensaver:show()
         self.screensaver_widget.dithered = true
 
         UIManager:show(self.screensaver_widget, "full")
+        if self.clock then self.clock:start(self.screensaver_widget) end
         local extra_flash_count = G_reader_settings:readSetting("screensaver_extra_flash_count", 0)
         if extra_flash_count > 0 then
             local delay_ms = G_reader_settings:readSetting("screensaver_extra_flash_delay", 1000)
@@ -777,6 +799,11 @@ function Screensaver:cleanup()
 
     self.image = nil
     self.image_file = nil
+
+    if self.clock then
+        self.clock:free()
+        self.clock = nil
+    end
 
     self.delayed_close = nil
     self.screensaver_widget = nil
