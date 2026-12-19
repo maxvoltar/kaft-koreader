@@ -11,6 +11,7 @@ local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Kit = require("ui/kaft/kit")
 local NetworkMgr = require("ui/network/manager")
+local StatusLine = require("ui/kaft/statusline")
 local UIManager = require("ui/uimanager")
 local datetime = require("datetime")
 local Screen = Device.screen
@@ -51,6 +52,7 @@ function Panel:draw(bb) end -- luacheck: ignore 212
 
 function Panel:paintTo(bb)
     self.hits = {}
+    self.status_slot = nil
     self:draw(bb)
 end
 
@@ -161,6 +163,7 @@ function Panel.showBatteryPercent(reading)
 end
 
 function Panel:drawStatusRow(bb)
+    self.status_slot = StatusLine.header()
     local pad, icon = px(16), px(18)
     local cy = pad + math.floor(icon / 2)
     if Device:hasBattery() then

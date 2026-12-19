@@ -4,6 +4,7 @@ local DataStorage = require("datastorage")
 local Device = require("device")
 local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local LuaSettings = require("luasettings")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local UIManager = require("ui/uimanager")
@@ -431,9 +432,7 @@ function NetworkMgr:disableWifi(cb, interactive)
 end
 
 function NetworkMgr:toggleWifiOn(complete_callback, long_press, interactive)
-    local toggle_im = InfoMessage:new{
-        text = _("Turning on Wi-Fi…"),
-    }
+    local toggle_im = Notification:new{ text = _("Turning on Wi-Fi…"), working = true, timeout = false }
     UIManager:show(toggle_im)
     UIManager:forceRePaint()
 
@@ -445,9 +444,7 @@ function NetworkMgr:toggleWifiOn(complete_callback, long_press, interactive)
 end
 
 function NetworkMgr:toggleWifiOff(complete_callback, interactive)
-    local toggle_im = InfoMessage:new{
-        text = _("Turning off Wi-Fi…"),
-    }
+    local toggle_im = Notification:new{ text = _("Turning off Wi-Fi…"), working = true, timeout = false }
     UIManager:show(toggle_im)
     UIManager:forceRePaint()
 
@@ -544,7 +541,7 @@ function NetworkMgr:turnOnWifiAndWaitForConnection(callback)
         -- fall through — no return
     end
 
-    local info = InfoMessage:new{ text = _("Connecting to Wi-Fi…") }
+    local info = Notification:new{ text = _("Connecting to Wi-Fi…"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
 
@@ -815,7 +812,7 @@ function NetworkMgr:goOnlineToRun(callback)
             if info then
                 UIManager:close(info)
             end
-            info = InfoMessage:new{ text = _("Waiting for network connectivity…") }
+            info = Notification:new{ text = _("Waiting for network connectivity…"), working = true, timeout = false }
             UIManager:show(info)
             UIManager:forceRePaint()
         end
@@ -1121,7 +1118,7 @@ function NetworkMgr:getMenuTable(common_settings)
 end
 
 function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
-    local info = InfoMessage:new{text = _("Scanning for networks…")}
+    local info = Notification:new{ text = _("Scanning for networks…"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
 

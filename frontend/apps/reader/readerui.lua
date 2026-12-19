@@ -712,11 +712,17 @@ function ReaderUI:extendProvider(file, provider, is_provider_forced)
 end
 
 function ReaderUI:showReaderCoroutine(file, provider, seamless)
-    UIManager:show(InfoMessage:new{
-        text = T(_("Opening file '%1'."), BD.filepath(filemanagerutil.abbreviate(file))),
-        timeout = 0.0,
+    -- For a moment this can be the only window, and without any KOReader quits: so it's there
+    -- for seamless reloads too, it's not a toast, which any input closes, and it stays until
+    -- the book is open.
+    local message = Notification:new{
+        text = self.reloading and _("One moment") or _("Opening this book"),
+        working = true,
+        toast = false,
+        timeout = false,
         invisible = seamless,
-    })
+    }
+    UIManager:show(message)
     -- doShowReader might block for a long time, so force repaint here
     UIManager:forceRePaint()
     UIManager:nextTick(function()
@@ -736,6 +742,7 @@ function ReaderUI:showReaderCoroutine(file, provider, seamless)
             })
             self:showFileManager(file)
         end
+        UIManager:close(message)
     end)
 end
 

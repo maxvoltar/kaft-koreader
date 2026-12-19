@@ -1,21 +1,14 @@
 --[[--
-Widget that displays a tiny notification at the top of the screen.
+A short message in the status row or the status bar, see ui/kaft/statusline.
 --]]
 
-local Blitbuffer = require("ffi/blitbuffer")
-local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
-local Font = require("ui/font")
-local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
-local RectSpan = require("ui/widget/rectspan")
-local Size = require("ui/size")
-local TextWidget = require("ui/widget/textwidget")
+local Kit = require("ui/kaft/kit")
+local StatusLine = require("ui/kaft/statusline")
 local UIManager = require("ui/uimanager")
-local VerticalGroup = require("ui/widget/verticalgroup")
-local time = require("ui/time")
 local _ = require("gettext")
 local Screen = Device.screen
 local Input = Device.input
@@ -54,16 +47,13 @@ local SOURCE_ALL = SOURCE_BOTTOM_MENU +
 local MAX_NB_PAST_MESSAGES = 20
 
 local Notification = InputContainer:extend{
-    face = Font:getFace("x_smallinfofont"),
     text = _("N/A"),
-    margin = Size.margin.default,
-    padding = Size.padding.default,
-    timeout = 2, -- default to 2 seconds
+    working = false, -- something is going on, rather than a result
+    timeout = 3, -- seconds
     _timeout_func = nil,
     toast = true, -- closed on any event, and let the event propagate to next top widget
 
-    _shown_list = {}, -- actual static class member, array of stacked notifications (value is show (well, init) time or false).
-    _shown_idx = nil, -- index of this instance in the class's _shown_list array (assumes each Notification object is only shown (well, init) once).
+    _current = nil, -- static: the one showing
 
     SOURCE_BOTTOM_MENU_ICON = SOURCE_BOTTOM_MENU_ICON,
     SOURCE_BOTTOM_MENU_TOGGLE = SOURCE_BOTTOM_MENU_TOGGLE,
@@ -86,7 +76,7 @@ local Notification = InputContainer:extend{
 }
 
 function Notification:init()
-    if not self.toast then
+    if not self.toast and not self.working then
         -- If not toast, closing is handled in here
         self:registerKeyEvents()
         if Device:isTouchDevice() then
@@ -103,49 +93,29 @@ function Notification:init()
         end
     end
 
-    local text_widget = TextWidget:new{
-        text = self.text,
-        face = self.face,
-        max_width = Screen:getWidth() - 2 * (self.margin + self.padding)
-    }
-    local widget_size = text_widget:getSize()
-    self.frame = FrameContainer:new{
-        background = Blitbuffer.COLOR_WHITE,
-        radius = 0,
-        margin = self.margin,
-        padding = self.padding,
-        CenterContainer:new{
-            dimen = Geom:new{
-                w = widget_size.w,
-                h = widget_size.h
-            },
-            text_widget,
-        }
-    }
-    local notif_height = self.frame:getSize().h
-
-    self:_cleanShownStack()
-    table.insert(Notification._shown_list, UIManager:getTime())
-    self._shown_idx = #Notification._shown_list
-
-    self[1] = VerticalGroup:new{
-        align = "center",
-        -- We use a span to properly position this notification:
-        RectSpan:new{
-            -- have this VerticalGroup full width, to ensure centering
-            width = Screen:getWidth(),
-            -- push this frame at its y=self._shown_idx position
-            height = notif_height * (self._shown_idx - 1) + self.margin,
-                -- (let's add a leading self.margin to get the same distance
-                -- from top of screen to first notification top border as
-                -- between borders of next notifications)
-        },
-        self.frame,
+    self.text = tostring(self.text):gsub("%s*\n%s*", " ")
+    local slot = StatusLine.slot()
+    local fits = Kit.textWidth(self.text, "caption") <= slot.w
+    self.dimen = Geom:new{
+        x = math.floor(fits and slot.x or slot.row_x), y = math.floor(slot.y),
+        w = math.floor(fits and slot.w or slot.row_w), h = Kit.px(18),
     }
 end
 
+function Notification:getSize()
+    return self.dimen
+end
+
+function Notification:paintTo(bb)
+    local d = self.dimen
+    bb:paintRect(d.x, d.y, d.w, d.h, Kit.PAPER)
+    local w = math.min(Kit.textWidth(self.text, "caption"), d.w)
+    Kit.text(bb, self.text, d.x + math.floor((d.w - w) / 2), d.y + math.floor(d.h / 2),
+        { style = "caption", color = self.working and Kit.SECONDARY or nil, w = d.w })
+end
+
 function Notification:registerKeyEvents()
-    if not self.toast and Device:hasKeys() then
+    if not self.toast and not self.working and Device:hasKeys() then
         self.key_events.AnyKeyPressed = { { Input.group.Any } }
     end
 end
@@ -183,34 +153,13 @@ function Notification:getPastMessages()
     return self._past_messages
 end
 
-function Notification:_cleanShownStack()
-    -- Clean stack of shown notifications
-    if self._shown_idx then
-        -- If this field exists, this is the first time this instance was closed since its init.
-        -- This notification is no longer displayed
-        Notification._shown_list[self._shown_idx] = false
-    end
-    -- We remove from the stack's tail all slots no longer displayed.
-    -- Even if slots at top are available, we'll keep adding new
-    -- notifications only at the tail/bottom (easier for the eyes
-    -- to follow what is happening).
-    -- As a sanity check, we also forget those shown for
-    -- more than 30s in case no close event was received.
-    local expire_time = UIManager:getTime() - time.s(30)
-    for i = #Notification._shown_list, 1, -1 do
-        if Notification._shown_list[i] and Notification._shown_list[i] > expire_time then
-            break -- still shown (or not yet expired)
-        end
-        table.remove(Notification._shown_list, i)
-    end
-end
-
 function Notification:onCloseWidget()
-    self:_cleanShownStack()
-    self._shown_idx = nil -- Don't do something stupid if this same instance gets closed multiple times
-    UIManager:setDirty(nil, function()
-        return "ui", self.frame.dimen
-    end)
+    if Notification._current == self then Notification._current = nil end
+    if not self.invisible then
+        UIManager:setDirty(nil, function()
+            return "ui", self.dimen
+        end)
+    end
     -- If we were closed early, drop the scheduled timeout
     if self._timeout_func then
         UIManager:unschedule(self._timeout_func)
@@ -219,9 +168,14 @@ function Notification:onCloseWidget()
 end
 
 function Notification:onShow()
-    UIManager:setDirty(self, function()
-        return "ui", self.frame.dimen
-    end)
+    local before = Notification._current
+    Notification._current = self
+    if before and before ~= self then UIManager:close(before) end
+    if not self.invisible then
+        UIManager:setDirty(self, function()
+            return "ui", self.dimen
+        end)
+    end
     if self.timeout then
         self._timeout_func = function()
             self._timeout_func = nil
@@ -230,6 +184,7 @@ function Notification:onShow()
         UIManager:scheduleIn(self.timeout, self._timeout_func)
     end
 
+    if self.working then return true end
     if #self._past_messages >= MAX_NB_PAST_MESSAGES then
         table.remove(self._past_messages)
     end

@@ -3,6 +3,7 @@ local Device = require("device")
 local EventListener = require("ui/widget/eventlistener")
 local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
@@ -21,9 +22,7 @@ if not Device:hasWifiToggle() then
 end
 
 local function enableWifi()
-    local toggle_im = InfoMessage:new{
-        text = _("Turning on Wi-Fi…"),
-    }
+    local toggle_im = Notification:new{ text = _("Turning on Wi-Fi…"), working = true, timeout = false }
     UIManager:show(toggle_im)
     UIManager:forceRePaint()
 
@@ -36,19 +35,14 @@ local function enableWifi()
 end
 
 local function disableWifi()
-    local toggle_im = InfoMessage:new{
-        text = _("Turning off Wi-Fi…"),
-    }
+    local toggle_im = Notification:new{ text = _("Turning off Wi-Fi…"), working = true, timeout = false }
     UIManager:show(toggle_im)
     UIManager:forceRePaint()
 
     NetworkMgr:disableWifi(nil, true) -- flag it as interactive
 
     UIManager:close(toggle_im)
-    UIManager:show(InfoMessage:new{
-        text = _("Wi-Fi off."),
-        timeout = 1,
-    })
+    UIManager:show(Notification:new{ text = _("Wi-Fi off.") })
 end
 
 function NetworkListener:onToggleWifi()

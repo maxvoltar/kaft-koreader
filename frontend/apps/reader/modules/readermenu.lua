@@ -90,15 +90,14 @@ end
 function ReaderMenu:initGesListener()
     if not Device:isTouchDevice() then return end
 
+    local menu_zone = require("ui/kaft/taptargets").current().menu
     local DTAP_ZONE_MENU = G_defaults:readSetting("DTAP_ZONE_MENU")
     local DTAP_ZONE_MENU_EXT = G_defaults:readSetting("DTAP_ZONE_MENU_EXT")
     self.ui:registerTouchZones({
         {
             id = "readermenu_tap",
             ges = "tap",
-            screen_zone = {
-                ratio_x = 1/3, ratio_y = 0, ratio_w = 1/3, ratio_h = 1, -- Kaft: middle third
-            },
+            screen_zone = menu_zone,
             overrides = {
                 "tap_forward",
                 "tap_backward",
@@ -108,9 +107,7 @@ function ReaderMenu:initGesListener()
         {
             id = "readermenu_ext_tap",
             ges = "tap",
-            screen_zone = {
-                ratio_x = 1/3, ratio_y = 0, ratio_w = 1/3, ratio_h = 1, -- Kaft: middle third
-            },
+            screen_zone = menu_zone,
             overrides = {
                 "readermenu_tap",
             },

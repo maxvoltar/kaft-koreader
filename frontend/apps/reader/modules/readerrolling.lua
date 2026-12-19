@@ -807,9 +807,9 @@ function ReaderRolling:onGotoXPointer(xp, marker_xp)
         -- where xpointer target is (and remove if after 1s)
         local screen_y, screen_x = self.ui.document:getScreenPositionFromXPointer(marker_xp)
         local doc_margins = self.ui.document:getPageMargins()
-        local marker_h = Screen:scaleBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
+        local marker_h = Screen:scaleForBook(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
         -- Make it 4/5 of left margin wide (and bigger when huge margin)
-        local marker_w = math.floor(math.max(doc_margins["left"] - Screen:scaleBySize(5), doc_margins["left"] * 4/5))
+        local marker_w = math.floor(math.max(doc_margins["left"] - Screen:scaleForBook(5), doc_margins["left"] * 4/5))
 
         if self.ui.document:getVisiblePageCount() > 1 then -- 2-pages mode
             if screen_x < Screen:getWidth() / 2 then -- On left page
@@ -905,7 +905,7 @@ function ReaderRolling:onGotoViewRel(diff)
         local pan_diff = diff * page_visible_height
         if self.view.page_overlap_enable then
             local overlap_lines = G_reader_settings:readSetting("copt_overlap_lines") or 1
-            local overlap_h = Screen:scaleBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100)) * overlap_lines
+            local overlap_h = Screen:scaleForBook(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100)) * overlap_lines
             if pan_diff > overlap_h then
                 pan_diff = pan_diff - overlap_h
             elseif pan_diff < -overlap_h then
@@ -1598,10 +1598,8 @@ Note that %1 (out of %2) xpaths from your bookmarks and highlights have been nor
                     -- and the document reloading (readerview might draw
                     -- highlights from the migrated xpointers, that would
                     -- not be found in the document...
-                    local InfoMessage = require("ui/widget/infomessage")
-                    local infomsg = InfoMessage:new{
-                        text = _("Upgrading and reloading book…"),
-                    }
+local Notification = require("ui/widget/notification")
+                    local infomsg = Notification:new{ text = _("Upgrading and reloading book…"), working = true, timeout = false }
                     UIManager:show(infomsg)
                     -- Let this message be shown
                     UIManager:scheduleIn(2, function ()

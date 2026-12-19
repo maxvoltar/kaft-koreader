@@ -6,6 +6,7 @@ local crypto = require("ffi/crypto")
 local bin_to_hex = require("ffi/sha2").bin_to_hex
 local FFIUtil = require("ffi/util")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local WpaClient = require("lj-wpaclient/wpaclient")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
@@ -121,7 +122,7 @@ function WpaSupplicant:authenticateNetwork(network)
     local cnt = 0
     local failure_cnt = 0
     local max_retry = 30
-    local info = InfoMessage:new{text = _("Authenticating…")}
+    local info = Notification:new{ text = _("Authenticating…"), working = true, timeout = false }
     local success = false
     local msg = _("Authenticated")
     UIManager:show(info)

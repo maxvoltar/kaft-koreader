@@ -46,6 +46,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local IconWidget = require("ui/widget/iconwidget")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
 local LeftContainer = require("ui/widget/container/leftcontainer")
@@ -67,7 +68,7 @@ local band = bit.band
 
 local function obtainIP()
     --- @todo check for DHCP result
-    local info = InfoMessage:new{text = _("Obtaining IP address…")}
+    local info = Notification:new{ text = _("Obtaining IP address…"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
     NetworkMgr:obtainIP()
@@ -251,7 +252,7 @@ function NetworkItem:connect()
 end
 
 function NetworkItem:disconnect()
-    local info = InfoMessage:new{text = _("Disconnecting…")}
+    local info = Notification:new{ text = _("Disconnecting…"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
 

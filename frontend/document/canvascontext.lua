@@ -88,6 +88,11 @@ function CanvasContext:getSize()
     return self.screen:getSize()
 end
 
+function CanvasContext:scaleForBook(px)
+    local screen = self.screen
+    return (screen.scaleForBook or screen.scaleBySize)(screen, px)
+end
+
 function CanvasContext:scaleBySize(px)
     return self.screen:scaleBySize(px)
 end

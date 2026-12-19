@@ -35,7 +35,7 @@ local function convertSizeTo(px, format)
     local format_factor
 
     if format == "px" then
-        return Screen:scaleBySize(px)
+        return Screen:scaleForBook(px)
     elseif format == "pt" then
         -- PostScript point,
         -- c.f., https://en.wikipedia.org/wiki/Metric_typographic_units
@@ -50,7 +50,7 @@ local function convertSizeTo(px, format)
 
     -- We want the actual physical screen DPI if available, not a user override
     local display_dpi = Device:getDeviceScreenDPI() or Screen:getDPI()
-    return Screen:scaleBySize(px) / display_dpi * format_factor
+    return Screen:scaleForBook(px) / display_dpi * format_factor
 end
 
 local function formatFlexSize(value, unit)

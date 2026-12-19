@@ -2,6 +2,7 @@ local BookList = require("ui/widget/booklist")
 local BookStatusWidget = require("ui/widget/bookstatuswidget")
 local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local util = require("util")
@@ -85,9 +86,7 @@ function ReaderStatus:onEndOfBook()
         self:onShowBookStatus()
     elseif settings == "next_file" then
         if next_file_enabled then
-            local info = InfoMessage:new{
-                text = _("Searching next file…"),
-            }
+            local info = Notification:new{ text = _("Searching next file…"), working = true, timeout = false }
             UIManager:show(info)
             UIManager:forceRePaint()
             UIManager:close(info)

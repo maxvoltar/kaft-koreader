@@ -1022,7 +1022,7 @@ function ReaderView:onReadSettings(config)
     self.footer:invertProgressBar(self.invert_ui_layout)
     self.page_overlap_enable = config:isTrue("show_overlap_enable") or G_reader_settings:isTrue("page_overlap_enable") or G_defaults:readSetting("DSHOWOVERLAP")
     self.page_overlap_style = config:readSetting("page_overlap_style") or G_reader_settings:readSetting("page_overlap_style") or "dim"
-    self.page_gap.height = Screen:scaleBySize(config:readSetting("kopt_page_gap_height")
+    self.page_gap.height = Screen:scaleForBook(config:readSetting("kopt_page_gap_height")
                                               or G_reader_settings:readSetting("kopt_page_gap_height")
                                               or 8)
 end
@@ -1238,7 +1238,7 @@ ReaderView.onDocumentRerendered = ReaderView.resetHighlightBoxesCache
 ReaderView.onAnnotationsModified = ReaderView.resetHighlightBoxesCache
 
 function ReaderView:onPageGapUpdate(page_gap)
-    self.page_gap.height = Screen:scaleBySize(page_gap)
+    self.page_gap.height = Screen:scaleForBook(page_gap)
     Notification:notify(T(_("Page gap set to %1."), optionsutil.formatFlexSize(page_gap)))
     return true
 end
@@ -1392,56 +1392,11 @@ function ReaderView:onToggleReadingOrder(toggle)
 end
 
 function ReaderView:getTapZones()
-    local forward_zone, backward_zone
-    local DTAP_ZONE_FORWARD = G_defaults:readSetting("DTAP_ZONE_FORWARD")
-    local DTAP_ZONE_BACKWARD = G_defaults:readSetting("DTAP_ZONE_BACKWARD")
-    local tap_zones_type = G_reader_settings:readSetting("page_turns_tap_zones", "default")
-    if tap_zones_type == "default" then
-        forward_zone = {
-            ratio_x = DTAP_ZONE_FORWARD.x, ratio_y = DTAP_ZONE_FORWARD.y,
-            ratio_w = DTAP_ZONE_FORWARD.w, ratio_h = DTAP_ZONE_FORWARD.h,
-        }
-        backward_zone = {
-            ratio_x = DTAP_ZONE_BACKWARD.x, ratio_y = DTAP_ZONE_BACKWARD.y,
-            ratio_w = DTAP_ZONE_BACKWARD.w, ratio_h = DTAP_ZONE_BACKWARD.h,
-        }
-    else -- user defined page turns tap zones
-        local tap_zone_forward_w = G_reader_settings:readSetting("page_turns_tap_zone_forward_size_ratio", DTAP_ZONE_FORWARD.w)
-        local tap_zone_backward_w = G_reader_settings:readSetting("page_turns_tap_zone_backward_size_ratio", DTAP_ZONE_BACKWARD.w)
-        if tap_zones_type == "left_right" then
-            forward_zone = {
-                ratio_x = 1 - tap_zone_forward_w, ratio_y = 0,
-                ratio_w = tap_zone_forward_w, ratio_h = 1,
-            }
-            backward_zone = {
-                ratio_x = 0, ratio_y = 0,
-                ratio_w = tap_zone_backward_w, ratio_h = 1,
-            }
-        elseif tap_zones_type == "top_bottom" then
-            forward_zone = {
-                ratio_x = 0, ratio_y = 1 - tap_zone_forward_w,
-                ratio_w = 1, ratio_h = tap_zone_forward_w,
-            }
-            backward_zone = {
-                ratio_x = 0, ratio_y = 0,
-                ratio_w = 1, ratio_h = tap_zone_backward_w,
-            }
-        else -- "bottom_top"
-            forward_zone = {
-                ratio_x = 0, ratio_y = 0,
-                ratio_w = 1, ratio_h = tap_zone_forward_w,
-            }
-            backward_zone = {
-                ratio_x = 0, ratio_y = 1 - tap_zone_backward_w,
-                ratio_w = 1, ratio_h = tap_zone_backward_w,
-            }
-        end
-    end
+    local layout = require("ui/kaft/taptargets").current()
     if self.inverse_reading_order ~= BD.mirroredUILayout() then -- mirrored reading
-        forward_zone.ratio_x = 1 - forward_zone.ratio_x - forward_zone.ratio_w
-        backward_zone.ratio_x = 1 - backward_zone.ratio_x - backward_zone.ratio_w
+        return layout.back, layout.forward
     end
-    return forward_zone, backward_zone
+    return layout.forward, layout.back
 end
 
 function ReaderView:setupNoteMarkPosition()

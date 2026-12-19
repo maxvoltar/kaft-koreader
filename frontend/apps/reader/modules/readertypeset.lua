@@ -2,6 +2,7 @@ local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
+local Kit = require("ui/kaft/kit")
 local Math = require("optmath")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
@@ -539,14 +540,14 @@ function ReaderTypeset:onSyncPageTopBottomMargins(toggle, when_applied_callback)
 end
 
 function ReaderTypeset:onSetPageMargins(margins, when_applied_callback)
-    local left = Screen:scaleBySize(margins[1])
-    local top = Screen:scaleBySize(margins[2])
-    local right = Screen:scaleBySize(margins[3])
-    local bottom
-    if self.view.footer.reclaim_height then
-        bottom = Screen:scaleBySize(margins[4])
-    else
-        bottom = Screen:scaleBySize(margins[4]) + self.view.footer:getHeight()
+    local left = Screen:scaleForBook(margins[1])
+    local top = Screen:scaleForBook(margins[2])
+    local right = Screen:scaleForBook(margins[3])
+    local bottom = Screen:scaleForBook(margins[4])
+    local bar = self.view.footer:getHeight()
+    if bar > 0 and not self.view.footer.reclaim_height then
+        -- Kaft: the text stops just above the status bar; the margin is for pages without one.
+        bottom = bar + Kit.px(12)
     end
     self.ui.document:setPageMargins(left, top, right, bottom)
     self.ui:handleEvent(Event:new("UpdatePos"))

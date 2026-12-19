@@ -18,6 +18,7 @@ local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local StatusBar = require("ui/kaft/statusbar")
+local TapTargets = require("ui/kaft/taptargets")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local Screen = Device.screen
@@ -611,6 +612,23 @@ function ReaderMenu:showItems(title, ids)
     UIManager:show(Page:new{ level = Menus.level(title, Menus.pick(self:tabs(), ids), function() self:close() end) }, "ui")
 end
 
+function ReaderMenu:pageTurning()
+    local level = Menus.level(_("Page turning"), Menus.pick(self:tabs(), { "page_turns/+" }), function() self:close() end)
+    local more = level.rows
+    level.rows = function(page)
+        local rows = more(page)
+        table.insert(rows, 1, { text = _("Tap targets"), value = TapTargets.current().text, tap = function()
+            TapTargets.show(function()
+                self.ui.view:setupTouchZones()
+                self.ui.menu:initGesListener()
+                level.built = nil -- shows the new value on the way back
+            end)
+        end })
+        return rows
+    end
+    UIManager:show(Page:new{ level = level }, "ui")
+end
+
 --- KOReader's own layout panel, for PDFs and other books with fixed pages.
 function ReaderMenu:moreLayout()
     self:close()
@@ -622,9 +640,7 @@ function ReaderMenu:advanced()
     self:push{ title = _("Advanced settings"), live = true, rows = function()
         local rows = {
             { text = _("Status bar"), value = _("Customize"), tap = function() self:statusBar() end },
-            { text = _("Page turning"), tap = function()
-                self:showItems(_("Page turning"), { "page_turns/+" })
-            end },
+            { text = _("Page turning"), tap = function() self:pageTurning() end },
         }
         if rolling then
             local css = self:config("embedded_css") == 1

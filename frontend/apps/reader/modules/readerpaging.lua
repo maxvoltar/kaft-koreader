@@ -31,7 +31,7 @@ local ReaderPaging = InputContainer:extend{
     pan_rate = 30,  -- default 30 ops, will be adjusted in readerui
     current_page = 0,
     number_of_pages = 0,
-    overlap = Screen:scaleBySize(G_defaults:readSetting("DOVERLAPPIXELS")),
+    overlap = Screen:scaleForBook(G_defaults:readSetting("DOVERLAPPIXELS")),
 
     page_flipping_mode = false,
     bookmark_flipping_mode = false,

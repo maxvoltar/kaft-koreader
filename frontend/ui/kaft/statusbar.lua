@@ -8,6 +8,7 @@ local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Panel = require("ui/kaft/panel")
 local Screen = Device.screen
+local StatusLine = require("ui/kaft/statusline")
 local Widget = require("ui/widget/widget")
 local datetime = require("datetime")
 local px = Kit.px
@@ -56,6 +57,7 @@ end
 function StatusBar:paintTo(bb, x, y)
     local size = self:getSize()
     self.dimen = Geom:new{ x = x, y = y, w = size.w, h = size.h }
+    self.status_slot = nil
     if size.h == 0 then return end
     local footer, s = self.footer, StatusBar.settings()
     bb:paintRect(x, y, size.w, size.h, Kit.PAPER)
@@ -97,6 +99,7 @@ function StatusBar:paintTo(bb, x, y)
             title = footer.ui.toc:getTocTitleByPage(footer.pageno)
         end
         local room = right - left
+        self.status_slot = StatusLine.place(left, top, math.max(room, 0), start, stop - start)
         if title and title ~= "" and room > px(24) then
             local w = math.min(Kit.textWidth(title, "caption"), room)
             local tx = left

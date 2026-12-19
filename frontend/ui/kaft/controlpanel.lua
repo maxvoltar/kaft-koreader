@@ -6,7 +6,9 @@ local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
+local Menus = require("ui/kaft/menus")
 local NetworkMgr = require("ui/network/manager")
+local Page = require("ui/kaft/page")
 local Panel = require("ui/kaft/panel")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
@@ -140,8 +142,7 @@ function ControlPanel:draw(bb)
         self:drawLight(bb, y, {
             min = 0, max = 100, value = warmth, label = auto and _("Auto warmth") or _("Warmth"),
             text = warmth .. "%", step = 5, set = set, disabled = auto,
-        }, auto and "auto-warmth" or "warmth", warmth > 0 and not auto, function()
-            if auto then return end
+        }, auto and "auto-warmth" or "warmth", warmth > 0 and not auto, auto and function() self:warmthSettings() end or function()
             if warmth > 0 then
                 G_reader_settings:saveSetting("kaft_last_warmth", warmth)
                 set(0)
@@ -149,12 +150,26 @@ function ControlPanel:draw(bb)
                 set(G_reader_settings:readSetting("kaft_last_warmth") or 50)
             end
         end)
+        if auto then
+            self:hit(pad, y, self.w - 2 * pad, px(40), function() self:warmthSettings() end)
+        end
         y = y + px(48)
     end
     for i, tile in ipairs(tiles) do
         local x = pad + (i - 1) * (tile_w + gap)
         self:drawTile(bb, x, y, tile_w, tile_h, tile)
     end
+end
+
+--- The schedule that sets the warmth.
+function ControlPanel:warmthSettings()
+    local reader = require("apps/reader/readerui").instance
+    local menu = (reader or require("apps/filemanager/filemanager").instance).menu
+    if not menu.tab_item_table then menu:setUpdateItemTable() end
+    local item = Menus.pick(menu.tab_item_table, { "autowarmth" })[1]
+    if not item then return end
+    self:close()
+    UIManager:show(Page:new{ level = Menus.level(item.text, item) }, "ui")
 end
 
 function ControlPanel:onOutside() self:close() end

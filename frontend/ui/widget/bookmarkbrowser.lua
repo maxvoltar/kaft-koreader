@@ -10,6 +10,7 @@ local DocumentRegistry = require("document/documentregistry")
 local Event = require("ui/event")
 local EventListener = require("ui/widget/eventlistener")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local InputDialog = require("ui/widget/inputdialog")
 local LuaSettings = require("luasettings")
 local Menu = require("ui/widget/menu")
@@ -120,10 +121,7 @@ function BookmarkBrowser:showSourceDialog(force_show_dialog)
 
     local function fetch_and_show_bookmarks(self_source_key, fetch_func_or_folder, subfolders)
         UIManager:close(source_dialog)
-        UIManager:show(InfoMessage:new{
-            text = _("Fetching bookmarks…"),
-            timeout = 0.1,
-        })
+        UIManager:show(Notification:new{ text = _("Fetching bookmarks…"), working = true, timeout = 0.1 })
         UIManager:nextTick(function()
             local books = {}
             if type(fetch_func_or_folder) == "function" then
