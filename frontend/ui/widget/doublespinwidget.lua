@@ -8,14 +8,13 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local Font = require("ui/font")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local MovableContainer = require("ui/widget/container/movablecontainer")
 local NumberPickerWidget = require("ui/widget/numberpickerwidget")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 local Screen = Device.screen
 local T = require("ffi/util").template
@@ -60,12 +59,7 @@ local DoubleSpinWidget = FocusManager:extend{
 function DoubleSpinWidget:init()
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
-    if not self.width then
-        if not self.width_factor then
-            self.width_factor = 0.8 -- default if no width specified
-        end
-        self.width = math.floor(math.min(self.screen_width, self.screen_height) * self.width_factor)
-    end
+    self.width = self.screen_width
     self:registerKeyEvents()
     if Device:isTouchDevice() then
         self.ges_events.TapClose = {
@@ -98,8 +92,6 @@ function DoubleSpinWidget:init()
 end
 
 function DoubleSpinWidget:update(numberpicker_left_value, numberpicker_right_value)
-    local prev_movable_offset = self.movable and self.movable:getMovedOffset()
-    local prev_movable_alpha = self.movable and self.movable.alpha
     self.layout = {}
     self.left_widget = NumberPickerWidget:new{
         show_parent = self,
@@ -302,25 +294,10 @@ function DoubleSpinWidget:update(numberpicker_left_value, numberpicker_right_val
             }
         }
     }
-    self.movable = MovableContainer:new{
-        alpha = prev_movable_alpha,
-        self.widget_frame,
-    }
-    self[1] = WidgetContainer:new{
-        align = "center",
-        dimen = Geom:new{
-            x = 0, y = 0,
-            w = self.screen_width,
-            h = self.screen_height,
-        },
-        self.movable,
-    }
-    if prev_movable_offset then
-        self.movable:setMovedOffset(prev_movable_offset)
-    end
+    Sheet.wrap(self, self.widget_frame, { veil = true })
     self:refocusWidget()
     UIManager:setDirty(self, function()
-        return "ui", self.widget_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
@@ -352,13 +329,13 @@ end
 
 function DoubleSpinWidget:onCloseWidget()
     UIManager:setDirty(nil, function()
-        return "ui", self.widget_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
 function DoubleSpinWidget:onShow()
     UIManager:setDirty(self, function()
-        return "ui", self.widget_frame.dimen
+        return "ui", self[1].dimen
     end)
     return true
 end

@@ -12,7 +12,7 @@ local util = require("util")
 local _ = require("gettext")
 
 -- Date at which the last migration snippet was added
-local CURRENT_MIGRATION_DATE = 20261219
+local CURRENT_MIGRATION_DATE = 20261220
 
 -- Retrieve the date of the previous migration, if any
 local last_migration_date = G_reader_settings:readSetting("last_migration_date", 0)
@@ -1061,6 +1061,16 @@ if last_migration_date < 20261219 then
             settings:flush()
         end
     end
+end
+
+-- 20261220, Kaft: the chosen font shows in every book, unless "Publisher fonts" is turned on.
+if last_migration_date < 20261220 then
+    logger.info("Performing one-time migration for 20261220")
+
+    local tweaks = G_reader_settings:readSetting("style_tweaks")
+        or util.tableDeepCopy(require("ui/data/css_tweaks").DEFAULT_GLOBAL_STYLE_TWEAKS)
+    tweaks.font_family_all_inherit = true
+    G_reader_settings:saveSetting("style_tweaks", tweaks)
 end
 
 -- We're done, store the current migration date

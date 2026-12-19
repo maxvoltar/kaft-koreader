@@ -7,13 +7,12 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local MovableContainer = require("ui/widget/container/movablecontainer")
 local NumberPickerWidget = require("ui/widget/numberpickerwidget")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 local Screen = Device.screen
 local T = require("ffi/util").template
@@ -58,12 +57,7 @@ function SpinWidget:init()
 
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
-    if not self.width then
-        if not self.width_factor then
-            self.width_factor = 0.6 -- default if no width specified
-        end
-        self.width = math.floor(math.min(self.screen_width, self.screen_height) * self.width_factor)
-    end
+    self.width = self.screen_width
     self:registerKeyEvents()
     if Device:isTouchDevice() then
         self.ges_events.TapClose = {
@@ -95,8 +89,6 @@ function SpinWidget:init()
 end
 
 function SpinWidget:update(numberpicker_value, numberpicker_value_index)
-    local prev_movable_offset = self.movable and self.movable:getMovedOffset()
-    local prev_movable_alpha = self.movable and self.movable.alpha
     self.layout = {}
     self.value_widget = NumberPickerWidget:new{
         show_parent = self,
@@ -259,19 +251,7 @@ function SpinWidget:update(numberpicker_value, numberpicker_value_index)
         background = Blitbuffer.COLOR_WHITE,
         self.vgroup,
     }
-    self.movable = MovableContainer:new{
-        alpha = prev_movable_alpha,
-        self.spin_frame,
-    }
-    self[1] = WidgetContainer:new{
-        align = "center",
-        dimen = Geom:new{
-            x = 0, y = 0,
-            w = self.screen_width,
-            h = self.screen_height,
-        },
-        self.movable,
-    }
+    Sheet.wrap(self, self.spin_frame, { veil = true })
 
     if self._added_widgets then
         for _, widget in ipairs(self._added_widgets) do
@@ -279,12 +259,9 @@ function SpinWidget:update(numberpicker_value, numberpicker_value_index)
         end
     end
 
-    if prev_movable_offset then
-        self.movable:setMovedOffset(prev_movable_offset)
-    end
     self:refocusWidget()
     UIManager:setDirty(self, function()
-        return "ui", self.spin_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
@@ -342,13 +319,13 @@ end
 
 function SpinWidget:onCloseWidget()
     UIManager:setDirty(nil, function()
-        return "ui", self.spin_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
 function SpinWidget:onShow()
     UIManager:setDirty(self, function()
-        return "ui", self.spin_frame.dimen
+        return "ui", self[1].dimen
     end)
     return true
 end

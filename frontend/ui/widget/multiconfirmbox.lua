@@ -18,17 +18,13 @@ Example:
 
 local Blitbuffer = require("ffi/blitbuffer")
 local ButtonTable = require("ui/widget/buttontable")
-local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
-local HorizontalGroup = require("ui/widget/horizontalgroup")
-local HorizontalSpan = require("ui/widget/horizontalspan")
-local IconWidget = require("ui/widget/iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
-local MovableContainer = require("ui/widget/container/movablecontainer")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
@@ -73,72 +69,52 @@ function MultiConfirmBox:init()
         end
         self:registerKeyEvents()
     end
-    local content = HorizontalGroup:new{
-        align = "center",
-        IconWidget:new{
-            icon = self.icon,
-            alpha = true,
-        },
-        HorizontalSpan:new{ width = Size.span.horizontal_default },
-        TextBoxWidget:new{
-            text = self.text,
-            face = self.face,
-            width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2/3),
-        }
-    }
+    local width = Sheet.width()
+    local buttons = {}
+    for i = 1, 2 do
+        local choice = "choice" .. i
+        buttons[i] = {{
+            text = self[choice .. "_text"],
+            text_func = self[choice .. "_text_func"],
+            enabled = self[choice .. "_enabled"],
+            callback = function()
+                self[choice .. "_callback"]()
+                UIManager:close(self)
+            end,
+        }}
+    end
+    -- A tap outside the sheet cancels, so a plain Cancel is left out.
+    if not self.dismissable or self.cancel_text ~= MultiConfirmBox.cancel_text
+            or self.cancel_callback ~= MultiConfirmBox.cancel_callback then
+        buttons[3] = {{
+            text = self.cancel_text,
+            callback = function()
+                self.cancel_callback()
+                UIManager:close(self)
+            end,
+        }}
+    end
 
-    local button_table = ButtonTable:new{
-        width = content:getSize().w,
-        buttons = {
-            {
-                {
-                    text = self.cancel_text,
-                    callback = function()
-                        self.cancel_callback()
-                        UIManager:close(self)
-                    end,
-                },
-                {
-                    text = self.choice1_text,
-                    text_func = self.choice1_text_func,
-                    enabled = self.choice1_enabled,
-                    callback = function()
-                        self.choice1_callback()
-                        UIManager:close(self)
-                    end,
-                },
-                {
-                    text = self.choice2_text,
-                    text_func = self.choice2_text_func,
-                    enabled = self.choice2_enabled,
-                    callback = function()
-                        self.choice2_callback()
-                        UIManager:close(self)
-                    end,
-                },
+    Sheet.wrap(self, FrameContainer:new{
+        background = Blitbuffer.COLOR_WHITE,
+        padding = self.padding,
+        VerticalGroup:new{
+            align = "center",
+            TextBoxWidget:new{
+                text = self.text,
+                face = self.face,
+                width = width,
+                alignment = "center",
             },
-        },
-        zero_sep = true,
-        show_parent = self,
-    }
-
-    self[1] = CenterContainer:new{
-        dimen = Screen:getSize(),
-        MovableContainer:new{
-            FrameContainer:new{
-                background = Blitbuffer.COLOR_WHITE,
-                radius = Size.radius.window,
-                padding = self.padding,
-                VerticalGroup:new{
-                    align = "left",
-                    content,
-                    -- Add same vertical space after than before content
-                    VerticalSpan:new{ width = self.margin + self.padding },
-                    button_table,
-                }
-            }
+            VerticalSpan:new{ width = self.margin + self.padding },
+            ButtonTable:new{
+                width = width,
+                buttons = buttons,
+                zero_sep = true,
+                show_parent = self,
+            },
         }
-    }
+    }, { veil = true, pad = Size.padding.large })
 end
 
 function MultiConfirmBox:registerKeyEvents()
@@ -150,13 +126,13 @@ MultiConfirmBox.onPhysicalKeyboardConnected = MultiConfirmBox.registerKeyEvents
 
 function MultiConfirmBox:onShow()
     UIManager:setDirty(self, function()
-        return "ui", self[1][1].dimen -- i.e., MovableContainer
+        return "ui", self[1].dimen
     end)
 end
 
 function MultiConfirmBox:onCloseWidget()
     UIManager:setDirty(nil, function()
-        return "ui", self[1][1].dimen
+        return "ui", self[1].dimen
     end)
 end
 

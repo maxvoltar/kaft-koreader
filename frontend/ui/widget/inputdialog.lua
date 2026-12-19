@@ -108,9 +108,9 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InfoMessage = require("ui/widget/infomessage")
 local InputText = require("ui/widget/inputtext")
-local MovableContainer = require("ui/widget/container/movablecontainer")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local Notification = require("ui/widget/notification")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
@@ -212,7 +212,7 @@ function InputDialog:init(reinit)
         self.width = self.screen_width - 2*self.border_size
         self.covers_fullscreen = true -- hint for UIManager:_repaint()
     else
-        self.width = self.width or math.floor(math.min(self.screen_width, self.screen_height) * 0.8)
+        self.width = self.screen_width
     end
     if self.condensed then
         self.text_width = self.width - 2*(self.border_size + self.input_padding + self.input_margin)
@@ -457,22 +457,8 @@ function InputDialog:init(reinit)
         background = Blitbuffer.COLOR_WHITE,
         self.vgroup,
     }
-    local frame = self.dialog_frame
-    if self.is_movable then
-        self.movable = MovableContainer:new{ -- (UIManager expects this as 'self.movable')
-            self.dialog_frame,
-        }
-        frame = self.movable
-    end
     local keyboard_height = self.keyboard_visible and self._input_widget:getKeyboardDimen().h or 0
-    self[1] = CenterContainer:new{
-        dimen = Geom:new{
-            w = self.screen_width,
-            h = self.screen_height - keyboard_height,
-        },
-        ignore_if_over = "height",
-        frame,
-    }
+    Sheet.wrap(self, self.dialog_frame, { height = self.screen_height - keyboard_height })
     if Device:isTouchDevice() then -- is used to hide the keyboard with a tap outside of inputbox
         self.ges_events.Tap = {
             GestureRange:new{

@@ -38,13 +38,12 @@ local FocusManager = require("ui/widget/focusmanager")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local MovableContainer = require("ui/widget/container/movablecontainer")
 local RadioButtonTable = require("ui/widget/radiobuttontable")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 local Screen = Device.screen
 
@@ -74,12 +73,7 @@ local RadioButtonWidget = FocusManager:extend{
 function RadioButtonWidget:init()
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
-    if not self.width then
-        if not self.width_factor then
-            self.width_factor = 0.6
-        end
-        self.width = math.floor(math.min(self.screen_width, self.screen_height) * self.width_factor)
-    end
+    self.width = self.screen_width
     self:registerKeyEvents()
     self.ges_events.TapClose = {
         GestureRange:new{
@@ -222,18 +216,7 @@ function RadioButtonWidget:update()
         background = Blitbuffer.COLOR_WHITE,
         vgroup,
     }
-    self.movable = MovableContainer:new{
-        self.widget_frame,
-    }
-    self[1] = WidgetContainer:new{
-        align = "center",
-        dimen = Geom:new{
-            x = 0, y = 0,
-            w = self.screen_width,
-            h = self.screen_height,
-        },
-        self.movable,
-    }
+    Sheet.wrap(self, self.widget_frame, { veil = true })
 
     -- If the device doesn't support Kaleido wfm, or color is disabled, don't bother tweaking the wfm
     if self.colorful and not (Screen:isColorEnabled() and Device:hasKaleidoWfm()) then
@@ -241,7 +224,7 @@ function RadioButtonWidget:update()
     end
 
     UIManager:setDirty(self, function()
-        return self.colorful and "full" or "ui", self.widget_frame.dimen
+        return self.colorful and "full" or "ui", self[1].dimen
     end)
 end
 
@@ -269,13 +252,13 @@ end
 
 function RadioButtonWidget:onCloseWidget()
     UIManager:setDirty(nil, function()
-        return "ui", self.widget_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
 function RadioButtonWidget:onShow()
     UIManager:setDirty(self, function()
-        return self.colorful and "full" or "ui", self.widget_frame.dimen
+        return self.colorful and "full" or "ui", self[1].dimen
     end)
     return true
 end

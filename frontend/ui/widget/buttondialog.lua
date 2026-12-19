@@ -51,6 +51,7 @@ local GestureRange = require("ui/gesturerange")
 local LineWidget = require("ui/widget/linewidget")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local ScrollableContainer = require("ui/widget/container/scrollablecontainer")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
@@ -88,6 +89,12 @@ function ButtonDialog:init()
     -- If the device doesn't support Kaleido wfm, or color is disabled, don't bother tweaking the wfm
     if self.colorful and not (Screen:isColorEnabled() and Device:hasKaleidoWfm()) then
         self.colorful = false
+    end
+    local sheet = not self.anchor
+    if sheet then
+        self.width = Sheet.width() + 2*Size.border.window + 2*Size.padding.button
+        self.shrink_unneeded_width = false
+        if self.use_info_style then self.title_align = "center" end
     end
     if not self.width then
         if not self.width_factor then
@@ -234,20 +241,16 @@ function ButtonDialog:init()
     else
         separator = VerticalSpan:new{}
     end
-    self.movable = MovableContainer:new{
-        alpha = self.alpha,
-        anchor = self.anchor,
-        FrameContainer:new{
-            background = Blitbuffer.COLOR_WHITE,
-            bordersize = Size.border.window,
-            radius = Size.radius.window,
-            padding = Size.padding.buttongap, -- Kaft: the pills stay clear of the window's edge
-            VerticalGroup:new{
-                self.title_group,
-                separator,
-                scontainer or self.buttontable,
-            },
-        }
+    local frame = FrameContainer:new{
+        background = Blitbuffer.COLOR_WHITE,
+        bordersize = Size.border.window,
+        radius = Size.radius.window,
+        padding = Size.padding.buttongap, -- Kaft: the pills stay clear of the window's edge
+        VerticalGroup:new{
+            self.title_group,
+            separator,
+            scontainer or self.buttontable,
+        },
     }
 
     -- No need to reinvent the wheel, ButtonTable's layout is perfect as-is
@@ -255,6 +258,15 @@ function ButtonDialog:init()
     -- But we'll want to control focus in its place, though
     self.buttontable.layout = nil
 
+    if sheet then
+        Sheet.wrap(self, frame, { veil = true })
+        return
+    end
+    self.movable = MovableContainer:new{
+        alpha = self.alpha,
+        anchor = self.anchor,
+        frame,
+    }
     self[1] = CenterContainer:new{
         dimen = Screen:getSize(),
         self.movable,
@@ -328,13 +340,13 @@ end
 
 function ButtonDialog:onShow()
     UIManager:setDirty(self, function()
-        return self.colorful and "full" or "ui", self.movable.dimen
+        return self.colorful and "full" or "ui", self.kaft_veil and self[1].dimen or self.movable.dimen
     end)
 end
 
 function ButtonDialog:onCloseWidget()
     UIManager:setDirty(nil, function()
-        return "flashui", self.movable.dimen
+        return self.kaft_veil and "ui" or "flashui", self.kaft_veil and self[1].dimen or self.movable.dimen
     end)
 end
 

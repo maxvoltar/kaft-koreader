@@ -83,6 +83,7 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local InputText = require("ui/widget/inputtext")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
@@ -222,14 +223,7 @@ function MultiInputDialog:init(reinit)
     self._input_widget = self.input_fields[self.focused_field_idx]
 
     local keyboard_height = self.keyboard_visible and self._input_widget:getKeyboardDimen().h or 0
-    self[1] = CenterContainer:new{
-        dimen = Geom:new{
-            w = Screen:getWidth(),
-            h = Screen:getHeight() - keyboard_height,
-        },
-        ignore_if_over = "height",
-        self.dialog_frame,
-    }
+    Sheet.wrap(self, self.dialog_frame, { height = Screen:getHeight() - keyboard_height })
 
     if self._added_widgets then
         for _, widget in ipairs(self._added_widgets) do

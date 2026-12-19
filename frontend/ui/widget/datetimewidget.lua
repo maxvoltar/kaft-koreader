@@ -62,12 +62,12 @@ local Font = require("ui/font")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local NumberPickerWidget = require("ui/widget/numberpickerwidget")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 local Screen = Device.screen
 local T = require("ffi/util").template
@@ -108,15 +108,7 @@ function DateTimeWidget:init()
     self.layout = {}
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
-    local width_scale_factor = 0.6
-    if self.nb_pickers == 3 then
-        width_scale_factor = 0.8
-    elseif self.nb_pickers == 4 then
-        width_scale_factor = 0.85
-    elseif self.nb_pickers >=5 then
-        width_scale_factor = 0.95
-    end
-    self.width = self.width or math.floor(math.min(self.screen_width, self.screen_height) * width_scale_factor)
+    self.width = self.screen_width
     self:registerKeyEvents()
     if Device:isTouchDevice() then
         self.ges_events.TapClose = {
@@ -446,19 +438,7 @@ function DateTimeWidget:createLayout()
         }
     }
 
-    self[1] = WidgetContainer:new{
-        align = "center",
-        dimen = Geom:new{
-            x = 0, y = 0,
-            w = self.screen_width,
-            h = self.screen_height,
-        },
-        FrameContainer:new{
-            bordersize = 0,
-            padding = Size.padding.default,
-            self.date_frame,
-        }
-    }
+    Sheet.wrap(self, self.date_frame, { veil = true })
     self:refocusWidget()
 end
 
@@ -504,13 +484,13 @@ function DateTimeWidget:onCloseWidget()
     self[1]:free()
 
     UIManager:setDirty(nil, function()
-        return "ui", self.date_frame.dimen
+        return "ui", self[1].dimen
     end)
 end
 
 function DateTimeWidget:onShow()
     UIManager:setDirty(self, function()
-        return "ui", self.date_frame.dimen
+        return "ui", self[1].dimen
     end)
     return true
 end

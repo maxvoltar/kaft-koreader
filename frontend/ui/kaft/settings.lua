@@ -4,6 +4,7 @@ Kaft's settings: the same groups as on CrossPoint, filled with KOReader's settin
 
 local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
+local Event = require("ui/event")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
 local Page = require("ui/kaft/page")
@@ -82,10 +83,15 @@ function Settings.show(fm, on_close)
     local function open(page, icon, text, make)
         return { icon = icon, color = Kit.SECONDARY, text = text, tap = function() page:push(make()) end }
     end
-    UIManager:show(Page:new{
+    local settings
+    settings = Page:new{
         onCloseWidget = on_close,
         level = {
             title = _("Settings"),
+            right = { { "x", function()
+                settings:close()
+                UIManager:broadcastEvent(Event:new("Exit"))
+            end } },
             footer = "Kaft · KOReader " .. (Version:getShortVersion()),
             rows = function(page)
                 return {
@@ -117,7 +123,8 @@ function Settings.show(fm, on_close)
                 }
             end,
         },
-    }, "ui")
+    }
+    UIManager:show(settings, "ui")
 end
 
 return Settings

@@ -9,14 +9,13 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local LineWidget = require("ui/widget/linewidget")
-local MovableContainer = require("ui/widget/container/movablecontainer")
 local RadioButtonTable = require("ui/widget/radiobuttontable")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local _ = require("gettext")
-local Screen = require("device").screen
 
 local OpenWithDialog = InputDialog:extend{}
 
@@ -105,16 +104,7 @@ function OpenWithDialog:init()
         background = Blitbuffer.COLOR_WHITE,
         self.vgroup,
     }
-    self.movable = MovableContainer:new{
-        self.dialog_frame,
-    }
-    self[1] = CenterContainer:new{
-        dimen = Geom:new{
-            w = Screen:getWidth(),
-            h = Screen:getHeight(),
-        },
-        self.movable,
-    }
+    Sheet.wrap(self, self.dialog_frame, {})
     self:refocusWidget()
 end
 

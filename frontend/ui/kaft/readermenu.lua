@@ -2,6 +2,7 @@
 Kaft's reader menu: six tiles over the page, and a sheet behind each of them.
 
 Sheets that change how the page looks leave the page visible; the others dim it.
+The status bar's sheets fill the screen down to the status bar itself, which shows each change.
 ]]
 
 local BookSheet = require("ui/kaft/booksheet")
@@ -54,9 +55,13 @@ function ReaderMenu:onOutside() self:close() end
 function ReaderMenu:onSwiped(direction)
     local view = self.stack[#self.stack]
     local page = view and view.page
+    if view and view.full and direction == "east" then
+        self:back()
+        return
+    end
     if view and view.pages > 1 and direction == "north" then page = math.min(page + 1, view.pages)
     elseif view and view.pages > 1 and direction == "south" and page > 1 then page = page - 1
-    elseif direction == "south" then
+    elseif direction == "south" and not (view and view.full) then
         self:close()
         return
     end
@@ -68,6 +73,10 @@ end
 
 function ReaderMenu:draw(bb)
     local view = self.stack[#self.stack]
+    if view and view.full then
+        self:drawFull(bb, view)
+        return
+    end
     if not (view and view.live) then
         local ui = self.ui
         bb:darkenRect(0, 0, self.w, self.h, 0.3)
@@ -114,10 +123,8 @@ function ReaderMenu:drawTiles(bb)
     end
 end
 
-function ReaderMenu:drawSheet(bb, view)
-    local rows = view.rows()
-    local head = px(8 + 40 + 8 + 1)
-    local limit = Rows.sheetLimit() - head
+--- Splits the rows over pages no taller than limit; returns them with the pager's height.
+function ReaderMenu:paginate(view, rows, limit)
     local pages = Rows.paginate(rows, self.w, limit)
     local pager = #pages > 1 and px(56) or 0
     if pager > 0 then pages = Rows.paginate(rows, self.w, limit - pager) end
@@ -129,6 +136,38 @@ function ReaderMenu:drawSheet(bb, view)
     end
     view.pages = #pages
     view.page = math.min(view.page, #pages)
+    return pages, pager
+end
+
+function ReaderMenu:drawRows(bb, view, rows, pages, pager, y, bottom)
+    local span = pages[view.page]
+    for i = span[1], span[2] do
+        y = y + Rows.draw(self, bb, rows[i], y, { divider = view.full or i < span[2] or pager > 0 })
+    end
+    if pager > 0 then
+        self:drawPager(bb, bottom - px(48), view.page, #pages, function(p)
+            view.page = p
+            self:redraw("ui")
+        end)
+    end
+end
+
+function ReaderMenu:drawFull(bb, view)
+    local footer = self.ui.view.footer
+    local bottom = self.h - (self.ui.view.footer_visible and footer:getHeight() or 0)
+    local rows, top = view.rows(), px(Panel.HEADER_H)
+    local pages, pager = self:paginate(view, rows, bottom - top)
+    bb:paintRect(0, 0, self.w, bottom, Kit.PAPER)
+    self:hit(0, 0, self.w, self.h, function() end)
+    self:drawStatusRow(bb)
+    self:drawHeader(bb, { title = view.title, left = { "chevron-left", function() self:back() end } })
+    self:drawRows(bb, view, rows, pages, pager, top, bottom)
+end
+
+function ReaderMenu:drawSheet(bb, view)
+    local rows = view.rows()
+    local head = px(8 + 40 + 8 + 1)
+    local pages, pager = self:paginate(view, rows, Rows.sheetLimit() - head)
     -- Every page is as tall as the tallest, so the pager stays put.
     local body = 0
     for _i, span in ipairs(pages) do
@@ -154,17 +193,7 @@ function ReaderMenu:drawSheet(bb, view)
     Kit.text(bb, view.title, px(52), y + px(20), { style = "title", w = right - px(52) })
     Kit.divider(bb, 0, top + head - px(1), self.w)
 
-    y = top + head
-    local span = pages[view.page]
-    for i = span[1], span[2] do
-        y = y + Rows.draw(self, bb, rows[i], y, { divider = i < span[2] or pager > 0 })
-    end
-    if pager > 0 then
-        self:drawPager(bb, self.h - px(48), view.page, #pages, function(p)
-            view.page = p
-            self:redraw("ui")
-        end)
-    end
+    self:drawRows(bb, view, rows, pages, pager, top + head, self.h)
 end
 
 -- Changing settings ---------------------------------------------------------
@@ -201,11 +230,11 @@ function ReaderMenu:pushSlider(title, opts)
 end
 
 --- A sheet with one choice out of a few. options: { text, value }
-function ReaderMenu:pushChoice(title, options, get, set)
+function ReaderMenu:pushChoice(title, options, get, set, full)
     local start
     for i, o in ipairs(options) do if o[2] == get() then start = i end end
     self:push{
-        title = title, live = true, start_at = start,
+        title = title, live = true, full = full, start_at = start,
         rows = function()
             local rows = {}
             for i, o in ipairs(options) do
@@ -228,6 +257,10 @@ function ReaderMenu:progress()
     return math.floor((self.ui.view.footer:getBookProgress() or 0) * 100 + 0.5)
 end
 
+function ReaderMenu:fontName()
+    return self:publisherFonts() and _("Publisher fonts") or self.ui.font.font_face
+end
+
 function ReaderMenu:tiles()
     local ui = self.ui
     local marked = ui.bookmark:isPageBookmarked()
@@ -235,7 +268,7 @@ function ReaderMenu:tiles()
         { icon = "list", text = _("Navigation"), sub = self:progress() .. "%", tap = function() self:navigation() end },
     }
     if ui.rolling then
-        table.insert(tiles, { icon = "type", text = _("Font"), sub = ui.font.font_face, tap = function() self:font() end })
+        table.insert(tiles, { icon = "type", text = _("Font"), sub = self:fontName(), tap = function() self:font() end })
         table.insert(tiles, { icon = "device", text = _("Spacing & layout"), tap = function() self:spacing() end })
     else
         table.insert(tiles, { icon = "search", text = _("Search in book"), tap = function() self:search() end })
@@ -376,18 +409,36 @@ end
 local WEIGHTS = { { _("Light"), -1 }, { _("Normal"), 0 }, { _("Medium"), 0.5 }, { _("Semi-bold"), 1 }, { _("Bold"), 1.5 } }
 local CONTRAST = { { _("Normal"), 15 }, { _("Higher"), 25 }, { _("High"), 36 }, { _("Highest"), 56 } }
 
+-- The chosen font shows in every book, unless the book's own fonts are asked for.
+local OWN_FONT = { { "", "font_family_all_inherit" } }
+
+function ReaderMenu:publisherFonts()
+    return self:config("embedded_css") == 1 and self:tweak(OWN_FONT) == ""
+end
+
+function ReaderMenu:setPublisherFonts(on)
+    if on and self:config("embedded_fonts") ~= 1 then
+        self:set("embedded_fonts", 1, "ToggleEmbeddedFonts", true)
+    end
+    self:setTweak(OWN_FONT, on and "" or OWN_FONT[1][2])
+end
+
 function ReaderMenu:font()
     local ui = self.ui
     self:push{ title = _("Font"), live = true, rows = function()
         local weight = self:config("font_base_weight") or 0
         return {
-            { text = _("Font family"), value = ui.font.font_face, tap = function()
+            { text = _("Font family"), value = self:fontName(), tap = function()
                 local options = {}
                 for _i, face in ipairs(require("document/credocument"):engineInit().getFontFaces()) do
                     table.insert(options, { face, face })
                 end
-                self:pushChoice(_("Font family"), options, function() return ui.font.font_face end,
-                    function(face) self:send(Event:new("SetFont", face)) end)
+                self:pushChoice(_("Font family"), options,
+                    function() return not self:publisherFonts() and ui.font.font_face or nil end,
+                    function(face)
+                        if self:publisherFonts() then self:setPublisherFonts(false) end
+                        self:send(Event:new("SetFont", face))
+                    end)
             end },
             { text = _("Font size"), value = tostring(self:config("font_size")), tap = function()
                 self:pushSlider(_("Font size"), {
@@ -428,8 +479,13 @@ function ReaderMenu:setTweak(options, id)
     local tweaks = self.ui.styletweak
     for _i, o in ipairs(options) do
         if o[2] ~= "" then
-            -- Off for this book where it is on for all books.
-            tweaks.doc_tweaks[o[2]] = o[2] == id or (tweaks.global_tweaks[o[2]] and false or nil)
+            if o[2] == id then
+                tweaks.doc_tweaks[o[2]] = true
+            elseif tweaks.global_tweaks[o[2]] then
+                tweaks.doc_tweaks[o[2]] = false -- off for this book, where it is on for all books
+            else
+                tweaks.doc_tweaks[o[2]] = nil
+            end
         end
     end
     tweaks.enabled = true
@@ -532,9 +588,9 @@ function ReaderMenu:advanced()
             table.insert(rows, { text = _("Embedded style"), toggle = css, tap = function()
                 self:set("embedded_css", css and 0 or 1, "ToggleEmbeddedStyleSheet", not css)
             end })
-            local fonts = self:config("embedded_fonts") == 1
+            local fonts = self:publisherFonts()
             table.insert(rows, { text = _("Publisher fonts"), child = true, toggle = fonts, disabled = not css, tap = function()
-                self:set("embedded_fonts", fonts and 0 or 1, "ToggleEmbeddedFonts", not fonts)
+                self:setPublisherFonts(not fonts)
             end })
         end
         table.insert(rows, { text = _("Dictionary"), tap = function()
@@ -564,7 +620,42 @@ function ReaderMenu:statusBar()
     end
     local titles = { { _("Off"), "off" }, { _("Book"), "book" }, { _("Chapter"), "chapter" } }
     local sizes = { { _("Thin"), 4 }, { _("Medium"), 6 }, { _("Thick"), 8 } }
-    self:push{ title = _("Status bar"), live = true, rows = function()
+    local function barSummary(s)
+        if s.bar == "off" then return choiceText(titles, s.bar) end
+        local parts = { choiceText(titles, s.bar) }
+        if s.bar == "book" and s.marks then table.insert(parts, _("chapter markers")) end
+        table.insert(parts, choiceText(sizes, s.thickness):lower())
+        return table.concat(parts, ", ")
+    end
+    local bar = { title = _("Progress bar"), live = true, full = true, rows = function()
+        local s = StatusBar.settings()
+        local rows = {}
+        for _i, o in ipairs(titles) do
+            table.insert(rows, { text = o[1], radio = o[2] == s.bar, tap = function()
+                s.bar = o[2]
+                changed()
+            end })
+            if o[2] == "book" and s.bar == "book" then
+                table.insert(rows, { text = _("Chapter markers"), child = true, toggle = s.marks, tap = function()
+                    s.marks = not s.marks
+                    changed()
+                end })
+            end
+        end
+        if s.bar ~= "off" then
+            local labels, current = {}, nil
+            for i, o in ipairs(sizes) do
+                labels[i] = o[1]
+                if o[2] == s.thickness then current = i end
+            end
+            table.insert(rows, { kind = "segments", labels = labels, current = current, set = function(i)
+                s.thickness = sizes[i][2]
+                changed()
+            end })
+        end
+        return rows
+    end }
+    self:push{ title = _("Status bar"), live = true, full = true, rows = function()
         local s = StatusBar.settings()
         local function toggle(text, key)
             return { text = text, toggle = s[key], tap = function()
@@ -577,13 +668,13 @@ function ReaderMenu:statusBar()
                 self:pushChoice(text, options, function() return s[key] end, function(v)
                     s[key] = v
                     changed()
-                end)
+                end, true)
             end }
         end
         return {
             toggle(_("Battery"), "battery"), toggle(_("Clock"), "clock"), choice(_("Title"), "title", titles),
             toggle(_("Page numbers"), "pages"), toggle(_("Book progress in %"), "percent"),
-            choice(_("Progress bar"), "bar", titles), choice(_("Progress bar thickness"), "thickness", sizes),
+            { text = _("Progress bar"), value = barSummary(s), tap = function() self:push(bar) end },
         }
     end }
 end

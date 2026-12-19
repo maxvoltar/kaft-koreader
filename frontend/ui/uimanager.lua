@@ -736,6 +736,7 @@ function UIManager:setDirty(widget, refreshtype, refreshregion, refreshdither)
 
                     -- We've got a match, now check if it's translucent...
                     handle_alpha = (widget.alpha and type(widget.alpha) == "number" and widget.alpha < 1 and widget.alpha > 0)
+                                or widget.kaft_veil
                                 or (widget.movable and widget.movable.alpha and widget.movable.alpha < 1 and widget.movable.alpha > 0)
                     -- We shouldn't be seeing the same widget at two different spots in the stack, so, we're done,
                     -- except when we need to keep looping to flag widgets below us in order to handle a translucent widget...

@@ -14,7 +14,7 @@ local px = Kit.px
 
 local StatusBar = Widget:extend{
     footer = nil,
-    defaults = { battery = true, clock = true, title = "book", pages = true, percent = false, bar = "book", thickness = 4 },
+    defaults = { battery = true, clock = true, title = "book", pages = true, percent = false, bar = "book", marks = true, thickness = 4 },
 }
 
 function StatusBar.settings()
@@ -104,7 +104,7 @@ function StatusBar:paintTo(bb, x, y)
     end
     if s.bar ~= "off" and footer.pageno and footer.pages then
         local fraction = s.bar == "chapter" and footer:getChapterProgress(true) or footer:getBookProgress()
-        Kit.progress(bb, x + pad, top, size.w - 2 * pad, px(s.thickness), fraction, s.bar == "book" and self:marks() or nil)
+        Kit.progress(bb, x + pad, top, size.w - 2 * pad, px(s.thickness), fraction, s.bar == "book" and s.marks and self:marks() or nil)
     end
 end
 

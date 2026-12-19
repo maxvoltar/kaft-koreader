@@ -607,6 +607,7 @@ function Screensaver:show()
                 readonly = true,
                 dismissable = false,
                 force_one_line = true,
+                floating = true,
             }
             content_widget = content_widget.movable
         elseif message_container == "banner" then

@@ -36,6 +36,7 @@ local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local ScrollTextWidget = require("ui/widget/scrolltextwidget")
+local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
@@ -77,6 +78,8 @@ local InfoMessage = InputContainer:extend{
     no_refresh_on_close = nil,
     -- Only have it painted after this delay (dismissing still works before it's shown)
     show_delay = nil,
+    -- Set to true for a box in the middle of the screen
+    floating = nil,
     -- Set to true when it might be displayed after some processing, to avoid accidental dismissal
     flush_events_on_show = false,
 }
@@ -100,6 +103,12 @@ function InfoMessage:init()
                 }
             }
         end
+    end
+
+    if not self.floating then
+        self.width = Sheet.width()
+        if self.icon == InfoMessage.icon and not self.image then self.show_icon = false end
+        if not self.monospace_font and not self.text:find("\n") then self.alignment = "center" end
     end
 
     local image_widget
@@ -168,14 +177,18 @@ function InfoMessage:init()
             text_widget,
         }
     }
-    self.movable = MovableContainer:new{
-        frame,
-        unmovable = self.unmovable,
-    }
-    self[1] = CenterContainer:new{
-        dimen = Screen:getSize(),
-        self.movable,
-    }
+    if self.floating then
+        self.movable = MovableContainer:new{
+            frame,
+            unmovable = self.unmovable,
+        }
+        self[1] = CenterContainer:new{
+            dimen = Screen:getSize(),
+            self.movable,
+        }
+    else
+        Sheet.wrap(self, frame, { pad = Size.padding.large })
+    end
 
     if not self.height then
         local max_height
