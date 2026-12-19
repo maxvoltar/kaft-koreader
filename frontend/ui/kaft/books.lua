@@ -26,6 +26,9 @@ for ext in ("epub epub3 pdf mobi azw azw3 prc pdb fb2 fb3 cbz cbr cbt cb7 djvu d
     EXTENSIONS[ext] = true
 end
 local MAX_DEPTH = 8
+local KINDLE_FOLDERS = {
+    audible = true, extensions = true, fonts = true, jobman = true, kmc = true, libkh = true, screenshots = true, system = true,
+}
 
 local function bookInfoManager()
     if Books.bim == nil then
@@ -47,15 +50,7 @@ function Books.isBook(file)
 end
 
 function Books.home()
-    local dir = G_reader_settings:readSetting("home_dir")
-    if not dir then
-        dir = filemanagerutil.getDefaultDir()
-        -- A Kindle keeps its books in documents, next to folders of its own.
-        if Device:isKindle() and lfs.attributes(dir .. "/documents", "mode") == "directory" then
-            dir = dir .. "/documents"
-        end
-    end
-    return ffiUtil.realpath(dir)
+    return ffiUtil.realpath(G_reader_settings:readSetting("home_dir") or filemanagerutil.getDefaultDir())
 end
 
 local function scan(dir, depth, out)
@@ -66,8 +61,9 @@ local function scan(dir, depth, out)
             local path = dir .. "/" .. name
             local mode = lfs.attributes(path, "mode")
             if mode == "directory" then
-                -- KOReader's own folder and its per-book settings hold no books.
-                if depth < MAX_DEPTH and name ~= "koreader" and not name:match("%.sdr$") then
+                -- KOReader's own folder, its per-book settings and the Kindle's folders hold no books.
+                if depth < MAX_DEPTH and name ~= "koreader" and not name:match("%.sdr$")
+                    and not (KINDLE_FOLDERS[name] and Device:isKindle() and dir == Device.home_dir) then
                     scan(path, depth + 1, out)
                 end
             elseif mode == "file" and Books.isBook(name) then
