@@ -79,6 +79,16 @@ local function scan(dir, depth, out)
     end
 end
 
+--- Whether every book under a folder is in this folder inside it.
+function Books.allIn(dir, folder)
+    local files = {}
+    scan(dir, 0, files)
+    for _, file in ipairs(files) do
+        if file:sub(1, #folder + 1) ~= folder .. "/" then return false end
+    end
+    return true
+end
+
 --- Title, author and cover state of a book.
 function Books.info(file)
     local bim = bookInfoManager()

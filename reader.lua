@@ -241,6 +241,12 @@ if not Device:isStartupScriptUpToDate() then
     UIManager:runOnce()
 end
 
+-- Kaft: books out of the Kindle's top level, once
+if Device:isKindle() and not file and not exit_code then
+    local ok, err = pcall(function() require("ui/kaft/tidybooks").run(Device.home_dir) end)
+    if not ok then require("logger").warn("Kaft: tidying books failed:", err) end
+end
+
 -- Start app
 if exit_code then -- luacheck: ignore
     -- We're quitting to finalize an update.
