@@ -329,6 +329,29 @@ function Panel:drawTile(bb, x, y, w, h, tile)
     self:hit(x, y, w, h, tile.tap)
 end
 
+--- Tiles on a white band: three next to each other, or all of them when the screen is wide.
+function Panel:tileGrid(count)
+    local pad, gap = px(16), px(8)
+    local cols = self.w > self.h and count or 3
+    local w = math.floor((self.w - 2 * pad - (cols - 1) * gap) / cols)
+    return pad, gap, cols, w, math.min(w, px(98))
+end
+
+function Panel:tileGridHeight(count)
+    local pad, gap, cols, _, h = self:tileGrid(count) -- luacheck: ignore 211
+    return 2 * pad + math.ceil(count / cols) * (h + gap) - gap
+end
+
+function Panel:drawTileGrid(bb, tiles, top)
+    local pad, gap, cols, w, h = self:tileGrid(#tiles)
+    local height = self:tileGridHeight(#tiles)
+    bb:paintRect(0, top, self.w, height, Kit.PAPER)
+    self:hit(0, top, self.w, height, function() end)
+    for i, tile in ipairs(tiles) do
+        self:drawTile(bb, pad + ((i - 1) % cols) * (w + gap), top + pad + math.floor((i - 1) / cols) * (h + gap), w, h, tile)
+    end
+end
+
 --- Large icon, title and explanation in the middle of an empty screen.
 function Panel:drawEmpty(bb, top, bottom, icon, title, text)
     local size, w = px(96), math.min(self.w - px(64), px(300))

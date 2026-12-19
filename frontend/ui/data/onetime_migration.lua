@@ -12,7 +12,7 @@ local util = require("util")
 local _ = require("gettext")
 
 -- Date at which the last migration snippet was added
-local CURRENT_MIGRATION_DATE = 20261221
+local CURRENT_MIGRATION_DATE = 20261222
 
 -- Retrieve the date of the previous migration, if any
 local last_migration_date = G_reader_settings:readSetting("last_migration_date", 0)
@@ -1083,6 +1083,13 @@ if last_migration_date < 20261221 then
     if kind and kind ~= "disable" then
         G_reader_settings:makeFalse("screensaver_show_message")
     end
+end
+
+-- 20261222, Kaft: holding one word opens the same tiles as holding more.
+if last_migration_date < 20261222 then
+    logger.info("Performing one-time migration for 20261222")
+
+    G_reader_settings:makeTrue("highlight_action_on_single_word")
 end
 
 -- We're done, store the current migration date

@@ -283,6 +283,9 @@ end
 
 function ReaderHighlight:onSetDimensions(dimen)
     self.screen_w, self.screen_h = dimen.w, dimen.h
+    if self.highlight_dialog and self.highlight_dialog.dismiss then -- the text it points at has moved
+        self.highlight_dialog:dismiss()
+    end
 end
 
 function ReaderHighlight:onGesture() end
@@ -1535,6 +1538,12 @@ end
 
 function ReaderHighlight:onShowHighlightMenu(index)
     if not self.selected_text then
+        return
+    end
+
+    if self.is_touch_device and not index then -- Kaft: tiles and handles for newly selected text
+        self.highlight_dialog = require("ui/kaft/wordtoolbar"):new{ highlight = self }
+        UIManager:show(self.highlight_dialog, "ui")
         return
     end
 

@@ -98,19 +98,7 @@ end
 
 function ReaderMenu:drawTiles(bb)
     local tiles = self:tiles()
-    local pad, gap = px(16), px(8)
-    local cols = self.w > self.h and #tiles or 3
-    local lines = math.ceil(#tiles / cols)
-    local tw = math.floor((self.w - 2 * pad - (cols - 1) * gap) / cols)
-    local th = math.min(tw, px(98))
-    local h = 2 * pad + lines * (th + gap) - gap
-    local top = self.h - h
-    bb:paintRect(0, top, self.w, h, Kit.PAPER)
-    self:hit(0, top, self.w, h, function() end)
-    for i, tile in ipairs(tiles) do
-        self:drawTile(bb, pad + ((i - 1) % cols) * (tw + gap), top + pad + math.floor((i - 1) / cols) * (th + gap),
-            tw, th, tile)
-    end
+    self:drawTileGrid(bb, tiles, self.h - self:tileGridHeight(#tiles))
 end
 
 --- Splits the rows over pages no taller than limit; returns them with the pager's height.
