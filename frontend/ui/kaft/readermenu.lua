@@ -9,6 +9,7 @@ local BookSheet = require("ui/kaft/booksheet")
 local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Event = require("ui/event")
+local Fonts = require("ui/kaft/fonts")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
@@ -208,7 +209,7 @@ function ReaderMenu:pushSlider(title, opts)
     }
 end
 
---- A sheet with one choice out of a few. options: { text, value }
+--- A sheet with one choice out of a few. options: { text, value, mark = icon, value = tag at the right }
 function ReaderMenu:pushChoice(title, options, get, set, full)
     local start
     for i, o in ipairs(options) do if o[2] == get() then start = i end end
@@ -217,7 +218,7 @@ function ReaderMenu:pushChoice(title, options, get, set, full)
         rows = function()
             local rows = {}
             for i, o in ipairs(options) do
-                rows[i] = { text = o[1], radio = o[2] == get(), tap = function()
+                rows[i] = { text = o[1], value = o.value, mark = o.mark, radio = o[2] == get(), tap = function()
                     if o[2] ~= get() then set(o[2]) end
                 end }
             end
@@ -254,7 +255,7 @@ function ReaderMenu:progress()
 end
 
 function ReaderMenu:fontName()
-    return self:publisherFonts() and _("Publisher fonts") or self.ui.font.font_face
+    return self:publisherFonts() and _("Publisher fonts") or Fonts.name(self.ui.font.font_face)
 end
 
 function ReaderMenu:tiles()
@@ -479,8 +480,10 @@ function ReaderMenu:font()
         return {
             { text = _("Font family"), value = self:fontName(), tap = function()
                 local options = {}
-                for _i, face in ipairs(require("document/credocument"):engineInit().getFontFaces()) do
-                    table.insert(options, { face, face })
+                for _i, face in ipairs(Fonts.list()) do
+                    table.insert(options, { Fonts.name(face), face,
+                        mark = face == Fonts.BUILTIN and "logo" or nil,
+                        value = Fonts.isVariable(face) and _("Variable") or nil })
                 end
                 self:pushChoice(_("Font family"), options,
                     function() return not self:publisherFonts() and ui.font.font_face or nil end,

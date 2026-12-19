@@ -65,6 +65,6 @@ Please don't report Kaft problems to the KOReader project. They didn't make this
 
 Kaft is an independent fork, not made or endorsed by the KOReader team. All the hard parts are the work of [KOReader and its contributors](https://github.com/koreader/koreader/graphs/contributors).
 
-The code is licensed under the [AGPL v3](COPYING), like KOReader. The interface font, [Allo](https://github.com/joshpuckett/allo) Round, is licensed under the [SIL Open Font License](resources/kaft/fonts/OFL.txt).
+The code is licensed under the [AGPL v3](COPYING), like KOReader. [Allo](https://github.com/joshpuckett/allo), the font of the interface and the built-in font for books, is licensed under the [SIL Open Font License](resources/kaft/fonts/OFL.txt).
 
 For building and developing, see KOReader's [build guide](doc/Building.md).

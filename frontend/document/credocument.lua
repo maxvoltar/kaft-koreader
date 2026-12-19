@@ -29,7 +29,7 @@ local CreDocument = Document:extend{
     _smooth_scaling = false,
     _nightmode_images = true,
 
-    default_font = "Noto Serif",
+    default_font = "Allo Variable", -- Kaft's own, see ui/kaft/fonts
     monospace_font = "Droid Sans Mono",
     header_font = "Noto Sans",
 

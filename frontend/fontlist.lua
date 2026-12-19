@@ -208,6 +208,7 @@ function FontList:getFontList()
     local mark = { cache_dirty = false }
 
     self:_readList(self.fontdir, mark)
+    self:_readList("./resources/kaft/fonts/book", mark) -- Kaft's own font for books
     -- multiple paths should be joined with semicolon
     for dir in string.gmatch(getExternalFontDir() or "", "[^;]+") do
         self:_readList(dir, mark)

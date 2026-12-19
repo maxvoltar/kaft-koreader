@@ -6,6 +6,7 @@ A row is a table:
   icon, color                  24 px icon before the label and its gray
   child, radio (bool)          indented option, choice in a set
   toggle (bool)                on/off switch at the right
+  mark                         gray icon at the far right
   arrow (bool)                 triangle at the right: opens a folder
   disabled, tap, hold
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
@@ -216,6 +217,10 @@ function Rows.draw(panel, bb, row, y, opts)
         if row.arrow then
             Kit.icon(bb, "chevron-right", right - px(18), line_cy - px(9), 18, Kit.TERTIARY)
             right = right - px(30)
+        end
+        if row.mark then
+            Kit.icon(bb, row.mark, right - px(24), line_cy - px(12), 24, Kit.SECONDARY)
+            right = right - px(36)
         end
         if row.value and row.value ~= "" then
             -- The label keeps its width; a long value is cut first.
