@@ -5,6 +5,7 @@ Titles and covers come from the Cover Browser plugin's cache, so books it
 already knows show at once and others are read in the background.
 ]]
 
+local Blitbuffer = require("ffi/blitbuffer")
 local BookList = require("ui/widget/booklist")
 local DataStorage = require("datastorage")
 local Device = require("device")
@@ -12,6 +13,7 @@ local Hidden = require("ui/kaft/hidden")
 local Kit = require("ui/kaft/kit")
 local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
+local ffi = require("ffi")
 local ffiUtil = require("ffi/util")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
 local lfs = require("libs/libkoreader-lfs")
@@ -207,6 +209,27 @@ function Books.forget(file)
     if Books.fetching then Books.interrupted = true end
 end
 
+--- Sharpens a gray image that was enlarged, without going past the tones around each pixel by much.
+function Books.sharpen(bb)
+    if bb:getType() ~= Blitbuffer.TYPE_BB8 or bb:getRotation() ~= 0 then return end
+    local w, h, stride = bb:getWidth(), bb:getHeight(), tonumber(bb.stride)
+    local data = ffi.cast("uint8_t *", bb.data)
+    local src = ffi.new("uint8_t[?]", stride * h)
+    ffi.copy(src, data, stride * h)
+    local R = 2
+    for y = R, h - 1 - R do
+        local row = y * stride
+        for x = R, w - 1 - R do
+            local i = row + x
+            local a, b, c, d = src[i - R], src[i + R], src[i - R * stride], src[i + R * stride]
+            local v = src[i] + (4 * src[i] - a - b - c - d) * 0.3
+            local lo = math.min(a, b, c, d, src[i]) - 12
+            local hi = math.max(a, b, c, d, src[i]) + 12
+            data[i] = math.max(0, math.min(255, math.max(lo, math.min(hi, v))))
+        end
+    end
+end
+
 --- Cover filling w x h, cropped to fit. nil, "pending" or nil, "none" without one.
 function Books.cover(file, w, h, fade)
     local key = table.concat({ file, w, h, fade or 0 }, "\n")
@@ -227,9 +250,10 @@ function Books.cover(file, w, h, fade)
     local zoom = math.max(w / sw, h / sh)
     local tw, th = math.max(w, math.ceil(sw * zoom)), math.max(h, math.ceil(sh * zoom))
     local scaled = RenderImage:scaleBlitBuffer(src, tw, th, true)
-    bb = require("ffi/blitbuffer").new(w, h, scaled:getType())
+    bb = Blitbuffer.new(w, h, scaled:getType())
     bb:blitFrom(scaled, 0, 0, math.floor((tw - w) / 2), math.floor((th - h) / 2), w, h)
     scaled:free()
+    if zoom > 1.05 then Books.sharpen(bb) end
     if fade then bb:lightenRect(0, 0, w, h, fade) end
     covers[key] = bb
     table.insert(order, key)
@@ -311,11 +335,12 @@ end
 
 -- Changes -------------------------------------------------------------------
 
-function Books.setFinished(file, finished)
+--- status: "complete", or "new" for the Unread shelf; the place in the book is kept.
+function Books.setStatus(file, status)
     local DocSettings = require("docsettings")
     local settings = DocSettings:open(file)
     local summary = settings:readSetting("summary") or {}
-    summary.status = finished and "complete" or "reading"
+    summary.status = status
     filemanagerutil.saveSummary(settings, summary)
     BookList.setBookInfoCache(file, settings)
 end

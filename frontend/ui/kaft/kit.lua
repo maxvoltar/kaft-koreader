@@ -263,9 +263,9 @@ end
 function Kit.toggle(bb, x1, cy, on)
     local w, h, inset = px(40), px(24), px(3)
     local x, y = x1 - w, math.floor(cy - h / 2)
-    Kit.plate(bb, x, y, w, h, 12, on and Kit.INK or Kit.TERTIARY)
+    Kit.plate(bb, x, y, w, h, 12, on and Kit.INK or Kit.PLATE)
     local d = h - 2 * inset
-    Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, Kit.PAPER)
+    Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, on and Kit.PAPER or Kit.INK)
 end
 
 --- Progress bar. marks: chapter starts as fractions of the bar.
@@ -291,7 +291,15 @@ function Kit.progress(bb, x, y, w, h, fraction, marks)
 end
 
 function Kit.divider(bb, x, y, w)
-    bb:paintRect(x, y, w, px(1), Kit.DIVIDER)
+    Kit.band(bb, x, y, w, px(1), Kit.DIVIDER)
+end
+
+--- A plain area that may be as wide as the screen. In two parts, because a fill of the full
+-- width also covers the edges that Screen offset keeps free.
+function Kit.band(bb, x, y, w, h, color)
+    local half = math.floor(w / 2)
+    bb:paintRect(x, y, half, h, color)
+    bb:paintRect(x + half, y, w - half, h, color)
 end
 
 return Kit

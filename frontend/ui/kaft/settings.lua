@@ -7,12 +7,15 @@ local Books = require("ui/kaft/books")
 local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Event = require("ui/event")
+local Insets = require("ui/kaft/insets")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
+local ScreenOffset = require("ui/kaft/screenoffset")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
+local T = require("ffi/util").template
 local _ = require("gettext")
 
 local Settings = {}
@@ -29,11 +32,12 @@ local function append(rows, more)
     return rows
 end
 
-local function level(title, tabs, ids, first)
+local function level(title, tabs, ids, first, last)
     return {
         title = title,
         rows = function(page)
-            return append(first and first(page) or {}, Menus.rows(page, Menus.pick(tabs, ids)))
+            local rows = append(first and first(page) or {}, Menus.rows(page, Menus.pick(tabs, ids)))
+            return append(rows, last and last(page) or {})
         end,
     }
 end
@@ -69,6 +73,13 @@ local function displayRows(page)
         end })
     end
     return rows
+end
+
+local function offsetRows(page)
+    if not Insets.supported() then return {} end
+    return { { text = _("Screen offset"), value = ScreenOffset.summary(), tap = function()
+        ScreenOffset.show(function() page:refresh() end)
+    end } }
 end
 
 -- Hidden books: tap reads one, a long press can put it back in the library.
@@ -146,7 +157,7 @@ function Settings.show(fm, on_close)
                 settings:close()
                 UIManager:broadcastEvent(Event:new("Exit"))
             end } },
-            footer = "Kaft " .. (Version:getShortVersion()),
+            footer = T(_("Version %1"), (Version:getShortVersion())),
             rows = function(page)
                 return {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
@@ -161,9 +172,9 @@ function Settings.show(fm, on_close)
                     open(page, "search", _("Search"), function()
                         return Menus.level(_("Search"), Menus.tab(tabs, "search"))
                     end),
-                    open(page, "device", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
+                    open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
-                        return level(_("Display"), tabs, GROUPS.display, displayRows)
+                        return level(_("Display"), tabs, GROUPS.display, displayRows, offsetRows)
                     end),
                     open(page, "settings-controls", _("Controls"), function()
                         return level(_("Controls"), tabs, GROUPS.controls)

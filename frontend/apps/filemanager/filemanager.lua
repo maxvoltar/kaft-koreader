@@ -1227,7 +1227,7 @@ function FileManager:deleteSelectedFiles()
     end
 end
 
-function FileManager:showRenameFileDialog(file, is_file)
+function FileManager:showRenameFileDialog(file, is_file, done)
     local dialog
     dialog = InputDialog:new{
         title = is_file and _("Rename file") or _("Rename folder"),
@@ -1246,7 +1246,7 @@ function FileManager:showRenameFileDialog(file, is_file)
                     local new_name = dialog:getInputText()
                     if new_name ~= "" then
                         UIManager:close(dialog)
-                        self:renameFile(file, new_name, is_file)
+                        self:renameFile(file, new_name, is_file, done)
                     end
                 end,
             },
@@ -1256,7 +1256,7 @@ function FileManager:showRenameFileDialog(file, is_file)
     dialog:onShowKeyboard()
 end
 
-function FileManager:renameFile(file, basename, is_file)
+function FileManager:renameFile(file, basename, is_file, done)
     if ffiUtil.basename(file) == basename then return end
     local dest = ffiUtil.joinPath(ffiUtil.dirname(file), basename)
 
@@ -1272,6 +1272,7 @@ function FileManager:renameFile(file, basename, is_file)
                 self.folder_shortcuts:updateItemsByPath(file, dest) -- will update system folders in settings
             end
             self:onRefresh()
+            if done then done() end
         else
             UIManager:show(InfoMessage:new{
                 text = T(_("Failed to rename:\n%1\nto:\n%2"), BD.filepath(file), BD.filepath(dest)),

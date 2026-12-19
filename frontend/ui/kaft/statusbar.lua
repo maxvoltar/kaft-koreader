@@ -14,6 +14,7 @@ local px = Kit.px
 
 local StatusBar = Widget:extend{
     footer = nil,
+    MARGIN = px(8), -- above and below
     defaults = { battery = true, clock = true, title = "book", pages = true, percent = false, bar = "book", marks = true, thickness = 4 },
 }
 
@@ -36,7 +37,7 @@ function StatusBar:getSize()
     if text then h = h + px(18) end
     if bar then h = h + px(s.thickness) end
     if text and bar then h = h + px(6) end
-    if h > 0 then h = h + 2 * px(8) end
+    if h > 0 then h = h + 2 * StatusBar.MARGIN end
     return Geom:new{ w = Screen:getWidth(), h = h }
 end
 
@@ -58,9 +59,9 @@ function StatusBar:paintTo(bb, x, y)
     if size.h == 0 then return end
     local footer, s = self.footer, StatusBar.settings()
     bb:paintRect(x, y, size.w, size.h, Kit.PAPER)
-    local pad, gap = px(16), px(12)
+    local pad, gap = px(8), px(8)
     local left, right = x + pad, x + size.w - pad
-    local top = y + px(8)
+    local top = y + StatusBar.MARGIN
 
     if self:hasText(s) then
         local cy = top + px(9)
@@ -79,8 +80,11 @@ function StatusBar:paintTo(bb, x, y)
                 left, cy, style) + gap
         end
         if s.pages and footer.pageno and footer.pages then
-            right = right - Kit.text(bb, footer.pageno .. " / " .. footer.pages, right, cy,
-                { style = "caption", align = "right" }) - gap
+            for _i, part in ipairs({ { footer.pages }, { " / ", Kit.SECONDARY }, { footer.pageno } }) do
+                right = right - Kit.text(bb, tostring(part[1]), right, cy,
+                    { style = "caption", color = part[2], align = "right" })
+            end
+            right = right - gap
         end
         if s.percent and footer.pageno and footer.pages then
             right = right - Kit.text(bb, math.floor(footer:getBookProgress() * 100 + 0.5) .. "%", right, cy,

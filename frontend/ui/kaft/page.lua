@@ -2,7 +2,7 @@
 Full-screen Kaft list: header with a back arrow, rows that scroll on swipe.
 
 Levels are stacked inside one page: `push` opens a deeper one, Back returns.
-A level: { title, value, rows = function(page) return {...} end, right, empty = {icon, title, text} }
+A level: { title, value, rows = function(page) return {...} end, right, empty = {icon, title, text}, footer, crumbs }
 ]]
 
 local Panel = require("ui/kaft/panel")
@@ -60,7 +60,8 @@ function Page:draw(bb)
         left = { "chevron-left", function() self:back() end },
         right = level.right,
     })
-    local top, bottom = px(Panel.HEADER_H), self.h - (level.footer and px(40) or 0)
+    local top, bottom = px(Panel.HEADER_H), self.h - (level.footer and px(40) or level.crumbs and px(57) or 0)
+    if level.crumbs then self:drawCrumbs(bb, bottom, self.h - bottom, level.crumbs(self)) end
     if #rows == 0 and level.empty then
         self:drawEmpty(bb, top, bottom, unpack(level.empty))
         return
@@ -75,7 +76,7 @@ function Page:draw(bb)
     level.last_first = last
     if level.footer then
         Kit.text(bb, level.footer, self.w / 2, self.h - px(20),
-            { style = "small", color = Kit.SECONDARY, align = "center", w = self.w - px(32) })
+            { style = "value", align = "center", w = self.w - px(32) })
     end
 end
 

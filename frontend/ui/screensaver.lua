@@ -52,7 +52,7 @@ if G_reader_settings:hasNot("screensaver_stretch_images") then
     G_reader_settings:makeFalse("screensaver_stretch_images")
 end
 if G_reader_settings:hasNot("screensaver_images_crop_to_fit") then
-    G_reader_settings:makeFalse("screensaver_images_crop_to_fit")
+    G_reader_settings:makeTrue("screensaver_images_crop_to_fit") -- Kaft: covers fill the screen
 end
 if G_reader_settings:hasNot("screensaver_rotate_auto_for_best_fit") then
     G_reader_settings:makeFalse("screensaver_rotate_auto_for_best_fit")

@@ -10,6 +10,7 @@ local UIManager = require("ui/uimanager")
 local BookList = require("ui/widget/booklist")
 local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
+local T = require("ffi/util").template
 local _ = require("gettext")
 
 local BookSheet = {}
@@ -22,22 +23,24 @@ function BookSheet.details(file)
     local state = BookList.getBookInfo(file)
     local rows = {}
     local function add(label, value)
-        if value and value ~= "" then table.insert(rows, { text = label, desc = tostring(value) }) end
+        if value and value ~= "" then table.insert(rows, { text = label, value = tostring(value) }) end
     end
     add(_("Title"), info.title)
     add(_("Author"), info.author)
+    local status = BookList.getBookStatus(file)
+    add(_("Status"), status == "complete" and _("Finished") or status == "new" and _("Unread")
+        or T(_("Reading (%1%)"), math.floor((state.percent_finished or 0) * 100 + 0.5)))
     if raw.series then
         add(_("Series"), raw.series .. (raw.series_index and " #" .. tonumber(raw.series_index) or ""))
     end
     add(_("Language"), raw.language)
     add(_("Pages"), state.pages or raw.pages)
-    if state.been_opened and state.percent_finished then
-        add(_("Progress"), math.floor(state.percent_finished * 100 + 0.5) .. "%")
-    end
-    add(_("Description"), raw.description and util.htmlToPlainTextIfHtml(raw.description))
-    add(_("File"), name)
+    add(_("File name"), name)
     add(_("Folder"), folder)
     add(_("Size"), util.getFriendlySize(lfs.attributes(file, "size") or 0))
+    if raw.description and raw.description ~= "" then
+        table.insert(rows, { text = _("Description"), desc = util.htmlToPlainTextIfHtml(raw.description) })
+    end
     UIManager:show(Page:new{ level = { title = _("Book details"), rows = function() return rows end } }, "ui")
 end
 
@@ -47,8 +50,8 @@ function BookSheet.show(fm, file, changed)
     local finished = BookList.getBookStatus(file) == "complete"
     local options = {}
     if Books.isBook(file) then
-        table.insert(options, { text = finished and _("Mark as reading") or _("Mark as finished"), tap = function()
-            Books.setFinished(file, not finished)
+        table.insert(options, { text = finished and _("Mark as unread") or _("Mark as finished"), tap = function()
+            Books.setStatus(file, finished and "new" or "complete")
             changed()
         end })
         local hidden = Hidden.is(file)
@@ -59,12 +62,11 @@ function BookSheet.show(fm, file, changed)
         table.insert(options, { text = _("Book details"), tap = function() BookSheet.details(file) end })
     end
     table.insert(options, { text = _("Remove from device"), icon = "trash", tap = function()
-        Picker.confirm(_("Remove from device?"), info.title, _("Remove"), function()
-            if fm:deleteFile(file, true) then
-                Books.forget(file)
-                changed()
-            end
-        end, "trash")
+        -- At once, without asking: the owner's choice.
+        if fm:deleteFile(file, true) then
+            Books.forget(file)
+            changed()
+        end
     end })
     Picker.show{ title = info.title, subtitle = info.author, options = options }
 end

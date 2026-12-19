@@ -173,13 +173,13 @@ function Panel:drawStatusRow(bb)
     Kit.text(bb, datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
         self.w / 2, cy, { style = "caption", align = "center" })
     local right = self.w - pad - icon
+    if Screen.night_mode then
+        Kit.icon(bb, "moon", right, pad, 18)
+        right = right - icon - px(8)
+    end
     if Device:hasWifiToggle() then
         local on = NetworkMgr:isWifiOn()
         Kit.icon(bb, on and (NetworkMgr:isConnected() and "wifi-100" or "wifi-00") or "wifi-off", right, pad, 18)
-        right = right - icon - px(8)
-    end
-    if Screen.night_mode then
-        Kit.icon(bb, "moon", right, pad, 18)
     end
 end
 
@@ -263,14 +263,82 @@ function Panel:drawPager(bb, y, page, pages, go)
     end
 end
 
+--- Where you are: folder names with a triangle between them, each one to tap. Long paths lose
+-- their middle folders first, then every name but the last is cut short.
+-- crumbs: { text, tap }
+function Panel:drawCrumbs(bb, y, h, crumbs)
+    local shown = crumbs
+    if #crumbs > 5 then
+        shown = { crumbs[1], crumbs[2], { icon = "more", tap = crumbs[#crumbs - 2].tap }, crumbs[#crumbs - 1], crumbs[#crumbs] }
+    end
+    Kit.divider(bb, 0, y, self.w)
+    local pad, icon = px(16), px(18)
+    local joint, cy = icon + 2 * px(8), y + math.floor(h / 2)
+    local room = self.w - 2 * pad
+    local total, fixed, flex, widths = joint * (#shown - 1), joint * (#shown - 1), 0, {}
+    for i, c in ipairs(shown) do
+        widths[i] = c.icon and icon or Kit.textWidth(c.text, "label")
+        total = total + widths[i]
+        if c.icon or i == #shown then fixed = fixed + widths[i] else flex = flex + 1 end
+    end
+    local share = total > room and math.max(0, math.floor((room - fixed) / math.max(flex, 1)))
+    local x = pad
+    for i, c in ipairs(shown) do
+        local last = i == #shown
+        local w = widths[i]
+        if share and not c.icon and not last then w = math.min(w, share) end
+        w = math.min(w, self.w - pad - x)
+        if c.icon then
+            Kit.icon(bb, c.icon, x, cy - px(9), 18, Kit.SECONDARY)
+        else
+            Kit.text(bb, c.text, x, cy, { style = "label", w = w + 1 })
+        end
+        local from = i == 1 and 0 or x - math.floor(joint / 2)
+        local to = last and self.w or x + w + math.floor(joint / 2)
+        self:hit(from, y, to - from, h, c.tap)
+        x = x + w
+        if not last then
+            Kit.icon(bb, "chevron-right", x + px(8), cy - px(9), 18, Kit.SECONDARY)
+            x = x + joint
+        end
+    end
+end
+
+--- Plate with an icon, a label broken after its first word where that fits, and a small line.
+-- tile: icon, text, sub, tap
+function Panel:drawTile(bb, x, y, w, h, tile)
+    local center, inner = x + w / 2, w - px(16)
+    local lines = { tile.text }
+    local first, rest = tile.text:match("^(%S+)%s+(.+)$")
+    if first and Kit.textWidth(first, "tile") <= inner and Kit.textWidth(rest, "tile") <= inner then
+        lines = { first, rest }
+    end
+    local line = px(18)
+    local block = px(24 + 6) + #lines * line + (tile.sub and px(17) or 0)
+    local ty = y + math.floor((h - block) / 2)
+    Kit.plate(bb, x, y, w, h, 8, Kit.PLATE)
+    Kit.icon(bb, tile.icon, center - px(12), ty, 24)
+    ty = ty + px(24 + 6)
+    for _i, text in ipairs(lines) do
+        Kit.text(bb, text, center, ty + line / 2, { style = "tile", align = "center", w = inner })
+        ty = ty + line
+    end
+    if tile.sub then
+        Kit.text(bb, tile.sub, center, ty + px(8), { style = "body", color = Kit.SECONDARY, align = "center", w = inner })
+    end
+    self:hit(x, y, w, h, tile.tap)
+end
+
 --- Large icon, title and explanation in the middle of an empty screen.
 function Panel:drawEmpty(bb, top, bottom, icon, title, text)
     local size, w = px(96), math.min(self.w - px(64), px(300))
     local text_h = Kit.paragraphHeight(text, w, { style = "body", align = "center" })
-    local h = size + px(16 + 24 + 4) + text_h
+    local h = (icon and size + px(16) or 0) + px(24 + 4) + text_h
     local y = top + math.floor((bottom - top - h) / 2)
-    Kit.icon(bb, icon, (self.w - size) / 2, y, 96)
-    y = y + size + px(16)
+    if icon then
+        Kit.icon(bb, icon, (self.w - size) / 2, y, 96)
+        y = y + size + px(16)
+    end
     Kit.text(bb, title, self.w / 2, y + px(12), { style = "title", align = "center", w = w })
     Kit.paragraph(bb, text, math.floor((self.w - w) / 2), y + px(28), w,
         { style = "body", color = Kit.SECONDARY, align = "center" })

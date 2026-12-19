@@ -57,17 +57,17 @@ function Library:draw(bb)
             end },
             { "frontlight", ControlPanel.show },
         },
-        divider = key ~= "reading" and #shelf > 0,
+        divider = key ~= "reading",
     })
     local top, bottom = px(Panel.HEADER_H), self.h - px(BAND)
     if self.books.count == 0 then
-        self:drawEmpty(bb, top, bottom, "empty-book", _("Welcome to Kaft"),
+        self:drawEmpty(bb, top, bottom, nil, _("Welcome to Kaft"),
             T(_("Copy books to the folder \"%1\" on this device and they show up here."), Books.home():match("[^/]+$") or "/"))
     elseif #shelf == 0 then
         local empty = ({
             reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
-            unread = { "empty-unread", _("No unread books"), _("Books you have not opened yet show up here") },
-            finished = { "empty-finished", _("No finished books"), _("Books you finish show up here") },
+            unread = { "empty-unread", _("No unread books"), _("Add new books to your device and they'll show up here") },
+            finished = { "empty-finished", _("No finished books"), _("Finished books will be listed here") },
         })[key]
         self:drawEmpty(bb, top, bottom, unpack(empty))
     elseif key == "reading" then
@@ -77,8 +77,9 @@ function Library:draw(bb)
     else
         self:drawList(bb, shelf, top, bottom)
     end
-    if key ~= "reading" and #shelf > 0 then
+    if key ~= "reading" then
         bb:paintRect(0, bottom, self.w, px(BAND), Kit.PAPER)
+        Kit.divider(bb, 0, bottom, self.w)
     end
     self:drawSegments(bb, px(16), bottom + px(16), self.w - px(32),
         { _("Reading"), _("Unread"), _("Finished") }, self.tab, function(i)
@@ -117,13 +118,13 @@ function Library:drawShelf(bb, shelf, top, bottom)
     Books.drawCover(bb, book.file, x, y, cw, ch, 8)
     if self.front > 1 then self:hit(0, top, x, bottom - top, function() self:step(-1) end) end
     if self.front < #shelf then self:hit(x + cw, top, self.w - x - cw, bottom - top, function() self:step(1) end) end
-    self:hit(x, y, cw, ch, function() Library.open(self.fm, book.file) end, { hold = function()
-        BookSheet.show(self.fm, book.file, function() self:reload() end)
-    end })
+    local tap, hold = self:bookActions(book)
+    self:hit(x, y, cw, ch, tap, { hold = hold })
 
     y = y + ch + px(16)
     Kit.progress(bb, x, y, cw, px(8), book.percent)
     y = y + px(8 + 16)
+    self:hit(math.floor((self.w - text_w) / 2), y, text_w, title_h + (book.author and px(24) or 0), tap, { hold = hold })
     y = y + Kit.paragraph(bb, book.title, math.floor((self.w - text_w) / 2), y, text_w, title_style)
     if book.author then
         Kit.text(bb, book.author, self.w / 2, y + px(14),
@@ -131,11 +132,11 @@ function Library:drawShelf(bb, shelf, top, bottom)
         y = y + px(24)
     end
     local percent = math.floor(book.percent * 100 + 0.5)
-    local where = percent .. "%"
+    local where = T(_("%1% read"), percent)
     if book.pages then
         where = T(_("Page %1 of %2 (%3%)"), math.max(1, math.floor(book.percent * book.pages + 0.5)), book.pages, percent)
     end
-    Kit.text(bb, where, self.w / 2, y + px(4 + 9), { style = "caption", align = "center", w = text_w })
+    Kit.text(bb, where, self.w / 2, y + px(4 + 9), { style = "caption", color = Kit.SECONDARY, align = "center", w = text_w })
 end
 
 function Library:step(by)
@@ -189,10 +190,10 @@ function Library:drawGrid(bb, shelf, top, bottom)
             if book then
                 local x = pad + (c - 1) * (cw + pad)
                 local tap, hold = self:bookActions(book)
-                Books.drawCover(bb, book.file, x, y, cw, ch, 8)
-                Kit.text(bb, book.title, x + cw / 2, y + ch + px(18), { style = "tile", align = "center", w = cw })
+                Books.drawCover(bb, book.file, x, y, cw, ch, 4)
+                Kit.text(bb, book.title, x + cw / 2, y + ch + px(18), { style = "label", align = "center", w = cw })
                 Kit.text(bb, book.author, x + cw / 2, y + ch + px(38),
-                    { style = "body", color = Kit.SECONDARY, align = "center", w = cw })
+                    { style = "value", align = "center", w = cw })
                 self:hit(x, y, cw, math.min(cell, bottom - y), tap, { hold = hold })
             end
         end

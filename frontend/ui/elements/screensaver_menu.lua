@@ -36,6 +36,10 @@ local function genMenuItem(text, setting, value, enabled_func, separator, help_t
         end,
         callback = function()
             G_reader_settings:saveSetting(setting, value)
+            -- Kaft: no "Sleeping" over a picture. It can be turned on again under "Sleep screen message".
+            if setting == "screensaver_type" and value ~= "disable" then
+                G_reader_settings:makeFalse("screensaver_show_message")
+            end
         end,
         radio = true,
         separator = separator,

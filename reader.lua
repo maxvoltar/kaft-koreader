@@ -156,6 +156,9 @@ end
 -- Setup device
 local Device = require("device")
 
+-- Kaft: stay clear of the edges a case covers
+require("ui/kaft/insets").apply()
+
 -- Document renderers canvas
 local CanvasContext = require("document/canvascontext")
 CanvasContext:init(Device)

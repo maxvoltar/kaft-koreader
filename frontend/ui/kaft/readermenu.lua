@@ -83,9 +83,8 @@ function ReaderMenu:draw(bb)
         bb:paintRect(0, 0, self.w, px(Panel.HEADER_H), Kit.PAPER)
         self:hit(0, 0, self.w, px(Panel.HEADER_H), function() end)
         self:drawStatusRow(bb)
-        local chapter = ui.toc and ui.toc:getTocTitleOfCurrentPage()
         self:drawHeader(bb, {
-            title = chapter and chapter ~= "" and chapter or ui.doc_props.display_title,
+            title = ui.doc_props.display_title,
             center = true,
             left = { "home", function()
                 self:close()
@@ -100,26 +99,17 @@ end
 function ReaderMenu:drawTiles(bb)
     local tiles = self:tiles()
     local pad, gap = px(16), px(8)
-    local tw = math.floor((self.w - 2 * pad - 2 * gap) / 3)
+    local cols = self.w > self.h and #tiles or 3
+    local lines = math.ceil(#tiles / cols)
+    local tw = math.floor((self.w - 2 * pad - (cols - 1) * gap) / cols)
     local th = math.min(tw, px(98))
-    local h = 2 * pad + 2 * th + gap
+    local h = 2 * pad + lines * (th + gap) - gap
     local top = self.h - h
     bb:paintRect(0, top, self.w, h, Kit.PAPER)
     self:hit(0, top, self.w, h, function() end)
     for i, tile in ipairs(tiles) do
-        local x = pad + ((i - 1) % 3) * (tw + gap)
-        local y = top + pad + math.floor((i - 1) / 3) * (th + gap)
-        local center, inner = x + tw / 2, tw - px(16)
-        local label = { style = "tile", align = "center", line = 18, lines = 2, bg = Kit.PLATE }
-        local label_h = Kit.paragraphHeight(tile.text, inner, label)
-        local block = px(24 + 6) + label_h + (tile.sub and px(17) or 0)
-        local ty = y + math.floor((th - block) / 2)
-        Kit.plate(bb, x, y, tw, th, 8, Kit.PLATE)
-        Kit.icon(bb, tile.icon, center - px(12), ty, 24)
-        ty = ty + px(24 + 6)
-        ty = ty + Kit.paragraph(bb, tile.text, x + px(8), ty, inner, label)
-        Kit.text(bb, tile.sub, center, ty + px(8), { style = "body", color = Kit.SECONDARY, align = "center", w = inner })
-        self:hit(x, y, tw, th, tile.tap)
+        self:drawTile(bb, pad + ((i - 1) % cols) * (tw + gap), top + pad + math.floor((i - 1) / cols) * (th + gap),
+            tw, th, tile)
     end
 end
 
@@ -247,6 +237,23 @@ function ReaderMenu:pushChoice(title, options, get, set, full)
     }
 end
 
+--- The same for a few short choices: one bar, split up.
+function ReaderMenu:pushSegments(title, options, get, set)
+    self:push{
+        title = title, live = true,
+        rows = function()
+            local labels, current = {}, nil
+            for i, o in ipairs(options) do
+                labels[i] = o[1]
+                if o[2] == get() then current = i end
+            end
+            return { { kind = "segments", labels = labels, current = current, set = function(i)
+                if options[i][2] ~= get() then set(options[i][2]) end
+            end } }
+        end,
+    }
+end
+
 local function choiceText(options, value)
     for _i, o in ipairs(options) do if o[2] == value then return o[1] end end
 end
@@ -291,14 +298,17 @@ function ReaderMenu:chapters()
     local page
     page = Page:new{ level = {
         title = _("Chapters"), start_at = current,
+        right = { { "x", function()
+            page:close()
+            self:close()
+        end } },
         empty = { "empty-list", _("No chapters"), _("This book has no table of contents.") },
         rows = function()
             local rows = {}
             for i, entry in ipairs(toc) do
                 rows[i] = {
                     text = entry.title, child = entry.depth and entry.depth > 1 or nil,
-                    value = tostring(entry.page),
-                    desc = i == current and _("You are here") or nil,
+                    value = i == current and _("You are here") or tostring(entry.page),
                     tap = function()
                         page:close()
                         self:close()
@@ -347,8 +357,11 @@ function ReaderMenu:annotations(clippings)
                             hold = function()
                                 Picker.show{ title = clippings and _("Clipping") or _("Bookmark"), options = {
                                     { text = _("Delete"), icon = "trash", tap = function()
-                                        ui.bookmark:removeItemByIndex(i)
-                                        page:refresh()
+                                        Picker.confirm(clippings and _("Delete this clipping?") or _("Delete this bookmark?"),
+                                            nil, _("Delete"), function()
+                                                ui.bookmark:removeItemByIndex(i)
+                                                page:refresh()
+                                            end, "trash")
                                     end },
                                 } }
                             end,
@@ -466,6 +479,8 @@ function ReaderMenu:setPublisherFonts(on)
     self:setTweak(OWN_FONT, on and "" or OWN_FONT[1][2])
 end
 
+local function points(v) return v .. "pt" end
+
 function ReaderMenu:font()
     local ui = self.ui
     self:push{ title = _("Font"), live = true, rows = function()
@@ -483,15 +498,15 @@ function ReaderMenu:font()
                         self:send(Event:new("SetFont", face))
                     end)
             end },
-            { text = _("Font size"), value = tostring(self:config("font_size")), tap = function()
+            { text = _("Font size"), value = points(self:config("font_size")), tap = function()
                 self:pushSlider(_("Font size"), {
-                    min = 12, max = 60, step = 1, format = tostring,
+                    min = 12, max = 60, step = 1, format = points,
                     get = function() return self:config("font_size") end,
                     set = function(v) self:set("font_size", v, "SetFontSize") end,
                 })
             end },
             { text = _("Font weight"), value = choiceText(WEIGHTS, weight) or tostring(weight), tap = function()
-                self:pushChoice(_("Font weight"), WEIGHTS, function() return self:config("font_base_weight") or 0 end,
+                self:pushSegments(_("Font weight"), WEIGHTS, function() return self:config("font_base_weight") or 0 end,
                     function(v) self:set("font_base_weight", v, "SetFontBaseWeight") end)
             end },
             { text = _("Contrast"), value = choiceText(CONTRAST, self:config("font_gamma")) or tostring(self:config("font_gamma")),
@@ -730,24 +745,28 @@ end
 function ReaderMenu:more()
     local ui = self.ui
     self:push{ title = _("More actions"), rows = function()
-        local rows = {}
-        if ui.rolling then
-            table.insert(rows, { text = _("Search in book"), tap = function() self:search() end })
-        end
-        table.insert(rows, { text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end })
-        table.insert(rows, { text = _("Take screenshot"), tap = function()
+        local tiles = { { icon = "screenshot", text = _("Take screenshot"), tap = function()
             self:close()
             UIManager:tickAfterNext(function() ui.screenshot:onScreenshot() end)
-        end })
+        end } }
+        local rows = { { kind = "tiles", tiles = tiles } }
         if ui.rolling then
-            table.insert(rows, { text = _("Show page as QR code"), tap = function()
+            table.insert(tiles, { icon = "image", text = _("Show page as QR code"), tap = function()
                 local page = ui.document:getTextFromPositions({ x = 0, y = 0 }, { x = self.w, y = self.h }, true)
                 self:close()
                 UIManager:show(require("ui/widget/qrmessage"):new{
                     text = page and page.text or "", width = self.w, height = self.h,
                 })
             end })
+            -- Lays the book out again from scratch; your place, bookmarks and settings stay.
+            table.insert(tiles, { icon = "trash", text = _("Clear cache"), tap = function()
+                self:close()
+                ui.document:invalidateCacheFile()
+                ui:reloadDocument(nil, true)
+            end })
+            table.insert(rows, { text = _("Search in book"), tap = function() self:search() end })
         end
+        table.insert(rows, { text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end })
         table.insert(rows, { text = _("All settings"), tap = function() self:allSettings() end })
         return rows
     end }

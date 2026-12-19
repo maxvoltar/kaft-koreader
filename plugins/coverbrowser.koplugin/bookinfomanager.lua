@@ -1023,12 +1023,12 @@ function BookInfoManager.isCachedCoverInvalid(bookinfo, cover_specs)
     img_w, img_h = tonumber(img_w), tonumber(img_h)
     local max_img_w = cover_specs.max_cover_w
     local max_img_h = cover_specs.max_cover_h
+    -- Kaft: a cover that fits is wanted at its own size, so a smaller thumbnail of it is outdated too.
+    local new_cover_w, new_cover_h = img_w, img_h
     if img_w > max_img_w or img_h > max_img_h then -- original image bigger than placeholder
-        local new_cover_w, new_cover_h = BookInfoManager.getCachedCoverSize(img_w, img_h, max_img_w, max_img_h)
-        if new_cover_w > bookinfo.cover_w or new_cover_h > bookinfo.cover_h then -- bigger thumbnail needed
-            return true
-        end
+        new_cover_w, new_cover_h = BookInfoManager.getCachedCoverSize(img_w, img_h, max_img_w, max_img_h)
     end
+    return new_cover_w > bookinfo.cover_w or new_cover_h > bookinfo.cover_h -- bigger thumbnail needed
 end
 
 BookInfoManager:init()

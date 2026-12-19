@@ -103,7 +103,7 @@ function ControlPanel:draw(bb)
     local top = px(50)
     self.panel_h = top + rows * px(48) + tile_h + pad
     bb:paintRect(0, 0, self.w, self.panel_h, Kit.PAPER)
-    bb:darkenRect(0, self.panel_h, self.w, self.h - self.panel_h, 0.2)
+    bb:darkenRect(0, self.panel_h, self.w, self.h - self.panel_h, 0.3)
     self:hit(0, 0, self.w, self.panel_h, function() end)
     self:drawStatusRow(bb)
 
@@ -134,9 +134,14 @@ function ControlPanel:draw(bb)
             powerd:setWarmth(v)
             self:changed()
         end
+        -- The schedule sets the warmth: show it, but leave it alone.
+        local auto = (G_reader_settings:readSetting("autowarmth_activate") or 0) ~= 0
+            and G_reader_settings:nilOrTrue("autowarmth_control_warmth")
         self:drawLight(bb, y, {
-            min = 0, max = 100, value = warmth, label = _("Warmth"), text = warmth .. "%", step = 5, set = set,
-        }, "warmth", warmth > 0, function()
+            min = 0, max = 100, value = warmth, label = auto and _("Auto warmth") or _("Warmth"),
+            text = warmth .. "%", step = 5, set = set, disabled = auto,
+        }, auto and "auto-warmth" or "warmth", warmth > 0 and not auto, function()
+            if auto then return end
             if warmth > 0 then
                 G_reader_settings:saveSetting("kaft_last_warmth", warmth)
                 set(0)

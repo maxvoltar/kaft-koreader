@@ -814,7 +814,28 @@ function ReaderView:recalculate()
 
     -- Flag a repaint so self:paintTo will be called
     -- NOTE: This is also unfortunately called during panning, essentially making sure we'll never be using "fast" for pans ;).
-    UIManager:setDirty(self.dialog, self.currently_scrolling and "fast" or "partial")
+    if not self:refreshAroundFooter() then
+        UIManager:setDirty(self.dialog, self.currently_scrolling and "fast" or "partial")
+    end
+end
+
+--- Kaft: a page refresh blinks everything that is not white, so refresh the status bar on its own,
+-- in a mode that only touches what changed. The regular full refresh still cleans the whole screen.
+-- Returns false where that does not apply.
+function ReaderView:refreshAroundFooter()
+    local rate = UIManager.FULL_REFRESH_COUNT
+    if self.currently_scrolling or not self.footer_visible or G_reader_settings:isTrue("avoid_flashing_ui")
+        or (rate > 0 and (UIManager.refresh_count + 1) % rate == rate - 1) then
+        return false
+    end
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    local bar_h = self.footer:getHeight()
+    local margin = require("ui/kaft/statusbar").MARGIN
+    if bar_h <= 2 * margin or self.footer.settings.reclaim_height then return false end
+    -- The areas may not touch, or they would be merged: the bar's white top margin keeps them apart.
+    UIManager:setDirty(self.dialog, "partial", Geom:new{ x = 0, y = 0, w = w, h = h - bar_h + 1 })
+    UIManager:setDirty(nil, "ui", Geom:new{ x = 0, y = h - bar_h + margin - 1, w = w, h = bar_h - margin + 1 })
+    return true
 end
 
 function ReaderView:PanningUpdate(dx, dy)

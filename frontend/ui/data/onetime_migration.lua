@@ -12,7 +12,7 @@ local util = require("util")
 local _ = require("gettext")
 
 -- Date at which the last migration snippet was added
-local CURRENT_MIGRATION_DATE = 20261220
+local CURRENT_MIGRATION_DATE = 20261221
 
 -- Retrieve the date of the previous migration, if any
 local last_migration_date = G_reader_settings:readSetting("last_migration_date", 0)
@@ -1071,6 +1071,18 @@ if last_migration_date < 20261220 then
         or util.tableDeepCopy(require("ui/data/css_tweaks").DEFAULT_GLOBAL_STYLE_TWEAKS)
     tweaks.font_family_all_inherit = true
     G_reader_settings:saveSetting("style_tweaks", tweaks)
+end
+
+-- 20261221, Kaft: sleep screen pictures fill the screen, without a message over them.
+if last_migration_date < 20261221 then
+    logger.info("Performing one-time migration for 20261221")
+
+    G_reader_settings:makeTrue("screensaver_images_crop_to_fit")
+    G_reader_settings:makeFalse("screensaver_stretch_images")
+    local kind = G_reader_settings:readSetting("screensaver_type")
+    if kind and kind ~= "disable" then
+        G_reader_settings:makeFalse("screensaver_show_message")
+    end
 end
 
 -- We're done, store the current migration date

@@ -505,7 +505,7 @@ function ReaderUI:init()
     self.md5_checksum = nil
 
     local summary = self.doc_settings:readSetting("summary", {})
-    if BookList.getBookStatusString(summary.status) == nil then
+    if BookList.getBookStatusString(summary.status) == nil or summary.status == "new" then -- Kaft: "Mark as unread"
         summary.status = "reading"
         summary.modified = os.date("%Y-%m-%d", os.time())
     end

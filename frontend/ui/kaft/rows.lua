@@ -6,8 +6,9 @@ A row is a table:
   icon, color                  24 px icon before the label and its gray
   child, radio (bool)          indented option, choice in a set
   toggle (bool)                on/off switch at the right
+  arrow (bool)                 triangle at the right: opens a folder
   disabled, tap, hold
-  kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad"
+  kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
 
 local Device = require("device")
@@ -21,6 +22,7 @@ local Rows = {}
 local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
+local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
     return row.icon or row.child or row.radio ~= nil
@@ -37,11 +39,12 @@ function Rows.height(row, w)
     if row.kind == "segments" or row.kind == "button" then return px(72) end
     if row.kind == "book" then return px(77) end
     if row.kind == "keypad" then return px(FIELD_H) + px(KEYS_H) end
+    if row.kind == "tiles" then return px(98 + 2 * PAD) + px(1) end
     if row.kind == "note" then
         return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL) + px(33)
     end
     if row.desc and row.desc ~= "" then
-        row.desc_h = Kit.paragraphHeight(row.desc, descWidth(row, w), DETAIL)
+        row.desc_h = Kit.paragraphHeight(row.desc, descWidth(row, w), DESC)
         return math.max(px(80), px(24 + 24) + row.desc_h) + px(1)
     end
     return px(57)
@@ -110,7 +113,7 @@ function Rows.keypad(panel, bb, y, w, s)
     end
 
     local top, pad, gap, kh = y + px(FIELD_H), px(8), px(4), px(40)
-    bb:paintRect(0, top, w, px(KEYS_H), Kit.PLATE)
+    Kit.band(bb, 0, top, w, px(KEYS_H), Kit.PLATE)
     local room = w - 2 * pad + gap
     for i, key in ipairs({ "1", "2", "3", "4", "5", "6", "7", "8", "9", "delete", "0", "confirm" }) do
         if key ~= "delete" or typed then
@@ -152,6 +155,14 @@ function Rows.draw(panel, bb, row, y, opts)
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
         return h
+    elseif row.kind == "tiles" then
+        local gap, n = px(8), #row.tiles
+        local tw = math.floor((w - 2 * pad - (n - 1) * gap) / n)
+        for i, tile in ipairs(row.tiles) do
+            panel:drawTile(bb, pad + (i - 1) * (tw + gap), y + pad, tw, px(98), tile)
+        end
+        if divider then Kit.divider(bb, 0, y + body, w) end
+        return h
     elseif row.kind == "keypad" then
         Rows.keypad(panel, bb, y, w, row)
         return h
@@ -186,7 +197,7 @@ function Rows.draw(panel, bb, row, y, opts)
             local block = px(24) + row.desc_h
             local top = y + math.floor((body - block) / 2)
             line_cy = top + px(12)
-            Kit.paragraph(bb, row.desc, x + (hasLead(row) and px(LEAD) or 0), top + px(24), descWidth(row, w), DETAIL)
+            Kit.paragraph(bb, row.desc, x + (hasLead(row) and px(LEAD) or 0), top + px(24), descWidth(row, w), DESC)
         end
         if hasLead(row) then
             local icon, color = row.icon, row.color
@@ -199,8 +210,12 @@ function Rows.draw(panel, bb, row, y, opts)
             x = x + px(LEAD)
         end
         if row.toggle ~= nil then
-            Kit.toggle(bb, right, cy, row.toggle)
+            Kit.toggle(bb, right, line_cy, row.toggle)
             right = right - px(52)
+        end
+        if row.arrow then
+            Kit.icon(bb, "chevron-right", right - px(18), line_cy - px(9), 18, Kit.TERTIARY)
+            right = right - px(30)
         end
         if row.value and row.value ~= "" then
             -- The label keeps its width; a long value is cut first.

@@ -85,10 +85,10 @@ function Picker:draw(bb)
         local ink = o.disabled and Kit.TERTIARY or o.current and Kit.PAPER or Kit.INK
         Kit.plate(bb, pad, y, w, pill, 8, o.current and Kit.INK or Kit.PLATE)
         local icon_w = o.icon and px(26) or 0
-        local tw = math.min(Kit.textWidth(o.text, "tile"), w - px(24) - icon_w)
+        local tw = math.min(Kit.textWidth(o.text, "label"), w - px(24) - icon_w)
         local x = math.floor((self.w - tw - icon_w) / 2)
         if o.icon then Kit.icon(bb, o.icon, x, y + px(11), 18, ink) end
-        Kit.text(bb, o.text, x + icon_w, y + pill / 2, { style = "tile", color = ink, w = tw + 1 })
+        Kit.text(bb, o.text, x + icon_w, y + pill / 2, { style = "label", color = ink, w = tw + 1 })
         if not o.disabled then
             self:hit(pad, y, w, pill, function()
                 if not o.keep_open then self:close() end
