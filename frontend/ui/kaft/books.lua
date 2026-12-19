@@ -7,6 +7,7 @@ already knows show at once and others are read in the background.
 
 local BookList = require("ui/widget/booklist")
 local DataStorage = require("datastorage")
+local Device = require("device")
 local Kit = require("ui/kaft/kit")
 local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
@@ -40,12 +41,21 @@ local function bookInfoManager()
 end
 
 function Books.isBook(file)
+    if file:match("[^/]+$") == "My Clippings.txt" then return false end -- the Kindle's own notes
     local name = file:lower():gsub("%.zip$", "")
     return EXTENSIONS[name:match("%.([^.]+)$") or ""] == true
 end
 
 function Books.home()
-    return ffiUtil.realpath(G_reader_settings:readSetting("home_dir") or filemanagerutil.getDefaultDir())
+    local dir = G_reader_settings:readSetting("home_dir")
+    if not dir then
+        dir = filemanagerutil.getDefaultDir()
+        -- A Kindle keeps its books in documents, next to folders of its own.
+        if Device:isKindle() and lfs.attributes(dir .. "/documents", "mode") == "directory" then
+            dir = dir .. "/documents"
+        end
+    end
+    return ffiUtil.realpath(dir)
 end
 
 local function scan(dir, depth, out)
