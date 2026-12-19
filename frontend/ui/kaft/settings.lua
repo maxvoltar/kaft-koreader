@@ -75,7 +75,7 @@ end
 local function hiddenLevel(fm)
     return {
         title = _("Hidden books"),
-        empty = { "empty-book", _("No hidden books"), _("Press and hold a book in your library to hide it") },
+        empty = { "empty-book", _("No hidden books"), _("Press and hold a book to hide it") },
         rows = function(page)
             local rows = {}
             for _i, book in ipairs(Books.hidden()) do
