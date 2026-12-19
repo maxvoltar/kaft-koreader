@@ -11,6 +11,7 @@ local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
+local Scale = require("ui/kaft/scale")
 local ScreenOffset = require("ui/kaft/screenoffset")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
@@ -24,7 +25,7 @@ local GROUPS = {
     plugins = { "statistics", "calibre", "exporter" },
     search = { "dictionary_lookup", "file_search", "opds" },
     system = { "language", "time", "autosuspend" },
-    display = { "screensaver", "autowarmth", "screen_eink_opt", "screen_dpi" },
+    display = { "screensaver", "autowarmth", "screen_eink_opt" },
     library = { "collections", "bookmark_browser" },
     connectivity = { "network_wifi", "network_restore" },
 }
@@ -83,11 +84,30 @@ local function displayRows(page)
     return rows
 end
 
-local function offsetRows(page)
-    if not Insets.supported() then return {} end
-    return { { text = _("Screen offset"), value = ScreenOffset.summary(), tap = function()
-        ScreenOffset.show(function() page:refresh() end)
-    end } }
+local function scaleRow(page)
+    local now = Scale.current()
+    return { text = _("Scale"), value = now, tap = function()
+        local options = {}
+        for _i, size in ipairs(Scale.SIZES) do
+            table.insert(options, { text = size[1], current = size[1] == now, tap = function()
+                if size[1] == now then return end
+                G_reader_settings:saveSetting("kaft_scale", size[1])
+                page:refresh()
+                UIManager:askForRestart(T(_("Scale set to %1. This will take effect after restarting."), size[1]))
+            end })
+        end
+        Picker.show{ title = _("Scale"), options = options }
+    end }
+end
+
+local function sizeRows(page)
+    local rows = { scaleRow(page) }
+    if Insets.supported() then
+        table.insert(rows, { text = _("Screen offset"), value = ScreenOffset.summary(), tap = function()
+            ScreenOffset.show(function() page:refresh() end)
+        end })
+    end
+    return rows
 end
 
 -- Hidden books: tap reads one, a long press can put it back in the library.
@@ -173,7 +193,7 @@ function Settings.show(fm, on_close)
                     end),
                     open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
-                        return level(_("Display"), tabs, GROUPS.display, displayRows, offsetRows)
+                        return level(_("Display"), tabs, GROUPS.display, displayRows, sizeRows)
                     end),
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }

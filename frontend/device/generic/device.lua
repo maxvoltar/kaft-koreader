@@ -343,19 +343,8 @@ function Device:init()
         return Geom:new{ x = rect.x, y = rect.y, w = rect.w, h = rect.h }
     end
 
-    -- Kaft: the interface is a little smaller than KOReader's automatic size; book pages keep theirs.
-    local scale = self.screen.scaleBySize
-    self.screen.scaleForBook = scale
-    self.screen.scaleBySize = function(screen, size)
-        if screen.dpi_override then return scale(screen, size) end
-        return math.ceil(size * math.min(screen:getWidth(), screen:getHeight()) / 600 * 0.9)
-    end
-
-    -- DPI
-    local dpi_override = G_reader_settings:readSetting("screen_dpi")
-    if dpi_override ~= nil then
-        self:setScreenDPI(dpi_override)
-    end
+    -- Kaft: the Scale setting sizes the interface, instead of a screen DPI
+    require("ui/kaft/scale").apply(self.screen)
 
     -- Night mode
     self.orig_hw_nightmode = self.screen:getHWNightmode()
