@@ -16,7 +16,7 @@ body:
     attributes:
       label: Kaft package and version
       description: The name of the file you installed. The version is also at the bottom of Kaft's settings.
-      placeholder: kaft-kobo-alpha-1.zip
+      placeholder: kaft-kobo-alpha-2.zip
     validations:
       required: true
 
