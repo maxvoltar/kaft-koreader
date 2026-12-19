@@ -17,9 +17,12 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local sort = require("sort")
 local util = require("util")
+local Screen = Device.screen
 local px = Kit.px
 
-local Books = {}
+local Books = {
+    FRONT_COVER = 0.56, -- widest front cover, as a part of the screen's short side
+}
 
 local EXTENSIONS = {}
 for ext in ("epub epub3 pdf mobi azw azw3 prc pdb fb2 fb3 cbz cbr cbt cb7 djvu djv txt md doc docx rtf odt chm xps"):gmatch("%S+") do
@@ -145,10 +148,25 @@ end
 -- Covers --------------------------------------------------------------------
 
 local MAX_COVERS = 48
+local MAX_TRIES = 3
 local covers, order = {}, {}
 local wanted, tried = {}, {}
 
-function Books.forget(file)
+--- Size covers are stored at: enough to fill the front cover of the Reading tab without
+-- enlarging, also for covers that are a little wider or taller than 2:3.
+function Books.coverSpecs()
+    local h = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * Books.FRONT_COVER * 1.5)
+    return { max_cover_w = h, max_cover_h = math.ceil(h * 1.1) }
+end
+
+-- Whether the cover cache still has to read this book, or has too small a cover.
+local function incomplete(bim, info)
+    return not info or (info.in_progress or 0) > 0 or not info.cover_fetched
+        or (info.has_cover and bim.isCachedCoverInvalid(info, Books.coverSpecs())) or false
+end
+
+-- Drops the drawn covers of a book.
+local function drop(file)
     for key, bb in pairs(covers) do
         if key:sub(1, #file + 1) == file .. "\n" then
             bb:free()
@@ -156,6 +174,10 @@ function Books.forget(file)
             util.arrayRemove(order, function(t, i) return t[i] ~= key end)
         end
     end
+end
+
+function Books.forget(file)
+    drop(file)
     tried[file] = nil
     wanted[file] = nil
     -- A scan that was about to read this book stops there: look at the rest of it again.
@@ -170,12 +192,10 @@ function Books.cover(file, w, h, fade)
     local bim = bookInfoManager()
     if not bim then return nil, "none" end
     local info = bim:getBookInfo(file, true)
-    local specs = { max_cover_w = px(260), max_cover_h = px(390) }
-    if not info or (info.in_progress or 0) > 0 or not info.cover_fetched
-            or (info.has_cover and bim.isCachedCoverInvalid(info, specs)) then
-        if not tried[file] then wanted[file] = specs end
+    if incomplete(bim, info) then
+        if (tried[file] or 0) < MAX_TRIES then wanted[file] = true end
         if not (info and info.cover_bb) then
-            return nil, (tried[file] and not wanted[file]) and "none" or "pending"
+            return nil, wanted[file] and "pending" or "none"
         end
     end
     local src = info.cover_bb
@@ -218,20 +238,44 @@ end
 function Books.fetchWanted(done)
     local bim = bookInfoManager()
     if Books.fetching or not bim or not next(wanted) then return end
-    local batch = {}
-    for file, specs in pairs(wanted) do
-        table.insert(batch, { filepath = file, cover_specs = specs })
-        tried[file] = true
-        if #batch == 6 then break end
-    end
-    for _, b in ipairs(batch) do wanted[b.filepath] = nil end
-    if not bim:extractInBackground(batch) then return end
     Books.fetching = true
-    local function poll()
+    local batch = {}
+    local function start()
+        -- Starting now would stop what the file browser is reading.
         if bim:isExtractingInBackground() then
-            UIManager:scheduleIn(0.5, poll)
+            UIManager:scheduleIn(0.5, start)
+            return
+        end
+        local ready = {}
+        for file in pairs(wanted) do
+            if incomplete(bim, bim:getBookInfo(file, false)) then
+                table.insert(batch, { filepath = file, cover_specs = Books.coverSpecs() })
+                if #batch == 6 then break end
+            else -- the file browser read it meanwhile
+                table.insert(ready, file)
+            end
+        end
+        for _, file in ipairs(ready) do
+            wanted[file] = nil
+            drop(file)
+        end
+        for _, b in ipairs(batch) do
+            wanted[b.filepath] = nil
+            tried[b.filepath] = (tried[b.filepath] or 0) + 1
+        end
+        if #batch > 0 and bim:extractInBackground(batch) then
+            UIManager:scheduleIn(0.5, Books.pollFetch)
         else
             Books.fetching = false
+            if #ready > 0 then done() end
+        end
+    end
+    function Books.pollFetch()
+        if bim:isExtractingInBackground() then
+            UIManager:scheduleIn(0.5, Books.pollFetch)
+        else
+            Books.fetching = false
+            for _, b in ipairs(batch) do drop(b.filepath) end
             if Books.interrupted then
                 Books.interrupted = nil
                 for _, b in ipairs(batch) do tried[b.filepath] = nil end
@@ -239,7 +283,7 @@ function Books.fetchWanted(done)
             done()
         end
     end
-    UIManager:scheduleIn(0.5, poll)
+    start()
 end
 
 -- Changes -------------------------------------------------------------------

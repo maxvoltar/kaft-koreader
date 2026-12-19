@@ -5,6 +5,7 @@ Kaft's home screen: what you are reading, and shelves for unread and finished bo
 local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
 local ControlPanel = require("ui/kaft/controlpanel")
+local Device = require("device")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
 local Panel = require("ui/kaft/panel")
@@ -13,6 +14,7 @@ local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 local _ = require("gettext")
+local Screen = Device.screen
 local px = Kit.px
 
 local TABS = { "reading", "unread", "finished" }
@@ -21,6 +23,7 @@ local BAND = 72
 local Library = Panel:extend{
     name = "kaft_library",
     covers_fullscreen = true,
+    dithered = true, -- smooth grays in the covers
     tab = 1,
     front = 1,
     first = 1,
@@ -94,7 +97,7 @@ function Library:drawShelf(bb, shelf, top, bottom)
     local title_style = { style = "title", align = "center", line = 24, lines = 2 }
     local title_h = Kit.paragraphHeight(book.title, text_w, title_style)
     local below = px(16 + 8 + 16 + 4 + 18) + title_h + (book.author and px(24) or 0)
-    local ch = math.min(bottom - top - below - px(16), math.floor(self.w * 0.56 * 1.5))
+    local ch = math.min(bottom - top - below - px(16), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
     local cw = math.floor(ch * 183 / 275)
     local x = math.floor((self.w - cw) / 2)
     local y = top + math.floor((bottom - top - ch - below) / 2)
@@ -161,8 +164,15 @@ function Library:drawList(bb, shelf, top, bottom)
     self.row_h, self.columns = px(77), 1
 end
 
+-- Screens of 6 inches and up fit an extra book on every row.
+local function gridColumns(w, h)
+    local dpi = Device.display_dpi or Screen:getDPI()
+    local big = math.sqrt(w * w + h * h) / dpi >= 5.9 -- some 6" screens measure a little less
+    return (w > h and 5 or 3) + (big and 1 or 0)
+end
+
 function Library:drawGrid(bb, shelf, top, bottom)
-    local pad, cols = px(16), self.w > self.h and 5 or 3
+    local pad, cols = px(16), gridColumns(self.w, self.h)
     local cw = math.floor((self.w - (cols + 1) * pad) / cols)
     local ch = math.floor(cw * 1.5)
     local cell = ch + px(8 + 20 + 20) + pad

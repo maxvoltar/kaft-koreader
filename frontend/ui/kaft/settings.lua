@@ -88,7 +88,7 @@ function Settings.show(fm, on_close)
         onCloseWidget = on_close,
         level = {
             title = _("Settings"),
-            right = { { "x", function()
+            right = { { text = _("Exit KOReader"), tap = function() -- shown as "Exit Kaft"
                 settings:close()
                 UIManager:broadcastEvent(Event:new("Exit"))
             end } },

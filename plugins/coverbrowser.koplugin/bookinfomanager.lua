@@ -524,8 +524,10 @@ function BookInfoManager:extractBookInfo(filepath, cover_specs)
                 dbrow[k] = v
             end
             if cover_specs then
-                local spec_max_cover_w = cover_specs.max_cover_w
-                local spec_max_cover_h = cover_specs.max_cover_h
+                -- Kaft's library shows these covers large: never store them smaller than it needs.
+                local kaft_specs = require("ui/kaft/books").coverSpecs()
+                local spec_max_cover_w = math.max(cover_specs.max_cover_w, kaft_specs.max_cover_w)
+                local spec_max_cover_h = math.max(cover_specs.max_cover_h, kaft_specs.max_cover_h)
                 dbrow.cover_fetched = 'Y' -- we had a try at getting a cover
                 local cover_bb = FileManagerBookInfo:getCoverImage(document)
                 if cover_bb then

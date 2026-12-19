@@ -176,7 +176,7 @@ function Panel:drawStatusRow(bb)
 end
 
 --- Title row under the status row.
--- opts: title, left = {icon, fn}, right = { {icon, fn} or "|", ... } left to right, center, value, divider
+-- opts: title, left = {icon, fn}, right = { {icon, fn} or {text = , tap = } or "|", ... } left to right, center, value, divider
 function Panel:drawHeader(bb, opts)
     local y, box = px(Panel.STATUS_H), px(40)
     local cy = y + math.floor(box / 2)
@@ -196,6 +196,12 @@ function Panel:drawHeader(bb, opts)
             right = right - px(9)
             bb:paintRect(right, cy - px(12), px(1), px(24), Kit.DIVIDER)
             right = right - px(8)
+        elseif item.text then
+            right = right - px(8)
+            local w = Kit.text(bb, item.text, right, cy,
+                { style = "heading", color = Kit.STRONG, align = "right", w = math.floor(self.w / 2) })
+            self:hit(right - w - px(16), y - px(4), w + px(32), box + px(8), item.tap)
+            right = right - w - px(8)
         else
             right = right - box
             Kit.icon(bb, item[1], right + inset, y + inset, 24)
