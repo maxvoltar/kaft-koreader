@@ -953,6 +953,7 @@ end
 
 function ReaderView:onSetDimensions(dimensions)
     self:resetLayout()
+    self:resetHighlightBoxesCache() -- the text moves
     self.dimen = dimensions
     -- recalculate view
     self:recalculate()
@@ -960,6 +961,7 @@ end
 
 function ReaderView:onRestoreDimensions(dimensions)
     self:resetLayout()
+    self:resetHighlightBoxesCache() -- the text moves
     self.dimen = dimensions
     -- recalculate view
     self:recalculate()
