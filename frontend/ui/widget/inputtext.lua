@@ -7,6 +7,7 @@ local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local KaftKeyboard = require("ui/kaft/keyboard")
 local Notification = require("ui/widget/notification")
 local ScrollTextWidget = require("ui/widget/scrolltextwidget")
 local Size = require("ui/size")
@@ -43,6 +44,8 @@ local InputText = InputContainer:extend{
     padding = Size.padding.default,
     margin = Size.margin.default,
     bordersize = Size.border.inputtext,
+    radius = nil,
+    clear_button = false, -- a button in the field that empties it
 
     -- See TextBoxWidget for details about these options
     alignment = "left",
@@ -164,6 +167,10 @@ local function initTouchEvents()
                     -- even on touch devices where this is usually suppressed.
                     self.parent:moveFocusTo(x, y, FocusManager.FORCED_FOCUS)
                 end
+            end
+            if self._clear_left and ges.pos.x >= self._clear_left then
+                self:delAll()
+                return true
             end
             if self._frame_textwidget.dimen ~= nil -- zh keyboard with candidates shown here has _frame_textwidget.dimen = nil
                     and #self.charlist > 0 then -- do not move cursor within a hint
@@ -581,6 +588,27 @@ function InputText:init()
     end
 end
 
+-- The clear button keeps its room when it is not shown, so the text never shifts.
+function InputText:getTextWidth()
+    return self.clear_button and self.width - KaftKeyboard.clearWidth() or self.width
+end
+
+function InputText:hasClearButton()
+    return self.clear_button and not self.readonly and not self.is_password_type and #self.charlist > 0
+end
+
+function InputText:paintTo(bb, x, y)
+    InputContainer.paintTo(self, bb, x, y)
+    self._clear_left = nil
+    if self:hasClearButton() then
+        local frame = self._frame_textwidget.dimen
+        self._clear_left = KaftKeyboard.drawClear(bb, Geom:new{
+            x = frame.x + self.margin, y = frame.y + self.margin,
+            w = frame.w - 2 * self.margin, h = frame.h - 2 * self.margin,
+        })
+    end
+end
+
 function InputText:initPasswordToggle()
     if not self.is_password_type or self.show_password_toggle == false then
         self._password_toggle = nil
@@ -659,7 +687,7 @@ function InputText:initTextBox(text, char_added)
         -- we would start with, and use a ScrollTextWidget with that
         -- height, so widget does not overflow container if we extend
         -- the text and increase the number of lines.
-        local text_width = self.width
+        local text_width = self:getTextWidth()
         if text_width then
             -- Account for the scrollbar that will be used
             local scroll_bar_width = ScrollTextWidget.scroll_bar_width + ScrollTextWidget.text_scroll_span
@@ -695,7 +723,7 @@ function InputText:initTextBox(text, char_added)
             para_direction_rtl = self.para_direction_rtl,
             auto_para_direction = self.auto_para_direction,
             alignment_strict = self.alignment_strict,
-            width = self.width,
+            width = self:getTextWidth(),
             height = self.height,
             dialog = self.parent,
             scroll_callback = self.scroll_callback,
@@ -718,7 +746,7 @@ function InputText:initTextBox(text, char_added)
             para_direction_rtl = self.para_direction_rtl,
             auto_para_direction = self.auto_para_direction,
             alignment_strict = self.alignment_strict,
-            width = self.width,
+            width = self:getTextWidth(),
             height = self.height,
             dialog = self.parent,
             for_measurement_only = self.for_measurement_only,
@@ -729,8 +757,10 @@ function InputText:initTextBox(text, char_added)
 
     self._frame_textwidget = FrameContainer:new{
         bordersize = self.bordersize,
+        radius = self.radius,
         padding = self.padding,
         margin = self.margin,
+        padding_right = self.clear_button and self.padding + KaftKeyboard.clearWidth() or nil,
         color = self.focused and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
         self.text_widget,
     }

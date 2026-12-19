@@ -294,6 +294,7 @@ function ReaderDictionary:addToMainMenu(menu_items)
         text = _("Dictionary settings"),
         sub_item_table = {
             {
+                kaft_keep = true, -- shown in Kaft's short menus
                 keep_menu_open = true,
                 text_func = function()
                     local nb_available, nb_enabled, nb_disabled = self:getNumberOfDictionaries()
@@ -321,6 +322,7 @@ function ReaderDictionary:addToMainMenu(menu_items)
                 end,
             },
             {
+                kaft_keep = true, -- shown in Kaft's short menus
                 text = _("Download dictionaries"),
                 sub_item_table_func = function() return self:_genDownloadDictionariesMenu() end,
                 separator = true,
@@ -353,6 +355,7 @@ function ReaderDictionary:addToMainMenu(menu_items)
                 separator = true,
             },
             {
+                kaft_keep = true, -- shown in Kaft's short menus
                 text = _("Dictionary lookup history"),
                 checked_func = function()
                     return not self.disable_lookup_history
@@ -408,6 +411,7 @@ function ReaderDictionary:addToMainMenu(menu_items)
                 end,
             },
             { -- setting used by dictquicklookup
+                kaft_keep = true, -- shown in Kaft's short menus
                 text_func = function()
                     local font_size = G_reader_settings:readSetting("dict_font_size") or 20
                     return T(_("Font size: %1"), font_size)

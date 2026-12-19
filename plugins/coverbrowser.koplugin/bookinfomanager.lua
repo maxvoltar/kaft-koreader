@@ -489,6 +489,7 @@ function BookInfoManager:extractBookInfo(filepath, cover_specs)
 
     -- Update this on each extraction attempt. Might be useful to reset the counter in case file gets updated.
     local file_attr = lfs.attributes(filepath)
+    if not file_attr then return end -- renamed or removed meanwhile: go on with the other books
     dbrow.filesize = file_attr.size
     dbrow.filemtime = file_attr.modification
 

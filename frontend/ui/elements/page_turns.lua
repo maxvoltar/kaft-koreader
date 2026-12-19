@@ -87,6 +87,7 @@ local PageTurns = {
     text = _("Page turns"),
     sub_item_table = {
         {
+            kaft_keep = true, -- shown in Kaft's short menus
             text = _("With taps"),
             checked_func = function()
                 return G_reader_settings:nilOrFalse("page_turns_disable_tap")
@@ -96,6 +97,7 @@ local PageTurns = {
             end,
         },
         {
+            kaft_keep = true, -- shown in Kaft's short menus
             text = _("With swipes"),
             checked_func = function()
                 return G_reader_settings:nilOrFalse("page_turns_disable_swipe")
@@ -118,6 +120,7 @@ local PageTurns = {
             end,
         },
         {
+            kaft_keep = true, -- shown in Kaft's short menus
             text_func = function()
                 local tap_zones_type = G_reader_settings:readSetting("page_turns_tap_zones", "default")
                 return T(_("Tap zones: %1"), tap_zones[tap_zones_type]:lower())

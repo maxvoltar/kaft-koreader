@@ -4,7 +4,6 @@ Kaft's settings: the same groups as on CrossPoint, filled with KOReader's settin
 
 local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
-local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Event = require("ui/event")
 local Insets = require("ui/kaft/insets")
@@ -20,11 +19,14 @@ local _ = require("gettext")
 
 local Settings = {}
 
+-- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
-    system = { "language", "device/*", "document", "ota_update", "advanced_settings", "developer_options", "help", "exit_menu" },
-    display = { "screen/*" },
-    controls = { "taps_and_gestures/*", "navigation/*" },
-    connectivity = { "network/*" },
+    plugins = { "statistics", "calibre", "exporter" },
+    search = { "dictionary_lookup", "file_search", "opds" },
+    system = { "language", "time", "autosuspend" },
+    display = { "screensaver", "autowarmth", "screen_eink_opt", "screen_dpi" },
+    library = { "collections", "bookmark_browser" },
+    connectivity = { "network_wifi", "network_restore" },
 }
 
 local function append(rows, more)
@@ -40,6 +42,15 @@ local function level(title, tabs, ids, first, last)
             return append(rows, last and last(page) or {})
         end,
     }
+end
+
+-- The dictionaries themselves; the same rows are in the reader menu.
+local function dictionaryRows(tabs)
+    return function(page)
+        return { { text = _("Dictionary settings"), tap = function()
+            page:push(Menus.level(_("Dictionary settings"), Menus.pick(tabs, { "dictionary_settings/+" })))
+        end } }
+    end
 end
 
 local function batteryRow(page)
@@ -59,9 +70,6 @@ end
 
 local function displayRows(page)
     local rows = {}
-    if Device:hasFrontlight() then
-        table.insert(rows, { text = _("Brightness and warmth"), tap = ControlPanel.show })
-    end
     if Device:hasBattery() then table.insert(rows, batteryRow(page)) end
     if Device:isKindle() and not Device:supportsScreensaver() then
         -- KOReader leaves out its sleep screen here: say so instead of showing nothing.
@@ -133,12 +141,8 @@ local function libraryRows(fm)
                 page:push(hiddenLevel(fm))
             end },
         }
-        local main = Menus.pick(fm.menu.tab_item_table, { "history", "favorites", "collections", "bookmark_browser" })
-        append(rows, Menus.rows(page, main))
-        table.insert(rows, { text = _("File browser"), tap = function()
-            page:push(Menus.level(_("File browser"), Menus.tab(fm.menu.tab_item_table, "filemanager_settings")))
-        end })
-        return rows
+        local main = Menus.pick(fm.menu.tab_item_table, GROUPS.library)
+        return append(rows, Menus.rows(page, main))
     end
 end
 
@@ -163,21 +167,13 @@ function Settings.show(fm, on_close)
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
                         require("ui/kaft/files").show(fm, page)
                     end },
-                    open(page, "plugins", _("Plugins"), function()
-                        return { title = _("Plugins"), rows = function(p)
-                            return append(Menus.rows(p, Menus.pick(tabs, { "plugin_management" })),
-                                append(Menus.rows(p, Menus.tab(tabs, "tools")), {}))
-                        end }
-                    end),
+                    open(page, "plugins", _("Plugins"), function() return level(_("Plugins"), tabs, GROUPS.plugins) end),
                     open(page, "search", _("Search"), function()
-                        return Menus.level(_("Search"), Menus.tab(tabs, "search"))
+                        return level(_("Search"), tabs, GROUPS.search, nil, dictionaryRows(tabs))
                     end),
                     open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
                         return level(_("Display"), tabs, GROUPS.display, displayRows, offsetRows)
-                    end),
-                    open(page, "settings-controls", _("Controls"), function()
-                        return level(_("Controls"), tabs, GROUPS.controls)
                     end),
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }

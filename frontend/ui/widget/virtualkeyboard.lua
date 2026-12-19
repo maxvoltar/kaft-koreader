@@ -1,4 +1,3 @@
-local Blitbuffer = require("ffi/blitbuffer")
 local BottomContainer = require("ui/widget/container/bottomcontainer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
@@ -9,11 +8,11 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
-local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local KaftKeyboard = require("ui/kaft/keyboard")
 local KeyboardLayoutDialog = require("ui/widget/keyboardlayoutdialog")
+local Kit = require("ui/kaft/kit")
 local Size = require("ui/size")
-local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -167,16 +166,21 @@ function VirtualKey:init()
         end
     else
         self.callback = function()
-            self.keyboard:addChar(self.key)
             if self.close_after_callback_widget then
                 UIManager:close(self.close_after_callback_widget)
             end
-            if self.keyboard.shiftmode and not self.keyboard.symbolmode and self.keyboard.release_shift then
-                self.keyboard:setLayer("Shift")
-            end
+            self.keyboard:typeKey(self.key)
         end
         self.hold_callback = function()
             if not self.key_chars then return end
+            if self.key_chars.accents then
+                KaftKeyboard.showAccents(self.keyboard, self.key_chars.accents)
+                return
+            elseif self.key_chars.other_case then
+                self.ignore_key_release = true
+                self.keyboard:typeKey(self.key_chars.other_case)
+                return
+            end
 
             VirtualKeyPopup:new{
                 parent_key = self,
@@ -184,6 +188,7 @@ function VirtualKey:init()
         end
         self.hold_cb_is_popup = true
         self.swipe_callback = function(ges)
+            if self.key_chars.other_case then return self.callback() end -- a quick, sloppy tap
             local key_string = self.key_chars[ges.direction] or self.key
             local key_function = self.key_chars[ges.direction.."_func"]
 
@@ -198,80 +203,7 @@ function VirtualKey:init()
         end
     end
 
-    local label_widget
-    if self.icon then
-        -- Scale icon to fit other characters height
-        -- (use *1.5 as our icons have a bit of white padding)
-        local icon_height = math.ceil(self.face.size * 1.5)
-        label_widget = ImageWidget:new{
-            file = self.icon,
-            scale_factor = 0, -- keep icon aspect ratio
-            height = icon_height,
-            width = self.width - 2*self.bordersize,
-        }
-    else
-        label_widget = TextWidget:new{
-            text = self.label,
-            face = self.face,
-            bold = self.bold or false,
-        }
-        -- Make long labels fit by decreasing font size
-        local max_width = self.width - 2*self.bordersize - 2*Size.padding.small
-        while label_widget:getWidth() > max_width do
-            local new_size = label_widget.face.orig_size - 1
-            label_widget:free()
-            if new_size < 8 then break end -- don't go too small
-            label_widget = TextWidget:new{
-                text = self.label,
-                face = Font:getFace(self.face.orig_font, new_size),
-                bold = self.bold or false,
-            }
-        end
-    end
-
-    if self.alt_label then
-        local OverlapGroup = require("ui/widget/overlapgroup")
-        local alt_label_widget = TextWidget:new{
-            text = self.alt_label,
-            face = Font:getFace(self.face.orig_font, label_font_size - 4),
-            bold = self.bold or false,
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
-            padding = 0, -- no additional padding to font line height
-        }
-        local key_inner_dimen = Geom:new{
-            w = self.width - 2*self.bordersize - 2*Size.padding.default,
-            h = self.height - 2*self.bordersize - 2*Size.padding.small, -- already some padding via line height
-        }
-        label_widget = OverlapGroup:new{
-            CenterContainer:new{
-                dimen = key_inner_dimen,
-                label_widget,
-            },
-            WidgetContainer:new{
-                overlap_align = "right",
-                dimen = Geom:new{
-                    w = alt_label_widget:getSize().w,
-                    h = key_inner_dimen.h,
-                },
-                alt_label_widget,
-            },
-        }
-    end
-    self[1] = FrameContainer:new{
-        margin = 0,
-        bordersize = self.bordersize,
-        background = Blitbuffer.COLOR_WHITE,
-        radius = 0,
-        padding = 0,
-        allow_mirroring = false,
-        CenterContainer:new{
-            dimen = Geom:new{
-                w = self.width - 2*self.bordersize,
-                h = self.height - 2*self.bordersize,
-            },
-            label_widget,
-        },
-    }
+    self[1] = KaftKeyboard.cap(self)
     self.dimen = Geom:new{
         w = self.width,
         h = self.height,
@@ -312,7 +244,7 @@ function VirtualKey:init()
     if ((self.keyboard.shiftmode_keys[self.label] ~= nil or self.keyboard.shiftmode_keys[self.key])  and self.keyboard.shiftmode) or
         (self.keyboard.umlautmode_keys[self.label] ~= nil and self.keyboard.umlautmode) or
         (self.keyboard.symbolmode_keys[self.label] ~= nil and self.keyboard.symbolmode) then
-        self[1].background = Blitbuffer.COLOR_LIGHT_GRAY
+        self[1].active = true
     end
     self.flash_keyboard = G_reader_settings:nilOrTrue("flash_keyboard")
 end
@@ -327,7 +259,7 @@ function VirtualKey:paintTo(...)
     self.dimen.x = self.dimen.x - coords_padding
     self.dimen.w = self[1].dimen.w + dims_padding
     self.dimen.y = self.dimen.y - coords_padding
-    self.dimen.h = self[1].dimen.h + dims_padding
+    self.dimen.h = self[1].dimen.h + dims_padding + (self.hit_below or 0)
 end
 
 function VirtualKey:genKeyboardLayoutKeyChars()
@@ -390,11 +322,11 @@ function VirtualKey:update_keyboard(want_flash, want_a2)
 end
 
 function VirtualKey:onFocus()
-    self[1].inner_bordersize = self.focused_bordersize
+    self[1].focused = true
 end
 
 function VirtualKey:onUnfocus()
-    self[1].inner_bordersize = 0
+    self[1].focused = nil
 end
 
 function VirtualKey:onTapSelect(skip_flash)
@@ -500,11 +432,7 @@ end
 
 -- NOTE: We currently don't ever set hold to true (c.f., our onHoldSelect method)
 function VirtualKey:invert(invert, hold)
-    if invert then
-        self[1].inner_bordersize = self.focused_bordersize
-    else
-        self[1].inner_bordersize = 0
-    end
+    self[1].pressed = invert or nil
     self:update_keyboard(hold, true)
 end
 
@@ -664,7 +592,7 @@ function VirtualKeyPopup:init()
                 virtual_key.onPanReleaseKey = virtual_key.onHoldReleaseKey
 
                 if v == key_char_orig then
-                    virtual_key[1].background = Blitbuffer.COLOR_LIGHT_GRAY
+                    virtual_key[1].active = true
 
                     -- restore ability to hold/pan release on central key after opening popup
                     virtual_key._keyOrigHoldPanHandler = function()
@@ -712,7 +640,7 @@ function VirtualKeyPopup:init()
     local keyboard_frame = FrameContainer:new{
         margin = 0,
         bordersize = Size.border.default,
-        background = G_reader_settings:nilOrTrue("keyboard_key_border") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
+        background = Kit.PLATE,
         radius = 0,
         padding = parent_key.keyboard.padding,
         allow_mirroring = false,
@@ -817,7 +745,7 @@ local VirtualKeyboard = FocusManager:extend{
     default_label_size = DEFAULT_LABEL_SIZE,
     bordersize = Size.border.default,
     padding = 0,
-    key_padding = Size.padding.small,
+    key_padding = Kit.px(KaftKeyboard.GAP),
 
     lang_to_keyboard_layout = {
         ar = "ar_keyboard",
@@ -868,15 +796,14 @@ function VirtualKeyboard:init()
     end
     local lang = self:getKeyboardLayout()
     local keyboard_layout = self.lang_to_keyboard_layout[lang] or self.lang_to_keyboard_layout["en"]
-    local keyboard = require("ui/data/keyboardlayouts/" .. keyboard_layout)
+    local keyboard = KaftKeyboard.layoutFor(keyboard_layout) or require("ui/data/keyboardlayouts/" .. keyboard_layout)
+    self.resets_shift = keyboard == KaftKeyboard.english
     self.KEYS = keyboard.keys or {}
     self.shiftmode_keys = keyboard.shiftmode_keys or {}
     self.symbolmode_keys = keyboard.symbolmode_keys or {}
     self.utf8mode_keys = keyboard.utf8mode_keys or {}
     self.umlautmode_keys = keyboard.umlautmode_keys or {}
     self.width = Screen:getWidth()
-    local keys_height = G_reader_settings:isTrue("keyboard_key_compact") and 48 or 64
-    self.height = Screen:scaleBySize(keys_height * #self.KEYS)
     self.min_layer = keyboard.min_layer
     self.max_layer = keyboard.max_layer
     self:initLayer(self.keyboard_layer)
@@ -1049,88 +976,57 @@ end
 
 function VirtualKeyboard:addKeys()
     self:free() -- free previous keys' TextWidgets
-    self.layout = {}
-    local base_key_width = math.floor((self.width - (#self.KEYS[1] + 1)*self.key_padding - 2*self.padding)/#self.KEYS[1])
-    local base_key_height = math.floor((self.height - (#self.KEYS + 1)*self.key_padding - 2*self.padding)/#self.KEYS)
-    local h_key_padding = HorizontalSpan:new{width = self.key_padding}
-    local v_key_padding = VerticalSpan:new{width = self.key_padding}
-    local vertical_group = VerticalGroup:new{ allow_mirroring = false }
-    for i = 1, #self.KEYS do
-        local horizontal_group = HorizontalGroup:new{ allow_mirroring = false }
-        local layout_horizontal = {}
-        for j = 1, #self.KEYS[i] do
-            local key
-            local key_chars = self.KEYS[i][j][self.keyboard_layer]
-            local label
-            local alt_label
-            local width_factor
-            if type(key_chars) == "table" then
-                key = key_chars[1]
-                label = key_chars.label
-                alt_label = key_chars.alt_label
-                width_factor = key_chars.width
-            else
-                key = key_chars
-                key_chars = nil
-            end
-            width_factor = width_factor or self.KEYS[i][j].width or self.KEYS[i].width or 1.0
-            local key_width = math.floor((base_key_width + self.key_padding) * width_factor)
-                            - self.key_padding
-            local key_height = base_key_height
-            label = label or self.KEYS[i][j].label or key
-            if label == "" and self.shiftmode and (not self.release_shift or self.symbolmode) then
-                key = label
-                label = "" -- capslock symbol
-            end
-            local virtual_key = VirtualKey:new{
-                key = key,
-                key_chars = key_chars,
-                icon = self.KEYS[i][j].icon,
-                label = label,
-                alt_label = alt_label,
-                bold = self.KEYS[i][j].bold,
-                keyboard = self,
-                width = key_width,
-                height = key_height,
-            }
-            if not virtual_key.key_chars and label ~= "" then
-                virtual_key.swipe_callback = nil
-            end
-            table.insert(horizontal_group, virtual_key)
-            table.insert(layout_horizontal, virtual_key)
-            if j ~= #self.KEYS[i] then
-                table.insert(horizontal_group, h_key_padding)
-            end
-        end
-        table.insert(vertical_group, horizontal_group)
-        table.insert(self.layout, layout_horizontal)
-        if i ~= #self.KEYS then
-            table.insert(vertical_group, v_key_padding)
+    local widths = {}
+    for i, row in ipairs(self.KEYS) do
+        widths[i] = {}
+        for j, def in ipairs(row) do
+            local key_chars = def[self.keyboard_layer]
+            widths[i][j] = type(key_chars) == "table" and key_chars.width or def.width or row.width or 1.0
         end
     end
-
-    local keyboard_frame = FrameContainer:new{
-        margin = 0,
-        bordersize = Size.border.default,
-        background = G_reader_settings:nilOrTrue("keyboard_key_border") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
-        radius = 0,
-        padding = self.padding,
-        allow_mirroring = false,
-        CenterContainer:new{
-            dimen = Geom:new{
-                w = self.width - 2*Size.border.default - 2*self.padding,
-                h = self.height - 2*Size.border.default - 2*self.padding,
-            },
-            vertical_group,
+    local panel
+    panel, self.layout = KaftKeyboard.panel(widths, function(i, j, key_width, key_height)
+        local def = self.KEYS[i][j]
+        local key
+        local key_chars = def[self.keyboard_layer]
+        local label
+        local alt_label
+        if type(key_chars) == "table" then
+            key = key_chars[1]
+            label = key_chars.label
+            alt_label = key_chars.alt_label
+        else
+            key = key_chars
+            key_chars = nil
+        end
+        label = label or def.label or key
+        if label == "" and self.shiftmode and (not self.release_shift or self.symbolmode) then
+            key = label
+            label = "" -- capslock symbol
+        end
+        local virtual_key = VirtualKey:new{
+            key = key,
+            key_chars = key_chars,
+            icon = def.icon,
+            label = label,
+            alt_label = alt_label,
+            bold = def.bold,
+            keyboard = self,
+            width = key_width,
+            height = key_height,
         }
-    }
+        if not virtual_key.key_chars and label ~= "" then
+            virtual_key.swipe_callback = nil
+        end
+        return virtual_key
+    end)
+    self.height = panel.dimen.h
     self[1] = BottomContainer:new{
         dimen = Screen:getSize(),
-        keyboard_frame,
+        panel,
     }
-    -- Point our top-level dimen to the relevant widget, keyboard_frame
-    keyboard_frame.dimen = keyboard_frame:getSize()
-    self.dimen = keyboard_frame.dimen
+    -- Point our top-level dimen to the relevant widget, the panel
+    self.dimen = panel.dimen
 end
 
 function VirtualKeyboard:setLayer(key)
@@ -1138,11 +1034,20 @@ function VirtualKeyboard:setLayer(key)
         self.shiftmode = not self.shiftmode
     elseif key == "Sym" or key == "ABC" then
         self.symbolmode = not self.symbolmode
+        if self.resets_shift then self.shiftmode = false end
     elseif key == "Äéß" then
         self.umlautmode = not self.umlautmode
     end
     self:initLayer()
     self:_refresh(false)
+end
+
+--- Types a key, and lets go of a shift that was for one letter.
+function VirtualKeyboard:typeKey(key)
+    self:addChar(key)
+    if self.shiftmode and not self.symbolmode and self.release_shift then
+        self:setLayer("Shift")
+    end
 end
 
 function VirtualKeyboard:addChar(key)

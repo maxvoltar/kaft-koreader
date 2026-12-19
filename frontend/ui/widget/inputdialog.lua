@@ -108,6 +108,7 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InfoMessage = require("ui/widget/infomessage")
 local InputText = require("ui/widget/inputtext")
+local KaftKeyboard = require("ui/kaft/keyboard")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local Notification = require("ui/widget/notification")
 local Sheet = require("ui/kaft/sheet")
@@ -230,6 +231,19 @@ function InputDialog:init(reinit)
         self.skip_first_show_keyboard = true
     end
 
+    -- A one-line text gets Kaft's field
+    if self.kaft_field == nil then
+        self.kaft_field = not (self.fullscreen or self.allow_newline or self.text_height or self.use_available_height
+            or self.condensed or self.readonly) and self.inputtext_class == InputText
+            and self.input_face == InputDialog.input_face
+        if self.kaft_field then
+            local field = KaftKeyboard.fieldOptions()
+            self.input_face, self.input_padding, self.input_margin = field.face, field.padding, field.margin
+            self.input_border, self.input_radius = field.bordersize, field.radius
+        end
+    end
+    if self.kaft_field then self.text_width = KaftKeyboard.fieldOptions().width end
+
     -- Title & description
     self.title_bar = TitleBar:new{
         width = self.width,
@@ -299,6 +313,8 @@ function InputDialog:init(reinit)
             width = self.text_width,
             padding = self.input_padding,
             margin = self.input_margin,
+            bordersize = self.input_border,
+            clear_button = self.kaft_field,
             lang = self.lang, -- these might influence height
             para_direction_rtl = self.para_direction_rtl,
             auto_para_direction = self.auto_para_direction,
@@ -360,6 +376,8 @@ function InputDialog:init(reinit)
                 end
             end
         end
+        -- No button to press for "Done": put the keyboard away.
+        if not self.deny_keyboard_hiding then self:onCloseKeyboard() end
     end
     -- In case of reinit, murder our previous input widget to prevent stale VK instances from lingering
     if self._input_widget then
@@ -379,6 +397,9 @@ function InputDialog:init(reinit)
         height = self.text_height or nil,
         padding = self.input_padding,
         margin = self.input_margin,
+        bordersize = self.input_border,
+        radius = self.input_radius,
+        clear_button = self.kaft_field,
         input_type = self.input_type,
         text_type = self.text_type,
         enter_callback = not self.allow_newline and self.enter_callback,

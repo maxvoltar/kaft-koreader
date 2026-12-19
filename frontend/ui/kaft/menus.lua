@@ -1,5 +1,5 @@
 --[[--
-Shows KOReader's own menus as Kaft lists, so every setting stays reachable.
+Shows KOReader's own menu items as Kaft lists. Kaft picks the few it offers; the others keep their values.
 ]]
 
 local InfoMessage = require("ui/widget/infomessage")
@@ -111,22 +111,18 @@ function Menus.level(title, source, on_close)
     }
 end
 
---- The menu's tab with this id, as a list of items.
-function Menus.tab(tabs, id)
-    for _i, tab in ipairs(tabs) do
-        if tab.id == id then return tab end
-    end
-    return {}
-end
-
---- Items with these ids; a submenu given as "id/*" is opened up into its items.
+--- Items with these ids; a submenu given as "id/*" is opened up into its items,
+-- and as "id/+" into only those marked kaft_keep.
 function Menus.pick(tabs, ids)
     local items = {}
     for _i, id in ipairs(ids) do
-        local open = id:match("^(.*)/%*$")
+        local open = id:match("^(.*)/[*+]$")
         local item = MenuSorter:findById(tabs, open or id)
         if item and open then
-            for _j, sub in ipairs(item.sub_item_table or {}) do table.insert(items, sub) end
+            local all = id:sub(-1) == "*"
+            for _j, sub in ipairs(item.sub_item_table or {}) do
+                if all or sub.kaft_keep then table.insert(items, sub) end
+            end
         elseif item then
             table.insert(items, item)
         end

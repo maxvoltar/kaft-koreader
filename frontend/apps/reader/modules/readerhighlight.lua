@@ -427,6 +427,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
     for _, v in ipairs(highlight_style) do
         local style_text, style = unpack(v)
         table.insert(hl_sub_item_table, {
+            kaft_keep = true, -- shown in Kaft's short menus
             text_func = function()
                 return style == (G_reader_settings:readSetting("highlight_drawing_style") or self._fallback_drawer)
                     and style_text .. star or style_text

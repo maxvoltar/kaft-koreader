@@ -83,6 +83,7 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local InputText = require("ui/widget/inputtext")
+local KaftKeyboard = require("ui/kaft/keyboard")
 local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -137,19 +138,23 @@ function MultiInputDialog:init(reinit)
     local input_description = {}
     local layout_insert_idx = 1
     for i, field in ipairs(self.fields) do
+        local look = field.allow_newline and {} or KaftKeyboard.fieldOptions()
         local input_field_tmp = InputText:new{
             text = field.text,
             hint = field.hint,
             input_type = field.input_type,
             text_type = field.text_type, -- "password"
-            face = self.input_face,
-            width = content_width,
+            face = look.face or self.input_face,
+            bordersize = look.bordersize,
+            radius = look.radius,
+            clear_button = not field.allow_newline,
+            width = look.width or content_width,
             idx = i,
             focused = i == self.focused_field_idx,
             scroll = false,
             parent = self,
-            padding = field.padding,
-            margin = field.margin,
+            padding = field.padding or look.padding,
+            margin = field.margin or look.margin,
             -- Allow these to be specified per field if needed
             alignment = field.alignment or self.alignment,
             justified = field.justified or self.justified,

@@ -455,6 +455,9 @@ function ReaderMenu:navigation()
                         self:close()
                         ui.kosync:onKOSyncPushProgress()
                     end },
+                    { text = _("Account and sync settings"), tap = function()
+                        self:showItems(_("Progress sync"), { "progress_sync/*" })
+                    end },
                 } }
             end })
         end
@@ -463,7 +466,6 @@ function ReaderMenu:navigation()
 end
 
 local WEIGHTS = { { _("Light"), -1 }, { _("Normal"), 0 }, { _("Medium"), 0.5 }, { _("Semi-bold"), 1 }, { _("Bold"), 1.5 } }
-local CONTRAST = { { _("Normal"), 15 }, { _("Higher"), 25 }, { _("High"), 36 }, { _("Highest"), 56 } }
 
 -- The chosen font shows in every book, unless the book's own fonts are asked for.
 local OWN_FONT = { { "", "font_family_all_inherit" } }
@@ -508,11 +510,6 @@ function ReaderMenu:font()
             { text = _("Font weight"), value = choiceText(WEIGHTS, weight) or tostring(weight), tap = function()
                 self:pushSegments(_("Font weight"), WEIGHTS, function() return self:config("font_base_weight") or 0 end,
                     function(v) self:set("font_base_weight", v, "SetFontBaseWeight") end)
-            end },
-            { text = _("Contrast"), value = choiceText(CONTRAST, self:config("font_gamma")) or tostring(self:config("font_gamma")),
-              tap = function()
-                self:pushChoice(_("Contrast"), CONTRAST, function() return self:config("font_gamma") end,
-                    function(v) self:set("font_gamma", v, "SetFontGamma") end)
             end },
         }
     end }
@@ -626,7 +623,7 @@ function ReaderMenu:showItems(title, ids)
     UIManager:show(Page:new{ level = Menus.level(title, Menus.pick(self:tabs(), ids), function() self:close() end) }, "ui")
 end
 
---- KOReader's own layout panel, for what the sheets above leave out.
+--- KOReader's own layout panel, for PDFs and other books with fixed pages.
 function ReaderMenu:moreLayout()
     self:close()
     self.ui.config:onShowConfigMenu()
@@ -638,7 +635,7 @@ function ReaderMenu:advanced()
         local rows = {
             { text = _("Status bar"), value = _("Customize"), tap = function() self:statusBar() end },
             { text = _("Page turning"), tap = function()
-                self:showItems(_("Page turning"), { "page_turns/*", "scrolling", "page_overlap" })
+                self:showItems(_("Page turning"), { "page_turns/+" })
             end },
         }
         if rolling then
@@ -652,14 +649,11 @@ function ReaderMenu:advanced()
             end })
         end
         table.insert(rows, { text = _("Dictionary"), tap = function()
-            self:showItems(_("Dictionary"), { "dictionary_settings/*" })
+            self:showItems(_("Dictionary"), { "dictionary_settings/+" })
         end })
         table.insert(rows, { text = _("Highlights"), tap = function()
-            self:showItems(_("Highlights"), { "highlight_options/*", "long_press" })
+            self:showItems(_("Highlights"), { "highlight_options/+", "long_press" })
         end })
-        if rolling then
-            table.insert(rows, { text = _("More layout options"), tap = function() self:moreLayout() end })
-        end
         return rows
     end }
 end
@@ -745,49 +739,18 @@ end
 function ReaderMenu:more()
     local ui = self.ui
     self:push{ title = _("More actions"), rows = function()
-        local tiles = { { icon = "screenshot", text = _("Take screenshot"), tap = function()
-            self:close()
-            UIManager:tickAfterNext(function() ui.screenshot:onScreenshot() end)
-        end } }
-        local rows = { { kind = "tiles", tiles = tiles } }
+        local rows = { { text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end } }
         if ui.rolling then
-            table.insert(tiles, { icon = "image", text = _("Show page as QR code"), tap = function()
-                local page = ui.document:getTextFromPositions({ x = 0, y = 0 }, { x = self.w, y = self.h }, true)
-                self:close()
-                UIManager:show(require("ui/widget/qrmessage"):new{
-                    text = page and page.text or "", width = self.w, height = self.h,
-                })
-            end })
+            table.insert(rows, 1, { text = _("Search in book"), tap = function() self:search() end })
             -- Lays the book out again from scratch; your place, bookmarks and settings stay.
-            table.insert(tiles, { icon = "trash", text = _("Clear cache"), tap = function()
+            table.insert(rows, { text = _("Clear cache"), tap = function()
                 self:close()
                 ui.document:invalidateCacheFile()
                 ui:reloadDocument(nil, true)
             end })
-            table.insert(rows, { text = _("Search in book"), tap = function() self:search() end })
         end
-        table.insert(rows, { text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end })
-        table.insert(rows, { text = _("All settings"), tap = function() self:allSettings() end })
         return rows
     end }
-end
-
-function ReaderMenu:allSettings()
-    local tabs = self:tabs()
-    local names = { navi = _("Navigation"), typeset = _("Book"), setting = _("Device"), tools = _("Tools"),
-                    search = _("Search"), main = _("General") }
-    local done = function() self:close() end
-    UIManager:show(Page:new{ level = { title = _("All settings"), rows = function(page)
-        local rows = {}
-        for _i, tab in ipairs(tabs) do
-            if names[tab.id] and #tab > 0 then
-                table.insert(rows, { text = names[tab.id], tap = function()
-                    page:push(Menus.level(names[tab.id], tab, done))
-                end })
-            end
-        end
-        return rows
-    end } }, "ui")
 end
 
 function ReaderMenu:onCloseWidget()
