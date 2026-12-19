@@ -98,7 +98,8 @@ function Library:drawShelf(bb, shelf, top, bottom)
     local title_style = { style = "title", align = "center", line = 24, lines = 2 }
     local title_h = Kit.paragraphHeight(book.title, text_w, title_style)
     local below = px(16 + 8 + 16 + 4 + 18) + title_h + (book.author and px(24) or 0)
-    local ch = math.min(bottom - top - below - px(16), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
+    -- At least 16 above the cover and below the text.
+    local ch = math.min(bottom - top - below - px(2 * 16), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
     local cw = math.floor(ch * 183 / 275)
     local x = math.floor((self.w - cw) / 2)
     local y = top + math.floor((bottom - top - ch - below) / 2)
