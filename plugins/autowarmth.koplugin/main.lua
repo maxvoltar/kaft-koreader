@@ -94,7 +94,6 @@ function AutoWarmth:init()
 
     self.control_warmth = G_reader_settings:nilOrTrue("autowarmth_control_warmth")
     self.control_nightmode = G_reader_settings:nilOrTrue("autowarmth_control_nightmode")
-    self.hide_nightmode_warning = G_reader_settings:isTrue("autowarmth_hide_nightmode_warning")
     if not Device:hasNaturalLight() then
         self.control_nightmode = true
     elseif not self.control_warmth and not self.control_nightmode then
@@ -228,49 +227,6 @@ function AutoWarmth:_onSuspend()
     UIManager:unschedule(self.scheduleNextWarmthChange)
 end
 
-function AutoWarmth:_onToggleNightMode()
-    logger.dbg("AutoWarmth: onToggleNightMode")
-    if not self.hide_nightmode_warning then
-        local RadioButtonWidget = require("ui/widget/radiobuttonwidget")
-        local radio_buttons = {
-            {{
-                text = _("Show this warning again"),
-                provider = function() end
-            }},
-            {{
-                text = _("Hide the warning until the next book is opened"),
-                provider = function()
-                    self.hide_nightmode_warning = true
-                end,
-            }},
-            {{
-                text = _("Hide this warning permanently"),
-                provider = function()
-                    self.hide_nightmode_warning = true
-                    G_reader_settings:makeTrue("autowarmth_hide_nightmode_warning")
-                end,
-            }},
-            {{
-                text = _("Disable AutoWarmth's nightmode control"),
-                provider = function()
-                    self.control_nightmode = false
-                    G_reader_settings:makeFalse("autowarmth_control_nightmode")
-                    self:scheduleMidnightUpdate(true)
-                end,
-            }},
-        }
-        UIManager:show(RadioButtonWidget:new{
-            title_text = _("Night mode changed"),
-            info_text = _("The AutoWarmth plugin might change it again."),
-            width_factor = 0.9,
-            radio_buttons = radio_buttons,
-            callback = function(radio)
-                radio.provider()
-            end,
-        })
-    end
-end
-
 function AutoWarmth:_onToggleFrontlight()
     logger.dbg("AutoWarmth: onToggleFrontlight")
     AutoWarmth.fl_user_toggle = true
@@ -280,13 +236,6 @@ end
 function AutoWarmth:setEventHandlers()
     self.onResume = self._onResume
     self.onSuspend = self._onSuspend
-    if self.control_nightmode then
-        self.onToggleNightMode = self._onToggleNightMode
-        self.onSetNightMode = self._onToggleNightMode
-    else
-        self.onToggleNightMode = nil
-        self.onSetNightMode = nil
-    end
     if self.fl_off_during_day then
         self.onToggleFrontlight = self._onToggleFrontlight
     end
@@ -295,8 +244,6 @@ end
 function AutoWarmth:clearEventHandlers()
     self.onResume = nil
     self.onSuspend = nil
-    self.onToggleNightMode = nil
-    self.onSetNightMode = nil
     self.onToggleFrontlight = nil
 end
 
@@ -344,7 +291,8 @@ function AutoWarmth:scheduleMidnightUpdate(from_resume)
                 -- which map to warmth 0, 10, 20, 30 ... 100)
                 if frac(next_warmth * device_warmth_fit_scale) == 0 then
                     table.insert(self.sched_times_s, time1_s + delta_t * i)
-                    table.insert(self.sched_warmths, next_warmth)
+                    -- Night mode lasts until the next entry, also while the warmth is changing.
+                    table.insert(self.sched_warmths, self.warmth[index1] > 100 and next_warmth + 1000 or next_warmth)
                 end
             end
         end
@@ -560,15 +508,30 @@ function AutoWarmth:scheduleNextWarmthChange(from_resume)
     end
 end
 
+-- Kaft: night mode only follows the schedule when the schedule has night mode in it, and only at the
+-- moment that it changes there. Until then it stays as the user set it, also after waking up.
+function AutoWarmth:setScheduledNightMode(night_mode)
+    if not self.control_nightmode then return end
+    local in_schedule = false
+    for _i, warmth in ipairs(self.sched_warmths) do
+        if warmth > 100 then in_schedule = true end
+    end
+    if not in_schedule then
+        G_reader_settings:delSetting("autowarmth_scheduled_nightmode")
+        return
+    end
+    if G_reader_settings:readSetting("autowarmth_scheduled_nightmode") == night_mode then return end
+    G_reader_settings:saveSetting("autowarmth_scheduled_nightmode", night_mode)
+    DeviceListener:onSetNightMode(night_mode)
+    UIManager:broadcastEvent(Event:new(self.event_auto_night_mode_activated))
+end
+
 -- Set warmth and schedule the next warmth change
 function AutoWarmth:setWarmth(val, force_warmth)
     -- A value > 100 means to set night mode.
     -- We use an offset of 1000 to "flag", that night mode is on.
     if val then
-        if self.control_nightmode then
-            DeviceListener:onSetNightMode(val > 100)
-            UIManager:broadcastEvent(Event:new(self.event_auto_night_mode_activated))
-        end
+        self:setScheduledNightMode(val > 100)
 
         if self.control_warmth and Device:hasNaturalLight() then
             -- "mask" night mode (stored as an offset of 1000)
@@ -687,17 +650,6 @@ function AutoWarmth:getSubMenuItems()
             sub_item_table_func = function() return self:getWarmthMenu() end,
         },
         self:getFlOffDuringDayMenu(),
-        {
-            text = _("Enable night mode warning"),
-            checked_func = function()
-                return not self.hide_nightmode_warning
-            end,
-            callback = function()
-                self.hide_nightmode_warning = not self.hide_nightmode_warning
-                G_reader_settings:saveSetting("autowarmth_hide_nightmode_warning", self.hide_nightmode_warning)
-            end,
-            separator = true,
-        },
         self:getTimesMenu(_("Currently active parameters")),
         self:getTimesMenu(_("Sun position information for"), true, activate_sun),
         self:getTimesMenu(_("Fixed schedule information"), false, activate_schedule),
