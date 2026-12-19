@@ -705,7 +705,7 @@ function ReaderMenu:more()
                 })
             end })
         end
-        table.insert(rows, { text = _("All KOReader settings"), tap = function() self:allSettings() end })
+        table.insert(rows, { text = _("All settings"), tap = function() self:allSettings() end })
         return rows
     end }
 end
@@ -715,7 +715,7 @@ function ReaderMenu:allSettings()
     local names = { navi = _("Navigation"), typeset = _("Book"), setting = _("Device"), tools = _("Tools"),
                     search = _("Search"), main = _("General") }
     local done = function() self:close() end
-    UIManager:show(Page:new{ level = { title = _("All KOReader settings"), rows = function(page)
+    UIManager:show(Page:new{ level = { title = _("All settings"), rows = function(page)
         local rows = {}
         for _i, tab in ipairs(tabs) do
             if names[tab.id] and #tab > 0 then

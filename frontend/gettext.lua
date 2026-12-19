@@ -46,6 +46,20 @@ local GetText_mt = {
 -- It should do nothing when the UI language is LTR.
 GetText.wrapUntranslated_nowrap = function(text) return text end
 GetText.wrapUntranslated = GetText.wrapUntranslated_nowrap
+
+-- Kaft: the interface calls itself Kaft in every language. These keep the name, as they
+-- are about KOReader itself, or name something outside the app.
+local keep_name = {
+    "KOReader server", "KOReader Wiki", "KOReader users", "based on KOReader",
+    "KOReader Notes", "KOReader is up to date",
+}
+local function rename(msgid, text)
+    if type(text) ~= "string" or not text:find("K[Oo][Rr]eader") or msgid == "KOReader" then return text end
+    for _, name in ipairs(keep_name) do
+        if msgid:find(name, 1, true) then return text end
+    end
+    return (text:gsub("K[Oo][Rr]eader", "Kaft"))
+end
 -- Note: this won't be possible if we switch from our Lua GetText to
 -- GetText through FFI (but hopefully, RTL languages will be fully
 -- translated by then).
@@ -64,7 +78,7 @@ Returns a translation.
     local translation = _("A meaningful message.")
 --]]
 function GetText_mt.__call(gettext, msgid)
-    return gettext.translation[msgid] and gettext.translation[msgid][0] or gettext.translation[msgid] or gettext.wrapUntranslated(msgid)
+    return rename(msgid, gettext.translation[msgid] and gettext.translation[msgid][0] or gettext.translation[msgid] or gettext.wrapUntranslated(msgid))
 end
 
 --- Converts C logical operators to Lua.
@@ -481,7 +495,7 @@ See [gettext contexts](https://www.gnu.org/software/gettext/manual/html_node/Con
     local copy_text = C_("Text", "Copy")
 --]]
 function GetText_mt.__index.pgettext(msgctxt, msgid)
-    return GetText.context[msgctxt] and GetText.context[msgctxt][msgid] or GetText.wrapUntranslated(msgid)
+    return rename(msgid, GetText.context[msgctxt] and GetText.context[msgctxt][msgid] or GetText.wrapUntranslated(msgid))
 end
 
 setmetatable(GetText, GetText_mt)

@@ -136,7 +136,7 @@ ko_update_check() {
         logmsg "Updating KOReader . . ."
         /var/tmp/fbink -c
         # Let our checkpoint script handle the detailed visual feedback...
-        eips_print_bottom_centered "Updating KOReader" 3
+        eips_print_bottom_centered "Updating Kaft" 3
         # Keep a copy of the old manifest for cleaning leftovers later.
         cp "${KOREADER_DIR}/ota/package.index" /tmp/
         # Setup the FBInk daemon
@@ -163,7 +163,7 @@ ko_update_check() {
             (cd "${UNPACK_DIR}" && grep -xvFf "${KOREADER_DIR}/ota/package.index" /tmp/package.index | xargs -r rm -vf)
             logmsg "Update successful :)"
             eips_print_bottom_centered "Update successful :)" 2
-            eips_print_bottom_centered "KOReader will start momentarily . . ." 1
+            eips_print_bottom_centered "Kaft will start momentarily . . ." 1
             # NOTE: Because, yep, that'll probably happen, as there's a high probability sh will throw a bogus syntax error,
             #       probably for the same fuse-related reasons as tar...
             # NOTE: Even if it doesn't necessarily leave the device in an unusable state,
@@ -173,7 +173,7 @@ ko_update_check() {
             # Huh ho...
             logmsg "Update failed :( (${fail})"
             eips_print_bottom_centered "Update failed :(" 2
-            eips_print_bottom_centered "KOReader may fail to function properly" 1
+            eips_print_bottom_centered "Kaft may fail to function properly" 1
         fi
         rm -f /tmp/package.index "${NEWUPDATE}" # always purge newupdate to prevent update loops
         # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).
@@ -330,7 +330,7 @@ fi
 logmsg "Starting KOReader . . ."
 # That's not necessary when using KPVBooklet ;).
 if [ "${FROM_KUAL}" = "yes" ]; then
-    eips_print_bottom_centered "Starting KOReader . . ." 1
+    eips_print_bottom_centered "Starting Kaft . . ." 1
 fi
 
 # we keep at most 500KB worth of crash log

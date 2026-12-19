@@ -92,7 +92,7 @@ function Settings.show(fm, on_close)
                 settings:close()
                 UIManager:broadcastEvent(Event:new("Exit"))
             end } },
-            footer = "Kaft · KOReader " .. (Version:getShortVersion()),
+            footer = "Kaft " .. (Version:getShortVersion()),
             rows = function(page)
                 return {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
