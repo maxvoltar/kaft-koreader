@@ -204,7 +204,7 @@ function ReaderMenu:send(...)
     Notification:setNotifySource(Notification.SOURCE_NONE)
     for _i, event in ipairs({ ... }) do self.ui:handleEvent(event) end
     Notification:setNotifySource(source)
-    self:redraw("ui")
+    if not self.closed then self:redraw("ui") end
 end
 
 function ReaderMenu:set(name, value, event, arg)
@@ -370,20 +370,63 @@ function ReaderMenu:countAnnotations(clippings)
     return tostring(n)
 end
 
+function ReaderMenu:jumpToPercent(percent)
+    self.ui.link:addCurrentLocationToStack()
+    self:send(Event:new("GotoPercent", percent))
+end
+
+--- Go to %: type the number. The keypad is too tall for landscape, which has a slider instead.
+function ReaderMenu:goToPercent()
+    if self.w > self.h then
+        self:pushSlider(_("Go to %"), {
+            min = 0, max = 100, step = 1, get = function() return self:progress() end,
+            format = function(v) return v .. "%" end,
+            set = function(v) self:jumpToPercent(v) end,
+        })
+        return
+    end
+    local digits, pressed = "", nil
+    local view
+    local function release()
+        pressed = nil
+        if not self.closed and self.stack[#self.stack] == view then self:redraw("ui", self.sheet_region) end
+    end
+    local function press(key)
+        if key == "confirm" then
+            if digits == "" then return end
+            self:close()
+            self:jumpToPercent(tonumber(digits))
+            return
+        end
+        local before = digits
+        if key == "clear" then
+            digits = ""
+        elseif key == "delete" then
+            digits = digits:sub(1, -2)
+        else
+            local typed = digits == "0" and key or digits .. key
+            if tonumber(typed) <= 100 then digits = typed end
+        end
+        if digits == before then return end
+        UIManager:unschedule(release)
+        pressed = key ~= "clear" and digits ~= "" and key or nil
+        if pressed then UIManager:scheduleIn(0.6, release) end
+        self:redraw("ui", self.sheet_region)
+    end
+    view = {
+        title = _("Go to %"), value = function() return self:progress() .. "%" end,
+        rows = function() return { { kind = "keypad", digits = digits, pressed = pressed, press = press } } end,
+    }
+    self:push(view)
+end
+
 function ReaderMenu:navigation()
     local ui = self.ui
     self:push{ title = _("Navigation"), rows = function()
         local rows = {
             { text = _("Chapters"), value = ui.toc:getTocTitleOfCurrentPage(), tap = function() self:chapters() end },
             { text = _("Go to %"), value = self:progress() .. "%", tap = function()
-                self:pushSlider(_("Go to %"), {
-                    min = 0, max = 100, step = 1, get = function() return self:progress() end,
-                    format = function(v) return v .. "%" end,
-                    set = function(v)
-                        ui.link:addCurrentLocationToStack()
-                        self:send(Event:new("GotoPercent", v))
-                    end,
-                })
+                self:goToPercent()
             end },
             { text = _("Bookmarks"), value = self:countAnnotations(false), tap = function() self:annotations(false) end },
             { text = _("Clippings"), value = self:countAnnotations(true), tap = function() self:annotations(true) end },

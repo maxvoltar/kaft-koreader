@@ -145,6 +145,9 @@ function ReaderUI:init()
     self.document.is_new = self.doc_settings:readSetting("doc_props") == nil
     -- Handle local settings migration
     SettingsMigration:migrateSettings(self.doc_settings)
+    if not self.document.info.has_pages then
+        require("ui/kaft/shared").apply(self.doc_settings)
+    end
 
     self:registerKeyEvents()
 
@@ -849,6 +852,9 @@ end
 
 function ReaderUI:saveSettings()
     self:handleEvent(Event:new("SaveSettings"))
+    if self.rolling then
+        require("ui/kaft/shared").store(self.doc_settings)
+    end
     DocSettings.saveSettingsArcFile(self.doc_settings, nil, true)
     self.doc_settings:flush()
     G_reader_settings:flush()

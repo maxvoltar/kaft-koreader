@@ -7,17 +7,19 @@ A row is a table:
   child, radio (bool)          indented option, choice in a set
   toggle (bool)                on/off switch at the right
   disabled, tap, hold
-  kind = "heading" | "slider" | "segments" | "button" | "book" | "note"
+  kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad"
 ]]
 
 local Device = require("device")
 local Kit = require("ui/kaft/kit")
+local _ = require("gettext")
 local Screen = Device.screen
 local px = Kit.px
 
 local Rows = {}
 
 local PAD, LEAD, LINE = 16, 36, 20
+local FIELD_H, KEYS_H = 112, 188
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
 
 local function hasLead(row)
@@ -34,6 +36,7 @@ function Rows.height(row, w)
     if row.kind == "slider" then return px(65) end
     if row.kind == "segments" or row.kind == "button" then return px(72) end
     if row.kind == "book" then return px(77) end
+    if row.kind == "keypad" then return px(FIELD_H) + px(KEYS_H) end
     if row.kind == "note" then
         return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL) + px(33)
     end
@@ -87,6 +90,50 @@ function Rows.slider(panel, bb, x, y, w, s)
     return cy
 end
 
+--- A number field with a caret over a 3 x 4 keypad.
+-- s: digits (string), pressed (key drawn inverted), press(key); keys: "0".."9", "delete", "clear", "confirm"
+function Rows.keypad(panel, bb, y, w, s)
+    local typed = s.digits ~= ""
+    local fx, fy, fw, fh = px(32), y + px(32), w - 2 * px(32), px(48)
+    local border, cy = px(2), fy + math.floor(px(48) / 2)
+    Kit.plate(bb, fx, fy, fw, fh, 8, Kit.INK)
+    Kit.plate(bb, fx + border, fy + border, fw - 2 * border, fh - 2 * border, 6, Kit.PAPER)
+    local caret_h = px(28)
+    local tx = fx + border + px(12)
+    tx = tx + Kit.text(bb, s.digits, tx, cy, { style = "key" })
+    bb:paintRect(tx + (typed and px(1) or 0), cy - math.floor(caret_h / 2), px(2), caret_h, Kit.INK)
+    if typed then
+        local box = px(40)
+        local cx = fx + fw - px(4) - box
+        Kit.icon(bb, "clear", cx + px(8), fy + px(12), 24)
+        panel:hit(cx, fy, box + px(4), fh, function() s.press("clear") end)
+    end
+
+    local top, pad, gap, kh = y + px(FIELD_H), px(8), px(4), px(40)
+    bb:paintRect(0, top, w, px(KEYS_H), Kit.PLATE)
+    local room = w - 2 * pad + gap
+    for i, key in ipairs({ "1", "2", "3", "4", "5", "6", "7", "8", "9", "delete", "0", "confirm" }) do
+        if key ~= "delete" or typed then
+            local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+            local x0 = pad + math.floor(room * col / 3)
+            local x1 = pad + math.floor(room * (col + 1) / 3) - gap
+            local ky = top + pad + row * (kh + gap)
+            -- Confirm is dark; a pressed key swaps its colors, as on the keyboard.
+            local dark = (key == "confirm") ~= (key == s.pressed)
+            local fg, mid = dark and Kit.PAPER or Kit.INK, math.floor((x0 + x1) / 2)
+            Kit.plate(bb, x0, ky, x1 - x0, kh, 8, dark and Kit.INK or Kit.PAPER)
+            if key == "delete" then
+                Kit.icon(bb, "backspace", mid - px(12), ky + px(8), 24, fg)
+            else
+                local confirm = key == "confirm"
+                Kit.text(bb, confirm and _("Confirm") or key, mid, ky + math.floor(kh / 2),
+                    { style = confirm and "label" or "key", color = fg, align = "center", w = x1 - x0 - px(8) })
+            end
+            panel:hit(x0, ky, x1 - x0 + gap, kh + gap, function() s.press(key) end)
+        end
+    end
+end
+
 --- Draws a row at y, registers its touch area and returns its height.
 function Rows.draw(panel, bb, row, y, opts)
     opts = opts or {}
@@ -104,6 +151,9 @@ function Rows.draw(panel, bb, row, y, opts)
         return h
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
+        return h
+    elseif row.kind == "keypad" then
+        Rows.keypad(panel, bb, y, w, row)
         return h
     elseif row.kind == "segments" then
         panel:drawSegments(bb, pad, y + px(16), w - 2 * pad, row.labels, row.current, row.set)
