@@ -61,8 +61,7 @@ function Library:draw(bb)
     })
     local top, bottom = px(Panel.HEADER_H), self.h - px(BAND)
     if self.books.count == 0 then
-        self:drawEmpty(bb, top, bottom, nil, _("Welcome to Kaft"),
-            T(_("Copy books to the folder \"%1\" on this device and they show up here."), Books.home():match("[^/]+$") or "/"))
+        self:drawEmpty(bb, top, bottom, nil, _("Welcome to Kaft"), _("Your books show up here. Tap + to add some."))
     elseif #shelf == 0 then
         local empty = ({
             reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
