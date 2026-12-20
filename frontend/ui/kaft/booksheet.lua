@@ -47,13 +47,20 @@ end
 --- Bottom sheet for one book. changed() runs after anything about it changed.
 function BookSheet.show(fm, file, changed)
     local info = Books.info(file)
-    local finished = BookList.getBookStatus(file) == "complete"
+    local status = BookList.getBookStatus(file)
     local options = {}
     if Books.isBook(file) then
-        table.insert(options, { text = finished and _("Mark as unread") or _("Mark as finished"), tap = function()
-            Books.setStatus(file, finished and "new" or "complete")
-            changed()
-        end })
+        -- A book that is being read can go either way.
+        local function mark(text, to)
+            if status ~= to then
+                table.insert(options, { text = text, tap = function()
+                    Books.setStatus(file, to)
+                    changed()
+                end })
+            end
+        end
+        mark(_("Mark as finished"), "complete")
+        mark(_("Mark as unread"), "new")
         local hidden = Hidden.is(file)
         table.insert(options, { text = hidden and _("Show in library") or _("Hide from library"), tap = function()
             Hidden.set(file, not hidden)
