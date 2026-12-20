@@ -23,6 +23,7 @@ local Rows = {}
 local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
+local PRIMARY = { style = "body", color = Kit.INK, line = LINE } -- a note that is the content (a definition)
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
@@ -151,7 +152,7 @@ function Rows.draw(panel, bb, row, y, opts)
         Kit.text(bb, row.text, pad, y + px(18), { style = "caption", color = Kit.SECONDARY, w = w - 2 * pad })
         return h
     elseif row.kind == "note" then
-        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, DETAIL)
+        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, row.primary and PRIMARY or DETAIL)
         return h
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)

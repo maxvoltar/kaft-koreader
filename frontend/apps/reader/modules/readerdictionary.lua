@@ -1481,6 +1481,12 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
                 lookup_cancelled = false,
             }
         }
+        if not self.is_wiki then -- Kaft
+            self:dismissLookupInfo()
+            require("ui/kaft/definition").show(word, {}, dict_close_callback, { "empty-list", _("No dictionaries"),
+                _("Add one in the reader menu, under Advanced settings > Dictionary.") })
+            return
+        end
         self:showDict(word, nope, boxes, link, dict_close_callback)
         return
     end
@@ -1506,7 +1512,7 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
         return
     end
     -- Intercept "No results" to offer alternative search methods (e.g., fuzzy search to non-fussy people)
-    if results and results[1].no_result then
+    if results and results[1].no_result and self.is_wiki then -- Kaft: a dictionary miss shows the empty definition
         local handled = self:showNoResultsDialog(word, dict_names, fuzzy_search, boxes, link, dict_close_callback, lookupCancelled)
         if handled then return end
     end
@@ -1515,6 +1521,11 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
 end
 
 function ReaderDictionary:showDict(word, results, boxes, link, dict_close_callback)
+    if not self.is_wiki then -- Kaft: the definition full screen, without KOReader's window and its settings
+        self:dismissLookupInfo()
+        require("ui/kaft/definition").show(word, results, dict_close_callback)
+        return
+    end
     if results and results[1] then
         logger.dbg("showing quick lookup window", #DictQuickLookup.window_list+1, ":", word, results)
         self.dict_window = DictQuickLookup:new{
