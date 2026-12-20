@@ -14,7 +14,13 @@ local _ = require("gettext")
 local Input = Device.input
 local Screen = Device.screen
 
-local DEFAULT_FULL_REFRESH_COUNT = 6
+-- Kaft: readers that turn pages with REAGL clean up as they go, as in the Kindle's own reader,
+-- so by default they never flash: not every few pages, and not for pages with images.
+local REAGL = Device.isREAGL and Device:isREAGL() or false
+local DEFAULT_FULL_REFRESH_COUNT = REAGL and 0 or 6
+if REAGL and G_reader_settings:hasNot("refresh_on_pages_with_images") then
+    G_reader_settings:makeFalse("refresh_on_pages_with_images")
+end
 
 -- used to temporarily stop screen refreshes and repaint during fast unwinding events
 local NOP = function() return end
