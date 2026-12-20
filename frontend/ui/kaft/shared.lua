@@ -17,7 +17,7 @@ local PREFIX = "copt_" -- the options of KOReader's layout panel
 local KEYS = {
     "font_face", "font_family_fonts", "style_tweaks", "style_tweaks_enabled",
     "hyphenation", "hyph_trust_soft_hyphens", "hyph_soft_hyphens_only", "hyph_force_algorithmic",
-    "floating_punctuation", "text_lang_embedded_langs", "show_overlap_enable", "page_overlap_style",
+    "floating_punctuation", "text_lang_embedded_langs", "show_overlap_enable", "page_overlap_style", "highlight_drawer",
 }
 
 local function collect(data)

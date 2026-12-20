@@ -6,8 +6,8 @@ local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
-local Menus = require("ui/kaft/menus")
 local NetworkMgr = require("ui/network/manager")
+local Options = require("ui/kaft/options")
 local Page = require("ui/kaft/page")
 local Panel = require("ui/kaft/panel")
 local Rows = require("ui/kaft/rows")
@@ -163,13 +163,10 @@ end
 
 --- The schedule that sets the warmth.
 function ControlPanel:warmthSettings()
-    local reader = require("apps/reader/readerui").instance
-    local menu = (reader or require("apps/filemanager/filemanager").instance).menu
-    if not menu.tab_item_table then menu:setUpdateItemTable() end
-    local item = Menus.pick(menu.tab_item_table, { "autowarmth" })[1]
-    if not item then return end
+    local ui = require("apps/reader/readerui").instance or require("apps/filemanager/filemanager").instance
+    if not ui.autowarmth then return end
     self:close()
-    UIManager:show(Page:new{ level = Menus.level(item.text, item) }, "ui")
+    UIManager:show(Page:new{ level = Options.warmth(ui) }, "ui")
 end
 
 function ControlPanel:onOutside() self:close() end

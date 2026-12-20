@@ -44,6 +44,16 @@ local function isEnabled(item)
     return item.enabled ~= false
 end
 
+-- A submenu with items marked kaft_keep shows only those.
+local function kept(items)
+    if not items then return end
+    local short = {}
+    for _i, item in ipairs(items) do
+        if item.kaft_keep then table.insert(short, item) end
+    end
+    return #short > 0 and short or items
+end
+
 local function row(page, item, item_table, on_close)
     local label, value = split(itemText(item))
     local r = { text = label, value = value, disabled = not isEnabled(item) }
@@ -62,7 +72,7 @@ local function row(page, item, item_table, on_close)
     end
     local menu = instance(page, item_table, on_close)
     r.tap = function()
-        local sub = item.sub_item_table_func and item.sub_item_table_func(menu) or item.sub_item_table
+        local sub = kept(item.sub_item_table_func and item.sub_item_table_func(menu) or item.sub_item_table)
         if sub then
             if #sub > 0 then page:push(Menus.level(label, item, on_close)) end
             return
@@ -105,7 +115,8 @@ function Menus.level(title, source, on_close)
     return {
         title = title,
         rows = function(page)
-            local items = source.sub_item_table_func and source.sub_item_table_func() or source.sub_item_table or source
+            local items = source.sub_item_table_func and source.sub_item_table_func() or source.sub_item_table
+            items = kept(items) or source
             return Menus.rows(page, items, on_close)
         end,
     }

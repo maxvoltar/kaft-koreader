@@ -411,7 +411,6 @@ function ReaderDictionary:addToMainMenu(menu_items)
                 end,
             },
             { -- setting used by dictquicklookup
-                kaft_keep = true, -- shown in Kaft's short menus
                 text_func = function()
                     local font_size = G_reader_settings:readSetting("dict_font_size") or 20
                     return T(_("Font size: %1"), font_size)

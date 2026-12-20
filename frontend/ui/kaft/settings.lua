@@ -9,6 +9,7 @@ local Event = require("ui/event")
 local Insets = require("ui/kaft/insets")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
+local Options = require("ui/kaft/options")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local Scale = require("ui/kaft/scale")
@@ -22,10 +23,8 @@ local Settings = {}
 
 -- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
-    plugins = { "statistics", "calibre", "exporter" },
     search = { "dictionary_lookup", "file_search", "opds" },
     system = { "language", "time", "autosuspend" },
-    display = { "screensaver", "autowarmth", "screen_eink_opt" },
     library = { "collections", "bookmark_browser" },
     connectivity = { "network_wifi", "network_restore" },
 }
@@ -69,7 +68,17 @@ local function batteryRow(page)
     end }
 end
 
-local function displayRows(page)
+local function pluginRows(fm)
+    return function(page)
+        local rows = {}
+        table.insert(rows, Options.statisticsRow(page, fm))
+        table.insert(rows, Options.calibreRow(page, Menus.pick(fm.menu.tab_item_table, { "calibre" })[1]))
+        table.insert(rows, Options.exportRow(page, fm))
+        return rows
+    end
+end
+
+local function displayRows(page, fm)
     local rows = {}
     if Device:hasBattery() then table.insert(rows, batteryRow(page)) end
     if Device:isKindle() and not Device:supportsScreensaver() then
@@ -80,7 +89,11 @@ local function displayRows(page)
                 and _("Kaft could not find out whether this Kindle shows ads on its lock screen, so it leaves the sleep screen to the Kindle.")
                 or _("This Kindle shows ads on its lock screen, so it decides what you see while it sleeps. Once the ads are removed from your Kindle, you can choose a book cover here.") }
         end })
+    elseif Device:supportsScreensaver() then
+        table.insert(rows, Options.sleepScreenRow(page))
     end
+    table.insert(rows, Options.warmthRow(page, fm))
+    if Device:hasEinkScreen() then table.insert(rows, Options.refreshRow(page)) end
     return rows
 end
 
@@ -187,13 +200,13 @@ function Settings.show(fm, on_close)
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
                         require("ui/kaft/files").show(fm, page)
                     end },
-                    open(page, "plugins", _("Plugins"), function() return level(_("Plugins"), tabs, GROUPS.plugins) end),
+                    open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
                     open(page, "search", _("Search"), function()
                         return level(_("Search"), tabs, GROUPS.search, nil, dictionaryRows(tabs))
                     end),
                     open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
-                        return level(_("Display"), tabs, GROUPS.display, displayRows, sizeRows)
+                        return { title = _("Display"), rows = function(p) return append(displayRows(p, fm), sizeRows(p)) end }
                     end),
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }

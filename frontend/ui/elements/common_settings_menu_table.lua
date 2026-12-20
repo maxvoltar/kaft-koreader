@@ -77,6 +77,7 @@ common_settings.time = {
     text = _("Time and date"),
     sub_item_table = {
         {
+            kaft_keep = true, -- shown in Kaft's short menus
             text = _("12-hour clock"),
             keep_menu_open = true,
             checked_func = function()
@@ -150,6 +151,7 @@ common_settings.time = {
 }
 if Device:setDateTime() then
     table.insert(common_settings.time.sub_item_table, {
+        kaft_keep = true, -- shown in Kaft's short menus
         text = _("Set time"),
         keep_menu_open = true,
         callback = function()
@@ -180,6 +182,7 @@ if Device:setDateTime() then
         end,
     })
     table.insert(common_settings.time.sub_item_table, {
+        kaft_keep = true, -- shown in Kaft's short menus
         text = _("Set date"),
         keep_menu_open = true,
         callback = function()
