@@ -313,8 +313,10 @@ end
 
 -- Exit
 local function exitReader()
+    require("ui/kaft/exitlog")("UI loop ended") -- test build
     -- Shutdown hardware abstraction (it'll also flush G_reader_settings to disk)
     Device:exit()
+    require("ui/kaft/exitlog")("device closed") -- test build
 
     if Profiler then Profiler.stop() end
 

@@ -183,7 +183,12 @@ function Settings.show(fm, on_close)
             title = _("Settings"),
             right = { { text = _("Exit KOReader"), tap = function() -- shown as "Exit Kaft"
                 settings:close()
-                UIManager:broadcastEvent(Event:new("Exit"))
+                -- Leaving takes a few seconds: say so at once, in the status row.
+                local Notification = require("ui/widget/notification")
+                UIManager:show(Notification:new{ text = _("Exiting KOReader"), working = true, timeout = false })
+                UIManager:forceRePaint()
+                require("ui/kaft/exitlog")("tapped") -- test build
+                UIManager:nextTick(function() UIManager:broadcastEvent(Event:new("Exit")) end)
             end } },
             footer = T(_("Version %1"), (Version:getShortVersion())),
             rows = function(page)
