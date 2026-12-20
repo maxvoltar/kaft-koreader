@@ -79,6 +79,44 @@ local function scan(dir, depth, out)
     end
 end
 
+-- What each folder held when it was last read: its time, its books and its folders.
+-- A folder's time changes when something is added, removed or renamed in it.
+local folders = {}
+
+local function readFolder(dir, depth, mtime)
+    local entry = { mtime = mtime, files = {}, dirs = {} }
+    local ok, iter, state = pcall(lfs.dir, dir)
+    if ok then
+        for name in iter, state do
+            if name:sub(1, 1) ~= "." then
+                local path = dir .. "/" .. name
+                local mode = lfs.attributes(path, "mode")
+                if mode == "directory" then
+                    if depth < MAX_DEPTH and name ~= "koreader" and not name:match("%.sdr$")
+                        and not (KINDLE_FOLDERS[name] and Device:isKindle() and dir == Device.home_dir) then
+                        table.insert(entry.dirs, path)
+                    end
+                elseif mode == "file" and Books.isBook(name) then
+                    table.insert(entry.files, path)
+                end
+            end
+        end
+    end
+    -- Some cards keep time in steps of 2 seconds: a folder that changed just now is read again next time.
+    if mtime and mtime < os.time() - 2 then folders[dir] = entry else folders[dir] = nil end
+    return entry
+end
+
+-- Same books as scan, but only folders that changed since the last time are read again.
+local function scanKnown(dir, depth, out)
+    local mtime = lfs.attributes(dir, "modification")
+    if not mtime then return end
+    local entry = folders[dir]
+    if not entry or entry.mtime ~= mtime then entry = readFolder(dir, depth, mtime) end
+    for _, f in ipairs(entry.files) do table.insert(out, f) end
+    for _, d in ipairs(entry.dirs) do scanKnown(d, depth + 1, out) end
+end
+
 --- Whether every book under a folder is in this folder inside it.
 function Books.allIn(dir, folder)
     local files = {}
@@ -89,8 +127,11 @@ function Books.allIn(dir, folder)
     return true
 end
 
+local infos = {}
+
 --- Title, author and cover state of a book.
 function Books.info(file)
+    if infos[file] then return infos[file] end
     local bim = bookInfoManager()
     local info = bim and bim:getBookInfo(file, false)
     local _, name = util.splitFilePathName(file)
@@ -106,14 +147,20 @@ function Books.info(file)
     else
         author = nil
     end
-    return { title = title, author = author, raw = info }
+    infos[file] = { title = title, author = author, raw = info }
+    return infos[file]
+end
+
+--- Forgets what was read about books and folders, after they changed outside the library.
+function Books.changed()
+    folders, infos = {}, {}
 end
 
 -- Every book: in the books folder, or opened from elsewhere.
 local function findAll()
     local files, seen = {}, {}
     local home = Books.home()
-    if home then scan(home, 0, files) end
+    if home then scanKnown(home, 0, files) end
     for _, f in ipairs(files) do seen[f] = true end
     -- Books opened from elsewhere belong to the library too.
     local opened, help = {}, (ffiUtil.realpath(DataStorage:getDataDir()) or "") .. "/help/"
@@ -140,11 +187,12 @@ end
 function Books.load()
     local files, opened = findAll()
     local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
+    local hidden = Hidden.all() -- by real path, as found here
     for _, f in ipairs(files) do
-        if Hidden.is(f) then goto continue end
+        if hidden[f] then goto continue end
         local status = BookList.getBookStatus(f)
-        local book = Books.info(f)
-        book.file, book.time = f, opened[f] or 0
+        local info = Books.info(f)
+        local book = { title = info.title, author = info.author, raw = info.raw, file = f, time = opened[f] or 0 }
         if status == "complete" then
             table.insert(shelves.finished, book)
         elseif status == "new" then
@@ -171,9 +219,8 @@ function Books.hidden()
     local books = {}
     for file in pairs(Hidden.all()) do
         if lfs.attributes(file, "mode") == "file" then
-            local book = Books.info(file)
-            book.file = file
-            table.insert(books, book)
+            local info = Books.info(file)
+            table.insert(books, { title = info.title, author = info.author, raw = info.raw, file = file })
         end
     end
     table.sort(books, byTitle)
@@ -200,8 +247,9 @@ local function incomplete(bim, info)
         or (info.has_cover and bim.isCachedCoverInvalid(info, Books.coverSpecs())) or false
 end
 
--- Drops the drawn covers of a book.
+-- Drops the drawn covers of a book, and what was read about it.
 local function drop(file)
+    infos[file] = nil
     for key, bb in pairs(covers) do
         if key:sub(1, #file + 1) == file .. "\n" then
             bb:free()
@@ -209,6 +257,11 @@ local function drop(file)
             util.arrayRemove(order, function(t, i) return t[i] ~= key end)
         end
     end
+end
+
+--- Reads a book's title, author and cover again next time, after it was open.
+function Books.reread(file)
+    drop(ffiUtil.realpath(file) or file)
 end
 
 function Books.forget(file)

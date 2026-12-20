@@ -31,6 +31,9 @@ local Library = Panel:extend{
 }
 
 function Library:setup()
+    -- The book that was just closed may have a new title or cover.
+    local last = require("readhistory").hist[1]
+    if last and last.file then Books.reread(last.file) end
     self.books = Books.load()
 end
 
@@ -139,11 +142,18 @@ function Library:drawShelf(bb, shelf, top, bottom)
     Kit.text(bb, where, self.w / 2, y + px(4 + 9), { style = "caption", color = Kit.SECONDARY, align = "center", w = text_w })
 end
 
+-- Only the books between the header and the tabs changed: refresh just that part of the screen.
+function Library:redrawShelf()
+    local Geom = require("ui/geometry")
+    local top = px(Panel.HEADER_H)
+    self:redraw("ui", Geom:new{ x = 0, y = top, w = self.w, h = self.h - px(BAND) - top })
+end
+
 function Library:step(by)
     local front = math.min(math.max(self.front + by, 1), #self.books.reading)
     if front ~= self.front then
         self.front = front
-        self:redraw("ui")
+        self:redrawShelf()
     end
 end
 
@@ -215,7 +225,7 @@ function Library:onSwiped(direction, distance)
     elseif direction == "south" then first = math.max(first - n, 1) end
     if first ~= self.first then
         self.first = first
-        self:redraw("ui")
+        self:redrawShelf()
     end
 end
 

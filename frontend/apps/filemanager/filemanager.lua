@@ -857,6 +857,7 @@ end
 
 function FileManager:onRefresh()
     self.file_chooser:refreshPath()
+    require("ui/kaft/books").changed()
     local library = require("ui/kaft/library").instance
     if library then library:reload() end
     return true

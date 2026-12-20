@@ -95,7 +95,9 @@ function CoverBrowser:init()
         G_reader_settings:makeTrue("coverbrowser_initial_default_setup_done")
     end
 
-    self:setupFileManagerDisplayMode(BookInfoManager:getSetting("filemanager_display_mode"))
+    -- Kaft: the library covers the file browser for good, so the browser stays a plain list:
+    -- no covers to load and no books to read in the background behind the library.
+    self:setupFileManagerDisplayMode(nil)
     CoverBrowser.setupWidgetDisplayMode("history", true)
     CoverBrowser.setupWidgetDisplayMode("collections", true)
     series_mode = BookInfoManager:getSetting("series_mode")

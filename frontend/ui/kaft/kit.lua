@@ -11,6 +11,7 @@ local Font = require("ui/font")
 local RenderImage = require("ui/renderimage")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
+local ffi = require("ffi")
 local Screen = Device.screen
 
 -- KOReader's unit is a little smaller than the design px reads on the X4.
@@ -236,6 +237,9 @@ function Kit.plate(bb, x, y, w, h, radius, color, sides)
     end
 end
 
+-- o over u, where a (0-255) is how much of o shows.
+local function mix(o, u, a) return math.floor((o * a + u * (255 - a)) / 255) end
+
 --- Draws an image with round corners; what is behind it shows through them.
 function Kit.roundedImage(bb, img, x, y, radius)
     x, y = math.floor(x), math.floor(y)
@@ -254,7 +258,13 @@ function Kit.roundedImage(bb, img, x, y, radius)
     end
     local cov = cornerCoverage(r)
     local sw, sh = bb:getWidth(), bb:getHeight()
+    -- Gray screens: mix the bytes straight away (the usual case, and much quicker).
+    local gray = bb:getType() == Blitbuffer.TYPE_BB8 and bb:getRotation() == 0
+    local data = gray and ffi.cast("uint8_t *", bb.data)
+    local stride = gray and tonumber(bb.stride)
     for n, s in ipairs(spots) do
+        local under_data = gray and ffi.cast("uint8_t *", saved[n].data)
+        local under_stride = gray and tonumber(saved[n].stride)
         for j = 0, r - 1 do
             for i = 0, r - 1 do
                 local ci = (n == 2 or n == 4) and r - 1 - i or i
@@ -262,11 +272,15 @@ function Kit.roundedImage(bb, img, x, y, radius)
                 local a = cov[cj * r + ci]
                 local tx, ty = s[1] + i, s[2] + j
                 if a < 255 and tx >= 0 and ty >= 0 and tx < sw and ty < sh then
-                    local under = saved[n]:getPixel(i, j):getColorRGB32()
-                    local over = bb:getPixel(tx, ty):getColorRGB32()
-                    local function mix(o, u) return math.floor((o * a + u * (255 - a)) / 255) end
-                    bb:setPixel(tx, ty, Blitbuffer.ColorRGB32(mix(over.r, under.r),
-                        mix(over.g, under.g), mix(over.b, under.b), 0xFF))
+                    if gray then
+                        local at = ty * stride + tx
+                        data[at] = mix(data[at], under_data[j * under_stride + i], a)
+                    else
+                        local under = saved[n]:getPixel(i, j):getColorRGB32()
+                        local over = bb:getPixel(tx, ty):getColorRGB32()
+                        bb:setPixel(tx, ty, Blitbuffer.ColorRGB32(mix(over.r, under.r, a),
+                            mix(over.g, under.g, a), mix(over.b, under.b, a), 0xFF))
+                    end
                 end
             end
         end
