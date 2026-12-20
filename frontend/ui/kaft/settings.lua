@@ -129,8 +129,9 @@ local function hiddenLevel(fm)
                     end,
                     hold = function() BookSheet.show(fm, book.file, function() page:refresh() end) end })
             end
+            page.on_covers = page.on_covers or function() if not page.closed then page:refresh() end end
             UIManager:nextTick(function()
-                Books.fetchWanted(function() if not page.closed then page:refresh() end end)
+                Books.fetchWanted(page.on_covers)
             end)
             return rows
         end,

@@ -365,13 +365,13 @@ function Books.fetchWanted(done)
         local callbacks = waiting
         waiting = {}
         if changed then
+            -- Each screen redraws, and asks again for covers it still lacks.
             for callback in pairs(callbacks) do callback() end
+        else
+            waiting = callbacks
         end
         -- Books that were asked for meanwhile, or that did not fit this batch.
-        if next(wanted) then
-            for callback in pairs(callbacks) do waiting[callback] = true end
-            Books.fetchWanted()
-        end
+        if next(wanted) then Books.fetchWanted() end
     end
     local function start()
         -- Starting now would stop what the file browser is reading.

@@ -89,8 +89,10 @@ function Library:draw(bb)
             self.tab, self.first = i, 1
             self:redraw("ui")
         end)
+    -- One callback per library, so covers that arrive redraw it once.
+    self.on_covers = self.on_covers or function() self:reload() end
     UIManager:nextTick(function()
-        Books.fetchWanted(function() self:reload() end)
+        Books.fetchWanted(self.on_covers)
     end)
 end
 
