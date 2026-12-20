@@ -129,28 +129,61 @@ end
 
 local infos = {}
 
---- Title, author and cover state of a book.
-function Books.info(file)
-    if infos[file] then return infos[file] end
-    local bim = bookInfoManager()
-    local info = bim and bim:getBookInfo(file, false)
+-- Title and author as Books.info has them.
+local function titleOf(file, info)
     local _, name = util.splitFilePathName(file)
     local title = util.splitFileNameSuffix(name)
     local author
-    if info then
-        if info.title and not info.ignore_meta then title = info.title end
-        if info.authors and not info.ignore_meta then
-            author = info.authors:gsub("\n", ", ")
-        else
-            author = nil
-        end
-    else
-        author = nil
+    if info and not info.ignore_meta then
+        if info.title then title = info.title end
+        if info.authors then author = info.authors:gsub("\n", ", ") end
     end
+    return title, author
+end
+
+-- Whether the cover cache has read the book, so what it says can be kept.
+local function settled(info)
+    return info and info.cover_fetched and (info.in_progress or 0) == 0
+end
+
+--- Title, author and cover state of a book. full: everything the cover cache knows, read afresh.
+function Books.info(file, full)
+    if infos[file] and not full then return infos[file] end
+    local bim = bookInfoManager()
+    local info = bim and bim:getBookInfo(file, false)
+    local title, author = titleOf(file, info)
     local book = { title = title, author = author, raw = info }
     -- Keep it only once the cover cache has read the book: until then the file name stands in.
-    if info and info.cover_fetched and (info.in_progress or 0) == 0 then infos[file] = book end
+    if settled(info) then infos[file] = book end
     return book
+end
+
+-- Reads the titles of every book the cover cache knows in one query, instead of one query per book.
+local function readAllInfos(files)
+    local missing = false
+    for _, f in ipairs(files) do
+        if not infos[f] then missing = true break end
+    end
+    local bim = missing and bookInfoManager()
+    if not bim then return end
+    local ok, err = pcall(function()
+        bim:openDbConnection()
+        local res = bim.db_conn:exec(
+            "SELECT directory || filename, title, authors, ignore_meta, in_progress, cover_fetched FROM bookinfo;")
+        if not res then return end
+        for i = 1, #res[1] do -- paths are never empty
+            local file = res[1][i]
+            if file and not infos[file] then
+                local info = { title = res[2][i], authors = res[3][i], ignore_meta = res[4][i],
+                    in_progress = tonumber(res[5][i]), cover_fetched = res[6][i] }
+                if settled(info) then
+                    local title, author = titleOf(file, info)
+                    infos[file] = { title = title, author = author, raw = info }
+                end
+            end
+        end
+    end)
+    if not ok then logger.warn("Kaft: could not read the cover cache:", err) end
 end
 
 --- Forgets what was read about books and folders, after they changed outside the library.
@@ -191,6 +224,7 @@ function Books.load()
     local t0 = Timing.now()
     local files, opened = findAll()
     Timing.log("library find files", t0)
+    readAllInfos(files)
     local t_status, t_info = 0, 0
     local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
     local hidden = Hidden.all() -- by real path, as found here

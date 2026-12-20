@@ -17,7 +17,7 @@ local BookSheet = {}
 
 --- Details of a book as a full-screen list.
 function BookSheet.details(file)
-    local info = Books.info(file)
+    local info = Books.info(file, true)
     local raw = info.raw or {}
     local folder, name = util.splitFilePathName(file)
     local state = BookList.getBookInfo(file)

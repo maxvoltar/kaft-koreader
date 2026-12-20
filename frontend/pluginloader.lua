@@ -171,6 +171,21 @@ local PluginLoader = {
     all_plugins = nil,
 }
 
+-- Kaft: plugins Kaft has no place for. Each one costs time at every start, book open and return
+-- to the library. Someone who turned one on in KOReader's plugin list keeps it.
+local KAFT_LEFT_OUT = {
+    SSH = true, batterystat = true, bookshortcuts = true, coverimage = true,
+    docsettingtweak = true, hello = true, httpinspector = true, keepalive = true, movetoarchive = true,
+    newsdownloader = true, perceptionexpander = true, profiles = true, readtimer = true,
+    systemstat = true, terminal = true, texteditor = true, vocabbuilder = true, wallabag = true,
+}
+
+local function kaftLeavesOut(name)
+    if KAFT_LEFT_OUT[name] then return true end
+    -- Kindles don't take keyboards, and looking for one takes 0.2 s at every start.
+    return name == "externalkeyboard" and require("device"):isKindle()
+end
+
 function PluginLoader:_discover()
     local plugins_disabled = G_reader_settings:readSetting("plugins_disabled", {})
     local discovered = {}
@@ -210,6 +225,7 @@ function PluginLoader:_discover()
                 local plugin_name = entry:sub(1, -10)
                 local disabled = false
                 if (plugins_disabled and plugins_disabled[plugin_name]) or
+                        (kaftLeavesOut(plugin_name) and not (plugins_disabled and plugins_disabled[plugin_name] == false)) or
                         (G_reader_settings:isTrue("plugins_disable_external") and not BUILTIN_PLUGINS[plugin_name]) then
                     mainfile = metafile
                     disabled = true
@@ -323,7 +339,8 @@ function PluginLoader:genPluginManagerSubItem()
                 local plugins_disabled = G_reader_settings:readSetting("plugins_disabled") or {}
                 plugin.enable = not plugin.enable
                 if plugin.enable then
-                    plugins_disabled[plugin.name] = nil
+                    -- Kaft: false keeps a plugin Kaft leaves out turned on.
+                    plugins_disabled[plugin.name] = kaftLeavesOut(plugin.name) and false or nil
                 else
                     plugins_disabled[plugin.name] = true
                     self:stopPluginInstanceByName(plugin.name)
