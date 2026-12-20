@@ -76,6 +76,12 @@ PASSCODE_DISABLED="no"
 
 # List of services we stop in order to reclaim a tiny sliver of RAM...
 TOGGLED_SERVICES="stored webreader kfxreader kfxview todo tmd rcm archive scanner otav3 otaupd"
+# Kaft: with 400 MB of RAM or more, that sliver isn't worth it: stopping and restarting them
+# one by one adds about a second to starting Kaft, and more to leaving it.
+# The update services stay stopped, so the Kindle doesn't update itself under us.
+if [ "$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || echo 0)" -ge 400000 ]; then
+    TOGGLED_SERVICES="otav3 otaupd"
+fi
 # The KPP chrome status bar runs as a separate job, so disabling pillow doesn't stop it drawing over us
 # Verified on: PW6 @ FW 5.17.1.0.4 & 5.19.4.0.1; PW4 @ 5.18.1
 if [ -f "/etc/upstart/statusbar.conf" ]; then
