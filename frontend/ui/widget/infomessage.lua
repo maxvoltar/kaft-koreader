@@ -86,7 +86,11 @@ local InfoMessage = InputContainer:extend{
 
 function InfoMessage:init()
     if not self.face then
-        self.face = Font:getFace(self.monospace_font and "infont" or "infofont")
+        if self.floating or self.monospace_font then
+            self.face = Font:getFace(self.monospace_font and "infont" or "infofont")
+        else
+            self.face = require("ui/kaft/kit").face("value") -- the body text of Kaft's sheets
+        end
     end
 
     if self.dismissable then
@@ -187,7 +191,7 @@ function InfoMessage:init()
             self.movable,
         }
     else
-        Sheet.wrap(self, frame, { pad = Size.padding.large })
+        Sheet.wrap(self, frame, { pad = require("ui/kaft/kit").px(16) })
     end
 
     if not self.height then

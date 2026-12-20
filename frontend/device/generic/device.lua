@@ -1073,15 +1073,14 @@ function Device:_setEventHandlers(uimgr)
 
     if self:canRestart() then
         UIManager.event_handlers.Restart = function(message_text)
-            local ConfirmBox = require("ui/widget/confirmbox")
-            UIManager:show(ConfirmBox:new{
+            -- Kaft: a sheet with one pill; tapping outside it restarts later.
+            local Picker = require("ui/kaft/picker")
+            Picker.show{
                 text = message_text or _("This will take effect on next restart."),
-                ok_text = _("Restart now"),
-                ok_callback = function()
+                options = { { text = _("Restart now"), tap = function()
                     UIManager:broadcastEvent(Event:new("Restart"))
-                end,
-                cancel_text = _("Restart later"),
-            })
+                end } },
+            }
         end
     else
         UIManager.event_handlers.Restart = function(message_text)

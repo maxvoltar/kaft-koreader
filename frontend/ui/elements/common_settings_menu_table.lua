@@ -1,4 +1,3 @@
-local DateTimeWidget = require("ui/widget/datetimewidget")
 local Device = require("device")
 local DocSettings = require("docsettings")
 local Event = require("ui/event")
@@ -150,71 +149,70 @@ common_settings.time = {
     }
 }
 if Device:setDateTime() then
-    table.insert(common_settings.time.sub_item_table, {
-        kaft_keep = true, -- shown in Kaft's short menus
-        text = _("Set time"),
-        keep_menu_open = true,
-        callback = function()
-            local now_t = os.date("*t")
-            local curr_hour = now_t.hour
-            local curr_min = now_t.min
-            local time_widget = DateTimeWidget:new{
-                hour = curr_hour,
-                min = curr_min,
-                ok_text = _("Set time"),
-                title_text = _("Set time"),
-                info_text =_("Time is in hours and minutes."),
-                callback = function(time)
-                    if Device:setDateTime(nil, nil, nil, time.hour, time.min) then
-                        now_t = os.date("*t")
-                        UIManager:show(InfoMessage:new{
-                            text = T(_("Current time: %1:%2"), string.format("%02d", now_t.hour),
-                                string.format("%02d", now_t.min))
-                        })
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = _("Time couldn't be set"),
-                        })
-                    end
+    -- Kaft: Day, Month, Year, Hour and Minute rows, each a list, as in CrossPoint's Date and time.
+    local MONTHS = { "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December" }
+    local function monthName(m)
+        return require("datetime").longMonthTranslation[MONTHS[m]]
+    end
+    local function daysIn(year, month)
+        return os.date("*t", os.time{ year = year, month = month + 1, day = 0, hour = 12 }).day
+    end
+    local function hourText(h)
+        if G_reader_settings:isTrue("twelve_hour_clock") then
+            return T("%1 %2", h % 12 == 0 and 12 or h % 12, h >= 12 and "PM" or "AM")
+        end
+        return string.format("%02d", h)
+    end
+    local FIELDS = {
+        { key = "day", label = _("Day"),
+          choices = function(t) local c = {} for d = 1, daysIn(t.year, t.month) do c[d] = d end return c end,
+          text = function(v) return tostring(v) end },
+        { key = "month", label = _("Month"),
+          choices = function() local c = {} for m = 1, 12 do c[m] = m end return c end,
+          text = monthName },
+        { key = "year", label = _("Year"),
+          -- The same years as CrossPoint, and the year the Kindle shows if it is outside them.
+          choices = function(t)
+              local c = {}
+              for y = math.min(2024, t.year), math.max(2045, t.year) do table.insert(c, y) end
+              return c
+          end,
+          text = function(v) return tostring(v) end },
+        { key = "hour", label = _("Hour"),
+          choices = function() local c = {} for h = 0, 23 do c[h + 1] = h end return c end,
+          text = hourText },
+        { key = "min", label = _("Minute"),
+          choices = function() local c = {} for m = 0, 59 do c[m + 1] = m end return c end,
+          text = function(v) return string.format("%02d", v) end },
+    }
+    for _i, field in ipairs(FIELDS) do
+        table.insert(common_settings.time.sub_item_table, {
+            kaft_keep = true, -- shown in Kaft's short menus
+            text_func = function()
+                return T("%1: %2", field.label, field.text(os.date("*t")[field.key]))
+            end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local now = os.date("*t")
+                local options = {}
+                for _j, v in ipairs(field.choices(now)) do
+                    table.insert(options, { text = field.text(v), current = v == now[field.key], tap = function()
+                        -- A fresh reading, so the minutes spent in the list are not lost.
+                        local t = os.date("*t")
+                        t[field.key] = v
+                        -- A shorter month keeps its last day (31 March to February gives the 28th or 29th).
+                        t.day = math.min(t.day, daysIn(t.year, t.month))
+                        if not Device:setDateTime(t.year, t.month, t.day, t.hour, t.min, 0) then
+                            UIManager:show(InfoMessage:new{ text = _("Could not set the clock") })
+                        end
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end })
                 end
-            }
-            UIManager:show(time_widget)
-        end,
-    })
-    table.insert(common_settings.time.sub_item_table, {
-        kaft_keep = true, -- shown in Kaft's short menus
-        text = _("Set date"),
-        keep_menu_open = true,
-        callback = function()
-            local now_t = os.date("*t")
-            local curr_year = now_t.year
-            local curr_month = now_t.month
-            local curr_day = now_t.day
-            local date_widget = DateTimeWidget:new{
-                year = curr_year,
-                month = curr_month,
-                day = curr_day,
-                ok_text = _("Set date"),
-                title_text = _("Set date"),
-                info_text = _("The date format is year, month, day."),
-                callback = function(time)
-                    now_t = os.date("*t")
-                    if Device:setDateTime(time.year, time.month, time.day, now_t.hour, now_t.min, now_t.sec) then
-                        now_t = os.date("*t")
-                        UIManager:show(InfoMessage:new{
-                            text = T(_("Current date: %1-%2-%3"), now_t.year, string.format("%02d", now_t.month),
-                                string.format("%02d", now_t.day))
-                        })
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = _("Date couldn't be set"),
-                        })
-                    end
-                end
-            }
-            UIManager:show(date_widget)
-        end,
-    })
+                require("ui/kaft/picker").show{ title = field.label, options = options }
+            end,
+        })
+    end
 end
 
 if Device:isKobo() then

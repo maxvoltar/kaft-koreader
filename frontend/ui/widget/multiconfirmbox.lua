@@ -17,13 +17,13 @@ Example:
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
-local ButtonTable = require("ui/widget/buttontable")
 local Device = require("device")
-local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local Kit = require("ui/kaft/kit")
+local Pills = require("ui/kaft/pills")
 local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -36,7 +36,7 @@ local Screen = require("device").screen
 local MultiConfirmBox = InputContainer:extend{
     modal = true,
     text = _("no text"),
-    face = Font:getFace("infofont"),
+    face = Kit.face("value"), -- the body text of Kaft's sheets
     icon = "notice-question",
     choice1_text = _("Choice 1"),
     choice1_text_func = nil,
@@ -97,7 +97,7 @@ function MultiConfirmBox:init()
 
     Sheet.wrap(self, FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
-        padding = self.padding,
+        padding = 0,
         VerticalGroup:new{
             align = "center",
             TextBoxWidget:new{
@@ -106,15 +106,13 @@ function MultiConfirmBox:init()
                 width = width,
                 alignment = "center",
             },
-            VerticalSpan:new{ width = self.margin + self.padding },
-            ButtonTable:new{
+            VerticalSpan:new{ width = Kit.px(16) },
+            Pills:new{
                 width = width,
                 buttons = buttons,
-                zero_sep = true,
-                show_parent = self,
             },
         }
-    }, { veil = true, pad = Size.padding.large })
+    }, { veil = true, pad = Kit.px(16) })
 end
 
 function MultiConfirmBox:registerKeyEvents()
