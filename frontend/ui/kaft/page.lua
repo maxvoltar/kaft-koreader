@@ -47,6 +47,12 @@ function Page:refresh(mode)
     self:redraw(mode or "ui")
 end
 
+-- Text in rows may be wrapped to the width of the screen.
+function Page:onSetDimensions()
+    for _i, level in ipairs(self.stack) do level.built = nil end
+    Panel.onSetDimensions(self)
+end
+
 function Page:draw(bb)
     local level = self:current()
     if not level.built then

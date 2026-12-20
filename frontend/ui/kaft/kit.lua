@@ -116,6 +116,23 @@ function Kit.paragraphHeight(str, w, opts)
     return h
 end
 
+--- The lines a text wraps into; same opts as Kit.paragraph.
+function Kit.wrap(str, w, opts)
+    local box = paragraph(str, w, opts or {})
+    local lines = {}
+    for i, line in ipairs(box.vertical_string_list) do
+        if not line.end_offset then
+            lines[i] = ""
+        elseif box.use_xtext then
+            lines[i] = box._xtext:getText(line.offset, line.end_offset)
+        else
+            lines[i] = box:_getLineText(line)
+        end
+    end
+    box:free()
+    return lines
+end
+
 --- Draws wrapped text. opts: style, color, bg, align, line (line height), lines (max).
 function Kit.paragraph(bb, str, x, y, w, opts)
     if not str or str == "" then return 0 end

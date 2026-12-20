@@ -1,6 +1,5 @@
 local Archiver = require("ffi/archiver")
 local BD = require("ui/bidi")
-local BookList = require("ui/widget/booklist")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ButtonSelector = require("ui/widget/buttonselector")
 local ConfirmBox = require("ui/widget/confirmbox")
@@ -1483,7 +1482,7 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
         }
         if not self.is_wiki then -- Kaft
             self:dismissLookupInfo()
-            require("ui/kaft/definition").show(word, {}, dict_close_callback, { "empty-list", _("No dictionaries"),
+            require("ui/kaft/definition").show(word, {}, self:kaftOnClose(dict_close_callback), { "empty-list", _("No dictionaries"),
                 _("Add one in the reader menu, under Advanced settings > Dictionary.") })
             return
         end
@@ -1520,10 +1519,24 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
     self:showDict(word, tidyMarkup(results), boxes, link, dict_close_callback)
 end
 
+-- Kaft: when a definition closes, the word stays marked a moment longer, as with KOReader's window.
+function ReaderDictionary:kaftOnClose(dict_close_callback)
+    local highlight = self.highlight
+    return function()
+        if highlight then
+            local clear_id = highlight:getClearId()
+            UIManager:scheduleIn(G_defaults:readSetting("DELAY_CLEAR_HIGHLIGHT_S"), function()
+                highlight:clear(clear_id)
+            end)
+        end
+        if dict_close_callback then dict_close_callback() end
+    end
+end
+
 function ReaderDictionary:showDict(word, results, boxes, link, dict_close_callback)
     if not self.is_wiki then -- Kaft: the definition full screen, without KOReader's window and its settings
         self:dismissLookupInfo()
-        require("ui/kaft/definition").show(word, results, dict_close_callback)
+        require("ui/kaft/definition").show(word, results, self:kaftOnClose(dict_close_callback))
         return
     end
     if results and results[1] then
@@ -1665,20 +1678,6 @@ function ReaderDictionary:showDownload(lang, downloadable_dicts)
     require("ui/kaft/dictdownload").show(lang, downloadable_dicts, function(dict)
         NetworkMgr:runWhenOnline(function() self:downloadDictionary(dict) end)
     end)
-    do return end
-    self.dl_dict_list = BookList:new{
-        lang = lang,
-        dicts = downloadable_dicts,
-        filter = nil,
-        _manager = self,
-        title_bar_left_icon = "appbar.menu",
-        onLeftButtonTap = function()
-            self:filterDownloadDict()
-        end,
-        onMenuSelect = self.onTapDownloadDict,
-    }
-    self:updateDownloadDictItemTable()
-    UIManager:show(self.dl_dict_list)
 end
 
 function ReaderDictionary:updateDownloadDictItemTable()

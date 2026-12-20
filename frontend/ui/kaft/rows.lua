@@ -25,6 +25,7 @@ local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
 local PRIMARY = { style = "body", color = Kit.INK, line = LINE } -- a note that is the content (a definition)
+local PART = 3 -- lines in one row of a definition, so a long one scrolls
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
@@ -44,7 +45,8 @@ function Rows.height(row, w)
     if row.kind == "keypad" then return px(FIELD_H) + px(KEYS_H) end
     if row.kind == "tiles" then return px(98 + 2 * PAD) + px(1) end
     if row.kind == "note" then
-        return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL) + px(33)
+        return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL)
+            + (row.joined and 0 or px(16)) + (row.continues and 0 or px(17))
     end
     if row.desc and row.desc ~= "" then
         row.desc_h = Kit.paragraphHeight(row.desc, descWidth(row, w), DESC)
@@ -153,7 +155,7 @@ function Rows.draw(panel, bb, row, y, opts)
         Kit.text(bb, row.text, pad, y + px(18), { style = "caption", color = Kit.SECONDARY, w = w - 2 * pad })
         return h
     elseif row.kind == "note" then
-        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, row.primary and PRIMARY or DETAIL)
+        Kit.paragraph(bb, row.text, pad, y + (row.joined and 0 or px(16)), w - 2 * pad, row.primary and PRIMARY or DETAIL)
         return h
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
@@ -305,6 +307,15 @@ function Rows.lastFirst(rows, w, room)
         if used > room then return i + 1 end
     end
     return 1
+end
+
+--- Adds a paragraph to read as rows of a few lines each, without gaps between them.
+function Rows.addText(rows, text, w)
+    local lines = Kit.wrap(text, w - px(2 * PAD), PRIMARY)
+    for i = 1, #lines, PART do
+        table.insert(rows, { kind = "note", primary = true, joined = i > 1, continues = i + PART <= #lines,
+            text = table.concat(lines, "\n", i, math.min(i + PART - 1, #lines)) })
+    end
 end
 
 function Rows.sheetLimit()
