@@ -259,12 +259,12 @@ function Kit.roundedImage(bb, img, x, y, radius)
     local cov = cornerCoverage(r)
     local sw, sh = bb:getWidth(), bb:getHeight()
     -- Gray screens: mix the bytes straight away (the usual case, and much quicker).
-    local gray = bb:getType() == Blitbuffer.TYPE_BB8 and bb:getRotation() == 0
-    local data = gray and ffi.cast("uint8_t *", bb.data)
-    local stride = gray and tonumber(bb.stride)
+    local bytes = bb:getType() == Blitbuffer.TYPE_BB8 and bb:getRotation() == 0
+    local data = bytes and ffi.cast("uint8_t *", bb.data)
+    local stride = bytes and tonumber(bb.stride)
     for n, s in ipairs(spots) do
-        local under_data = gray and ffi.cast("uint8_t *", saved[n].data)
-        local under_stride = gray and tonumber(saved[n].stride)
+        local under_data = bytes and ffi.cast("uint8_t *", saved[n].data)
+        local under_stride = bytes and tonumber(saved[n].stride)
         for j = 0, r - 1 do
             for i = 0, r - 1 do
                 local ci = (n == 2 or n == 4) and r - 1 - i or i
@@ -272,7 +272,7 @@ function Kit.roundedImage(bb, img, x, y, radius)
                 local a = cov[cj * r + ci]
                 local tx, ty = s[1] + i, s[2] + j
                 if a < 255 and tx >= 0 and ty >= 0 and tx < sw and ty < sh then
-                    if gray then
+                    if bytes then
                         local at = ty * stride + tx
                         data[at] = mix(data[at], under_data[j * under_stride + i], a)
                     else

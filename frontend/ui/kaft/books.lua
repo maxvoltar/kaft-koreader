@@ -147,8 +147,10 @@ function Books.info(file)
     else
         author = nil
     end
-    infos[file] = { title = title, author = author, raw = info }
-    return infos[file]
+    local book = { title = title, author = author, raw = info }
+    -- Keep it only once the cover cache has read the book: until then the file name stands in.
+    if info and info.cover_fetched and (info.in_progress or 0) == 0 then infos[file] = book end
+    return book
 end
 
 --- Forgets what was read about books and folders, after they changed outside the library.
