@@ -187,7 +187,6 @@ end
 
 --- Sorts every book into reading, unread and finished. Hidden ones only count.
 function Books.load()
-    local start = require("ui/time").now() -- Kaft timing, for the test build
     local files, opened = findAll()
     local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
     local hidden = Hidden.all() -- by real path, as found here
@@ -214,8 +213,6 @@ function Books.load()
     table.sort(shelves.reading, byTime)
     table.sort(shelves.finished, byTime)
     table.sort(shelves.unread, byTitle)
-    logger.info("Kaft timing: library read", #files, "books in",
-        require("ui/time").to_ms(require("ui/time").since(start)), "ms")
     return shelves
 end
 

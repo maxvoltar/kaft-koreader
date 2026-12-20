@@ -297,14 +297,6 @@ function ReaderView:paintTo(bb, x, y)
     self.state.drawn = true
 end
 
--- Kaft timing, for the test build
-local paintPage = ReaderView.paintTo
-function ReaderView:paintTo(bb, x, y)
-    local start = time.now()
-    paintPage(self, bb, x, y)
-    logger.info("Kaft timing: page drawn in", time.to_ms(time.since(start)), "ms")
-end
-
 --[[
 Given coordinates on the screen return position in original page
 ]]--

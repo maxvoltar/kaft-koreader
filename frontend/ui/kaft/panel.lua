@@ -51,12 +51,9 @@ function Panel:setup() end
 function Panel:draw(bb) end -- luacheck: ignore 212
 
 function Panel:paintTo(bb)
-    local time = require("ui/time") -- Kaft timing, for the test build
-    local start = time.now()
     self.hits = {}
     self.status_slot = nil
     self:draw(bb)
-    require("logger").info("Kaft timing:", self.name, "drawn in", time.to_ms(time.since(start)), "ms")
 end
 
 --- Registers a touch area. opts: hold (function), drag (function called with each x)
