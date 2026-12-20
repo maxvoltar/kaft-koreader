@@ -379,9 +379,10 @@ function ReaderMenu:jumpToPercent(percent)
     self:send(Event:new("GotoPercent", percent))
 end
 
---- Go to %: type the number. The keypad is too tall for landscape, which has a slider instead.
+--- Go to %: type the number. Where the keypad doesn't fit the sheet (small screens in landscape), a slider.
 function ReaderMenu:goToPercent()
-    if self.w > self.h then
+    local head = px(8 + 40 + 8 + 1)
+    if head + Rows.height({ kind = "keypad" }, self.w) > Rows.sheetLimit() then
         self:pushSlider(_("Go to %"), {
             min = 0, max = 100, step = 1, get = function() return self:progress() end,
             format = function(v) return v .. "%" end,

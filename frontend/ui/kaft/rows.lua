@@ -8,6 +8,7 @@ A row is a table:
   toggle (bool)                on/off switch at the right
   mark                         gray icon at the far right
   arrow (bool)                 triangle at the right: opens a folder
+  ink, caret (bool)            label gray (a placeholder), typing caret after the label
   disabled, tap, hold
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
@@ -23,6 +24,7 @@ local Rows = {}
 local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
+local PRIMARY = { style = "body", color = Kit.INK, line = LINE } -- a note that is the content (a definition)
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
@@ -151,7 +153,7 @@ function Rows.draw(panel, bb, row, y, opts)
         Kit.text(bb, row.text, pad, y + px(18), { style = "caption", color = Kit.SECONDARY, w = w - 2 * pad })
         return h
     elseif row.kind == "note" then
-        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, DETAIL)
+        Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, row.primary and PRIMARY or DETAIL)
         return h
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
@@ -178,7 +180,7 @@ function Rows.draw(panel, bb, row, y, opts)
         return h
     end
 
-    local ink = row.disabled and Kit.TERTIARY or Kit.INK
+    local ink = row.ink or row.disabled and Kit.TERTIARY or Kit.INK
     local x, right = pad, w - pad
     local cy = y + math.floor(body / 2)
 
@@ -228,7 +230,10 @@ function Rows.draw(panel, bb, row, y, opts)
             right = right - Kit.text(bb, row.value, right, line_cy, { style = "value", align = "right",
                 color = row.disabled and Kit.TERTIARY or Kit.SECONDARY, w = right - x - label_w - px(12) }) - px(12)
         end
-        Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
+        local tw = Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
+        if row.caret then
+            bb:paintRect(x + (row.text ~= "" and tw + px(1) or 0), line_cy - px(13), px(2), px(26), Kit.INK)
+        end
     end
     if divider then Kit.divider(bb, 0, y + body, w) end
     if (row.tap and not row.disabled) or row.hold then
