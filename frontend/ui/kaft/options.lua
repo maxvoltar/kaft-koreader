@@ -144,11 +144,6 @@ function Options.refresh()
                 page:refresh()
             end }
         end
-        table.insert(rows, { text = _("Always refresh pages with images"),
-            toggle = G_reader_settings:nilOrTrue("refresh_on_pages_with_images"), tap = function()
-                UIManager:broadcastEvent(Event:new("ToggleFlashOnPagesWithImages"))
-                page:refresh()
-            end })
         return rows
     end }
 end
