@@ -354,7 +354,6 @@ while [ "${RETURN_VALUE}" -eq 85 ]; do
     RETURN_VALUE=$?
 done
 
-echo "Kaft exit: reader process ended at $(cut -d' ' -f1 /proc/uptime)" >>"${KOREADER_DIR}/crash.log" # test build
 # clean up our own process tree in case the reader crashed (if needed, to avoid flooding KUAL's log)
 if pidof reader.lua >/dev/null 2>&1; then
     logmsg "Sending a SIGTERM to stray KOreader processes . . ."
@@ -386,7 +385,6 @@ if [ "${STOP_FRAMEWORK}" = "yes" ]; then
     fi
 fi
 
-echo "Kaft exit: before services at $(cut -d' ' -f1 /proc/uptime)" >>"${KOREADER_DIR}/crash.log" # test build
 # Display chrome bar if need be (upstart & framework up only)
 if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
     # Resume the services we murdered
@@ -434,7 +432,6 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
     fi
 fi
 
-echo "Kaft exit: Kindle UI restored at $(cut -d' ' -f1 /proc/uptime)" >>"${KOREADER_DIR}/crash.log" # test build
 if [ "${INIT_TYPE}" = "upstart" ] || [ "$(uname -r)" = "2.6.31-rt11-lab126" ]; then
     logmsg "Restoring IPTables rules . . ."
     # restore firewall rules
@@ -446,7 +443,6 @@ if [ "${PASSCODE_DISABLED}" = "yes" ]; then
     touch "/var/local/system/userpasswdenabled"
 fi
 
-echo "Kaft exit: script done at $(cut -d' ' -f1 /proc/uptime)" >>"${KOREADER_DIR}/crash.log" # test build
 # Wipe the clones on exit
 rm -f /var/tmp/koreader.sh /var/tmp/fbink
 

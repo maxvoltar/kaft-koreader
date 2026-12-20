@@ -188,7 +188,6 @@ function Settings.show(fm, on_close)
                 local note = Notification:new{ text = _("Exiting KOReader"), working = true, timeout = false }
                 UIManager:show(note)
                 UIManager:forceRePaint()
-                require("ui/kaft/exitlog")("tapped") -- test build
                 UIManager:nextTick(function()
                     -- Kaft only quits once nothing is left on screen, so take the message off
                     -- without redrawing: it stays visible until the Kindle takes over.
