@@ -294,7 +294,21 @@ local dim_tables = {}
 
 --- Darkens what is behind a sheet, like bb:darkenRect, but with a lookup table per byte:
 -- KOReader's version can take half a second for a whole Kindle screen.
+local dim_logged
 function Kit.dim(bb, x, y, w, h, by)
+    local time = require("ui/time") -- Kaft timing, for the test build
+    local start = time.now()
+    Kit._dim(bb, x, y, w, h, by)
+    local logger = require("logger")
+    if not dim_logged then
+        dim_logged = true
+        logger.info("Kaft timing: screen buffer type", bb:getType(), "rotation", bb:getRotation(),
+            "inverse", bb:getInverse(), "C blitter", bb:canUseCbb(), "JIT", jit and jit.status())
+    end
+    logger.info("Kaft timing: dim", w, "x", h, "in", time.to_ms(time.since(start)), "ms")
+end
+
+function Kit._dim(bb, x, y, w, h, by)
     x, y, w, h = bb:getBoundedRect(x, y, w, h)
     if w <= 0 or h <= 0 then return end
     local kind = bb:getType()
