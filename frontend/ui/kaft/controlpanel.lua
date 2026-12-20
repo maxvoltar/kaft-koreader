@@ -100,8 +100,8 @@ function ControlPanel:draw(bb)
     end
 
     local tile_w = math.floor((self.w - 2 * pad - (#tiles - 1) * gap) / #tiles)
-    local tile_h = math.floor((self.w - 2 * pad - 2 * gap) / 3)
-    if self.w > self.h then tile_h = math.min(tile_h, px(104)) end
+    -- As tall as the reader menu tiles: square on small screens, capped on large ones.
+    local _p, _g, _c, _w, tile_h = self:tileGrid(3) -- luacheck: ignore 211
     local top = px(50)
     self.panel_h = top + rows * px(48) + tile_h + pad
     bb:paintRect(0, 0, self.w, self.panel_h, Kit.PAPER)
