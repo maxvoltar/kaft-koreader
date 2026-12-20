@@ -31,13 +31,10 @@ local Library = Panel:extend{
 }
 
 function Library:setup()
-    local Timing = require("ui/kaft/timing")
-    local start = Timing.now()
     -- The book that was just closed may have a new title or cover.
     local last = require("readhistory").hist[1]
     if last and last.file then Books.reread(last.file) end
     self.books = Books.load()
-    Timing.log("library read", start)
 end
 
 --- Reads the shelves again, after books changed.

@@ -112,8 +112,6 @@ function ReaderUI:registerPostReaderReadyCallback(callback)
 end
 
 function ReaderUI:init()
-    local Timing = require("ui/kaft/timing")
-    local init_start = Timing.now()
     self.active_widgets = {}
 
     -- cap screen refresh on pan to 2 refreshes per second
@@ -465,8 +463,6 @@ function ReaderUI:init()
         ui = self,
     })
 
-    Timing.log("reader core modules", init_start)
-    local plugins_start = Timing.now()
     -- koreader plugins
     for _, plugin_module in ipairs(PluginLoader:loadPlugins()) do
         local ok, plugin_or_err = PluginLoader:createPluginInstance(
@@ -487,11 +483,8 @@ function ReaderUI:init()
     -- Allow others to change settings based on external factors
     -- Must be called after plugins are loaded & before setting are read.
     self:handleEvent(Event:new("DocSettingsLoad", self.doc_settings, self.document))
-    Timing.log("reader plugins", plugins_start)
     -- we only read settings after all the widgets are initialized
-    local read_start = Timing.now()
     self:handleEvent(Event:new("ReadSettings", self.doc_settings))
-    Timing.log("reader ReadSettings", read_start)
 
     for _,v in ipairs(self.postInitCallback) do
         v()
@@ -524,16 +517,13 @@ function ReaderUI:init()
     -- After initialisation notify that document is loaded and rendered
     -- CREngine only reports correct page count after rendering is done
     -- Need the same event for PDF document
-    local ready_start = Timing.now()
     self:handleEvent(Event:new("ReaderReady", self.doc_settings))
-    Timing.log("reader ReaderReady", ready_start)
     self.doc_settings:saveSetting("doc_pages", self.document:getPageCount())
 
     for _,v in ipairs(self.postReaderReadyCallback) do
         v()
     end
     self.postReaderReadyCallback = nil
-    Timing.log("reader init total", init_start)
     self.reloading = nil
     if self.after_open_callback then
         self:after_open_callback()

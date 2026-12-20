@@ -494,10 +494,7 @@ function PluginLoader:showPluginDialog(plugin, touchmenu_instance)
 end
 
 function PluginLoader:createPluginInstance(plugin, attr)
-    local Timing = require("ui/kaft/timing")
-    local start = Timing.now()
     local ok, re = pcall(plugin.new, plugin, attr)
-    Timing.log("plugin " .. tostring(plugin.name), start)
     if ok then  -- re is a plugin instance
         self.loaded_plugins[plugin.name] = re
         return ok, re

@@ -394,8 +394,6 @@ end
 
 -- NOTE: The only thing that will *ever* instantiate a new FileManager object is our very own showFiles below!
 function FileManager:init()
-    local Timing = require("ui/kaft/timing")
-    local init_start = Timing.now()
     self.active_widgets = {}
     self.postInitCallback = {}
 
@@ -447,7 +445,6 @@ function FileManager:init()
         logger.err("FileManager instance mismatch! Opened", tostring(self), "while we still have an existing instance:", tostring(FileManager.instance), debug.traceback())
     end
     FileManager.instance = self
-    Timing.log("file manager init total", init_start)
 end
 
 function FileChooser:onBack()
