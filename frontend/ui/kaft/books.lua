@@ -349,12 +349,30 @@ function Books.drawCover(bb, file, x, y, w, h, radius, fade)
         fade and Kit.TERTIARY or Kit.SECONDARY)
 end
 
+local waiting = {} -- screens to redraw when the books being read are done
+
 --- Reads the books that were drawn without a cover, then calls `done`.
+-- Asked while it is busy, it calls `done` too when it gets to those books.
 function Books.fetchWanted(done)
     local bim = bookInfoManager()
-    if Books.fetching or not bim or not next(wanted) then return end
+    if not bim or not next(wanted) then return end
+    if done then waiting[done] = true end
+    if Books.fetching then return end
     Books.fetching = true
     local batch = {}
+    local function finish(changed)
+        Books.fetching = false
+        local callbacks = waiting
+        waiting = {}
+        if changed then
+            for callback in pairs(callbacks) do callback() end
+        end
+        -- Books that were asked for meanwhile, or that did not fit this batch.
+        if next(wanted) then
+            for callback in pairs(callbacks) do waiting[callback] = true end
+            Books.fetchWanted()
+        end
+    end
     local function start()
         -- Starting now would stop what the file browser is reading.
         if bim:isExtractingInBackground() then
@@ -381,21 +399,19 @@ function Books.fetchWanted(done)
         if #batch > 0 and bim:extractInBackground(batch) then
             UIManager:scheduleIn(0.5, Books.pollFetch)
         else
-            Books.fetching = false
-            if #ready > 0 then done() end
+            finish(#ready > 0)
         end
     end
     function Books.pollFetch()
         if bim:isExtractingInBackground() then
             UIManager:scheduleIn(0.5, Books.pollFetch)
         else
-            Books.fetching = false
             for _, b in ipairs(batch) do drop(b.filepath) end
             if Books.interrupted then
                 Books.interrupted = nil
                 for _, b in ipairs(batch) do tried[b.filepath] = nil end
             end
-            done()
+            finish(true)
         end
     end
     start()
