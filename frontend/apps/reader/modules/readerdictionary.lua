@@ -1661,6 +1661,11 @@ function ReaderDictionary:showNoResultsDialog(word, dict_names, fuzzy_search, bo
 end
 
 function ReaderDictionary:showDownload(lang, downloadable_dicts)
+    -- Kaft: its own list, with search at the top
+    require("ui/kaft/dictdownload").show(lang, downloadable_dicts, function(dict)
+        NetworkMgr:runWhenOnline(function() self:downloadDictionary(dict) end)
+    end)
+    do return end
     self.dl_dict_list = BookList:new{
         lang = lang,
         dicts = downloadable_dicts,

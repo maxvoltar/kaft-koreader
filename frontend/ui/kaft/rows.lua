@@ -8,6 +8,7 @@ A row is a table:
   toggle (bool)                on/off switch at the right
   mark                         gray icon at the far right
   arrow (bool)                 triangle at the right: opens a folder
+  ink, caret (bool)            label gray (a placeholder), typing caret after the label
   disabled, tap, hold
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
@@ -179,7 +180,7 @@ function Rows.draw(panel, bb, row, y, opts)
         return h
     end
 
-    local ink = row.disabled and Kit.TERTIARY or Kit.INK
+    local ink = row.ink or row.disabled and Kit.TERTIARY or Kit.INK
     local x, right = pad, w - pad
     local cy = y + math.floor(body / 2)
 
@@ -229,7 +230,10 @@ function Rows.draw(panel, bb, row, y, opts)
             right = right - Kit.text(bb, row.value, right, line_cy, { style = "value", align = "right",
                 color = row.disabled and Kit.TERTIARY or Kit.SECONDARY, w = right - x - label_w - px(12) }) - px(12)
         end
-        Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
+        local tw = Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
+        if row.caret then
+            bb:paintRect(x + (row.text ~= "" and tw + px(1) or 0), line_cy - px(13), px(2), px(26), Kit.INK)
+        end
     end
     if divider then Kit.divider(bb, 0, y + body, w) end
     if (row.tap and not row.disabled) or row.hold then
