@@ -660,9 +660,6 @@ function ReaderMenu:advanced()
         table.insert(rows, { text = _("Dictionary"), tap = function()
             self:showItems(_("Dictionary"), { "dictionary_settings/+" })
         end })
-        table.insert(rows, { text = _("Highlights"), tap = function()
-            UIManager:show(Page:new{ level = Options.highlights(self.ui) }, "ui")
-        end })
         return rows
     end }
 end

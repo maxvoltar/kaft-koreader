@@ -1,6 +1,6 @@
 --[[--
 Short screens for settings that KOReader spreads over many: sleep screen, auto warmth, refresh
-frequency, reading statistics, export and highlights.
+frequency, reading statistics, and export.
 
 Each is a level for `Page`. What is not offered here keeps the value it has.
 ]]
@@ -416,32 +416,6 @@ function Options.export(ui)
             format(_("Text file"), text),
             format(_("Markdown"), markdown),
         }
-    end }
-end
-
--- Highlights, in a book -------------------------------------------------------
-
-function Options.highlights(ui)
-    local highlight = ui.view.highlight
-    local styles = { { _("Gray"), "lighten" }, { _("Underline"), "underscore" }, { _("Inverted"), "invert" } }
-    return { title = _("Highlights"), rows = function(page)
-        local rows = { { kind = "heading", text = _("Highlight style") } }
-        for _i, o in ipairs(styles) do
-            table.insert(rows, { text = o[1], radio = o[2] == highlight.saved_drawer, tap = function()
-                highlight.saved_drawer = o[2]
-                G_reader_settings:saveSetting("highlight_drawing_style", o[2]) -- for other books too
-                ui.highlight:setSelectionColor()
-                page:refresh()
-            end })
-        end
-        table.insert(rows, { kind = "heading", text = _("Long-press on text") })
-        table.insert(rows, { text = _("Dictionary on single word"), disabled = highlight.disabled,
-            toggle = not highlight.disabled and G_reader_settings:nilOrFalse("highlight_action_on_single_word"),
-            tap = function()
-                G_reader_settings:flipNilOrFalse("highlight_action_on_single_word")
-                page:refresh()
-            end })
-        return rows
     end }
 end
 
