@@ -285,7 +285,8 @@ function Library.show(fm)
     if Library.instance then return end
     fm.is_always_active = true -- device keys and gestures keep working
     Library.instance = Library:new{ fm = fm }
-    UIManager:show(Library.instance, "full")
+    -- REAGL readers clean the screen without a flash, as the Kindle's own home screen does.
+    UIManager:show(Library.instance, Device.isREAGL and Device:isREAGL() and "partial" or "full")
 end
 
 function Library:onCloseWidget()

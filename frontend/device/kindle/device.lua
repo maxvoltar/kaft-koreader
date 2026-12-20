@@ -641,6 +641,16 @@ function Kindle:toggleKeyRepeat(toggle)
 end
 
 function Kindle:init()
+    -- Kaft: in day mode, B&W MTK Kindles draw menus and screens with GL16, as the Kindle's own UI does.
+    -- AUTO picks GC16 for anything gray here, which flashes every pixel that changed.
+    -- GL16 isn't loaded while the driver is in night mode, so night mode keeps AUTO.
+    if self:isMTK() and not self:hasColorScreen() and self.screen then
+        local gl16 = ffi.C.MTK_WAVEFORM_MODE_GL16
+        function self.screen:refreshUIImp(x, y, w, h, dither)
+            self.debug("refresh: ui-mode", x, y, w, h, dither)
+            self:mech_refresh(false, self.night_mode and self.waveform_ui or gl16, x, y, w, h, dither)
+        end
+    end
     -- Check if the device supports deep sleep/quick boot
     if lfs.attributes("/sys/devices/platform/falconblk/uevent", "mode") == "file" then
         -- Now, poke the appreg db to see if it's actually *enabled*...

@@ -804,7 +804,8 @@ function ReaderUI:doShowReader(file, provider, seamless)
         FileManager.instance:onClose()
     end
 
-    UIManager:show(reader, seamless and "ui" or "full")
+    -- Kaft: REAGL readers clean the screen without a flash, as the Kindle's own reader does.
+    UIManager:show(reader, seamless and "ui" or (Device.isREAGL and Device:isREAGL() and "partial" or "full"))
 end
 
 function ReaderUI:unlockDocumentWithPassword(document, try_again)
@@ -903,7 +904,8 @@ function ReaderUI:onClose(full_refresh)
         end
         self:closeDocument()
     end
-    UIManager:close(self.dialog, full_refresh ~= false and "full")
+    UIManager:close(self.dialog, full_refresh ~= false
+        and (Device.isREAGL and Device:isREAGL() and "partial" or "full")) -- Kaft: no flash on REAGL readers
     if file then
         BookList.setBookInfoCacheProperty(file, "percent_finished", self.doc_settings:readSetting("percent_finished"))
         -- other cached properties of the currently opened document are updated in real time
