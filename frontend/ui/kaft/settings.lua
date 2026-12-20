@@ -23,7 +23,6 @@ local Settings = {}
 
 -- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
-    search = { "dictionary_lookup", "file_search", "opds" },
     system = { "language", "time", "autosuspend" },
     library = { "collections", "bookmark_browser" },
     connectivity = { "network_wifi", "network_restore" },
@@ -42,15 +41,6 @@ local function level(title, tabs, ids, first, last)
             return append(rows, last and last(page) or {})
         end,
     }
-end
-
--- The dictionaries themselves; the same rows are in the reader menu.
-local function dictionaryRows(tabs)
-    return function(page)
-        return { { text = _("Dictionary settings"), tap = function()
-            page:push(Menus.level(_("Dictionary settings"), Menus.pick(tabs, { "dictionary_settings/+" })))
-        end } }
-    end
 end
 
 local function batteryRow(page)
@@ -201,9 +191,6 @@ function Settings.show(fm, on_close)
                         require("ui/kaft/files").show(fm, page)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
-                    open(page, "search", _("Search"), function()
-                        return level(_("Search"), tabs, GROUPS.search, nil, dictionaryRows(tabs))
-                    end),
                     open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
                         return { title = _("Display"), rows = function(p) return append(displayRows(p, fm), sizeRows(p)) end }
