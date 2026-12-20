@@ -817,7 +817,6 @@ FileManager.onPhysicalKeyboardConnected = FileManager.reinit
 FileManager.onPhysicalKeyboardDisconnected = FileManager.reinit
 
 function FileManager:onClose()
-    require("ui/kaft/exitlog")("file manager closing") -- test build
     logger.dbg("close filemanager")
     PluginLoader:finalize()
     self:handleEvent(Event:new("SaveSettings"))
