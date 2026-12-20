@@ -291,6 +291,7 @@ end
 -- Dimming -------------------------------------------------------------------
 
 local dim_tables = {}
+local row_buf, row_size
 
 --- Darkens what is behind a sheet, like bb:darkenRect, but with a lookup table per byte:
 -- KOReader's version can take half a second for a whole Kindle screen.
@@ -333,15 +334,24 @@ function Kit._dim(bb, x, y, w, h, by)
     local px0, py0, pw, ph = bb:getPhysicalRect(x, y, w, h)
     local data = ffi.cast("uint8_t *", bb.data)
     local stride = tonumber(bb.stride)
+    -- The screen's memory is slow to read a byte at a time (Kindle: 0.6 s for the screen),
+    -- so copy each row out in one go, change it, and copy it back.
+    local n = pw * step
+    if not row_buf or row_size < n then
+        row_buf, row_size = ffi.new("uint8_t[?]", n), n
+    end
+    local q = row_buf
     for row = py0, py0 + ph - 1 do
         local p = data + row * stride + px0 * step
+        ffi.copy(q, p, n)
         if step == 1 then
-            for i = 0, pw - 1 do p[i] = map[p[i]] end
+            for i = 0, n - 1 do q[i] = map[q[i]] end
         else -- r, g, b and alpha: leave alpha
-            for i = 0, pw * 4 - 1, 4 do
-                p[i], p[i + 1], p[i + 2] = map[p[i]], map[p[i + 1]], map[p[i + 2]]
+            for i = 0, n - 1, 4 do
+                q[i], q[i + 1], q[i + 2] = map[q[i]], map[q[i + 1]], map[q[i + 2]]
             end
         end
+        ffi.copy(p, q, n)
     end
 end
 
