@@ -288,6 +288,49 @@ function Kit.roundedImage(bb, img, x, y, radius)
     end
 end
 
+-- Dimming -------------------------------------------------------------------
+
+local dim_tables = {}
+
+--- Darkens what is behind a sheet, like bb:darkenRect, but with a lookup table per byte:
+-- KOReader's version can take half a second for a whole Kindle screen.
+function Kit.dim(bb, x, y, w, h, by)
+    x, y, w, h = bb:getBoundedRect(x, y, w, h)
+    if w <= 0 or h <= 0 then return end
+    local kind = bb:getType()
+    local step = (kind == Blitbuffer.TYPE_BB8 and 1) or (kind == Blitbuffer.TYPE_BBRGB32 and 4) or nil
+    if not step then
+        bb:darkenRect(x, y, w, h, by)
+        return
+    end
+    local inverted = bb:getInverse() == 1
+    local alpha = math.floor(0xFF * by)
+    local key = alpha * 2 + (inverted and 1 or 0)
+    local map = dim_tables[key]
+    if not map then
+        map = ffi.new("uint8_t[256]")
+        for v = 0, 255 do
+            local shown = inverted and 255 - v or v
+            shown = math.floor(shown * (255 - alpha) / 255 + 0.5)
+            map[v] = inverted and 255 - shown or shown
+        end
+        dim_tables[key] = map
+    end
+    local px0, py0, pw, ph = bb:getPhysicalRect(x, y, w, h)
+    local data = ffi.cast("uint8_t *", bb.data)
+    local stride = tonumber(bb.stride)
+    for row = py0, py0 + ph - 1 do
+        local p = data + row * stride + px0 * step
+        if step == 1 then
+            for i = 0, pw - 1 do p[i] = map[p[i]] end
+        else -- r, g, b and alpha: leave alpha
+            for i = 0, pw * 4 - 1, 4 do
+                p[i], p[i + 1], p[i + 2] = map[p[i]], map[p[i + 1]], map[p[i + 2]]
+            end
+        end
+    end
+end
+
 -- Controls ------------------------------------------------------------------
 
 --- On/off switch, 40x24, right aligned to x1 and centred on cy.

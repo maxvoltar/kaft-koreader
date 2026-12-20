@@ -61,7 +61,7 @@ function Picker:draw(bb)
     local h = 2 * pad + head + count * (pill + gap) - (count > 0 and gap or pad) + (pages > 1 and pill + gap or 0)
     local y = self.h - h
     self.sheet_y = y
-    bb:darkenRect(0, 0, self.w, y, 0.3)
+    Kit.dim(bb, 0, 0, self.w, y, 0.3)
     bb:paintRect(0, y, self.w, h, Kit.PAPER)
     self:hit(0, y, self.w, h, function() end)
 

@@ -30,7 +30,7 @@ local Sheet = WidgetContainer:extend{ veil = false }
 function Sheet:paintTo(bb, x, y)
     local top = math.max(self.dimen.h - self[1]:getSize().h, 0)
     if self.veil then
-        bb:darkenRect(x, y, self.dimen.w, top, 0.3)
+        Kit.dim(bb, x, y, self.dimen.w, top, 0.3)
     elseif top > 0 then
         bb:paintRect(x, y + top - 1, self.dimen.w, 1, Kit.DIVIDER)
     end

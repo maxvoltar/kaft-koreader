@@ -201,8 +201,8 @@ function Books.load()
         elseif status == "new" then
             table.insert(shelves.unread, book)
         else
-            local info = BookList.getBookInfo(f)
-            book.percent, book.pages = info.percent_finished or 0, info.pages
+            local progress = BookList.getBookInfo(f)
+            book.percent, book.pages = progress.percent_finished or 0, progress.pages
             table.insert(shelves.reading, book)
         end
         ::continue::
