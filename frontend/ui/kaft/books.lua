@@ -220,21 +220,14 @@ end
 
 --- Sorts every book into reading, unread and finished. Hidden ones only count.
 function Books.load()
-    local Timing = require("ui/kaft/timing") -- test build
-    local t0 = Timing.now()
     local files, opened = findAll()
-    Timing.log("library find files", t0)
     readAllInfos(files)
-    local t_status, t_info = 0, 0
     local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
     local hidden = Hidden.all() -- by real path, as found here
     for _, f in ipairs(files) do
         if hidden[f] then goto continue end
-        local t1 = Timing.now()
         local status = BookList.getBookStatus(f)
-        local t2 = Timing.now()
         local info = Books.info(f)
-        t_status, t_info = t_status + (t2 - t1), t_info + (Timing.now() - t2)
         local book = { title = info.title, author = info.author, raw = info.raw, file = f, time = opened[f] or 0 }
         if status == "complete" then
             table.insert(shelves.finished, book)
@@ -254,8 +247,6 @@ function Books.load()
     table.sort(shelves.reading, byTime)
     table.sort(shelves.finished, byTime)
     table.sort(shelves.unread, byTitle)
-    require("logger").info("Kaft timing: library status", require("ui/time").to_ms(t_status), "ms, titles",
-        require("ui/time").to_ms(t_info), "ms")
     return shelves
 end
 
