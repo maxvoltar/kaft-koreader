@@ -67,6 +67,16 @@ function Kit.textWidth(str, style)
     return w
 end
 
+--- A number in a filled circle (a pill once it has more digits), centred on cy. Returns its width.
+function Kit.count(bb, n, x, cy)
+    local str = tostring(n)
+    local d = px(20)
+    local w = math.max(d, Kit.textWidth(str, "caption") + px(10))
+    Kit.plate(bb, x, cy - d / 2, w, d, 10, Kit.INK)
+    Kit.text(bb, str, x + w / 2, cy, { style = "caption", align = "center", color = Kit.PAPER })
+    return w
+end
+
 --- Draws one line of text, vertically centred on cy. Returns its width.
 -- opts: style, color, w (max width), align ("left", "center", "right" of x)
 function Kit.text(bb, str, x, cy, opts)

@@ -169,13 +169,15 @@ local function readAllInfos(files)
     local ok, err = pcall(function()
         bim:openDbConnection()
         local res = bim.db_conn:exec(
-            "SELECT directory || filename, title, authors, ignore_meta, in_progress, cover_fetched FROM bookinfo;")
+            "SELECT directory || filename, title, authors, ignore_meta, in_progress, cover_fetched, series, series_index"
+            .. " FROM bookinfo;")
         if not res then return end
         for i = 1, #res[1] do -- paths are never empty
             local file = res[1][i]
             if file and not infos[file] then
                 local info = { title = res[2][i], authors = res[3][i], ignore_meta = res[4][i],
-                    in_progress = tonumber(res[5][i]), cover_fetched = res[6][i] }
+                    in_progress = tonumber(res[5][i]), cover_fetched = res[6][i],
+                    series = res[7][i], series_index = tonumber(res[8][i]) }
                 if settled(info) then
                     local title, author = titleOf(file, info)
                     infos[file] = { title = title, author = author, raw = info }
@@ -218,17 +220,101 @@ local function byTitle(a, b)
     return natural(a.title, b.title)
 end
 
+-- Series named only in the title, as stores often do: "Title (Series Book 3)", "Title (Series, #3)".
+local TITLE_SERIES = {
+    "%(([^()]-),? [Bb]ook (%d+%.?%d*)%)%s*$",
+    "%(([^()]-),? #(%d+%.?%d*)%)%s*$",
+    "%[([^%[%]]-),? [Bb]ook (%d+%.?%d*)%]%s*$",
+    "%[([^%[%]]-),? #(%d+%.?%d*)%]%s*$",
+}
+
+local function seriesInTitle(title)
+    if type(title) ~= "string" then return end
+    for _i, pattern in ipairs(TITLE_SERIES) do
+        local name, number = title:match(pattern)
+        if name then
+            name = util.trim(name)
+            if name ~= "" then return name, tonumber(number) end
+        end
+    end
+end
+
+-- The series a book belongs to and its number in it, as its metadata says, else as its title says.
+local function seriesOf(info)
+    local raw = info.raw
+    if not raw or raw.ignore_meta then return end
+    if type(raw.series) == "string" then
+        local name = util.trim(raw.series)
+        if name ~= "" then return name, raw.series_index end
+        return -- taken out of its series by hand: the title no longer counts
+    end
+    return seriesInTitle(raw.title)
+end
+
+-- Books of one series by their number in it; books without a number go last.
+local function bySeriesIndex(a, b)
+    if a.series_index and b.series_index then
+        if a.series_index ~= b.series_index then return a.series_index < b.series_index end
+    elseif a.series_index or b.series_index then
+        return a.series_index ~= nil
+    end
+    return byTitle(a, b)
+end
+
+-- A shelf where the books of every series with more than one book on the device stand together as one entry.
+local function groupSeries(shelf, series)
+    local out, entries = {}, {}
+    for _i, book in ipairs(shelf) do
+        local all = book.series and series[book.series]
+        if all and #all > 1 then
+            local entry = entries[book.series]
+            if not entry then
+                entry = { series = book.series, title = book.series, author = all[1].author, books = {},
+                    all = all, total = #all, time = 0 }
+                entries[book.series] = entry
+                table.insert(out, entry)
+            end
+            table.insert(entry.books, book)
+            entry.time = math.max(entry.time, book.time)
+        else
+            table.insert(out, book)
+        end
+    end
+    for _name, entry in pairs(entries) do
+        table.sort(entry.books, bySeriesIndex)
+        entry.file = entry.books[1].file
+        entry.count = #entry.books
+    end
+    return out
+end
+
+--- How a book's number in its series reads: 2, or 1.5.
+function Books.seriesNumber(index)
+    if not index then return end
+    if index == math.floor(index) then return tostring(math.floor(index)) end
+    return string.format("%.1f", index)
+end
+
 --- Sorts every book into reading, unread and finished. Hidden ones only count.
+-- Unread and Finished hold one entry per series (series, books, total, count) next to single books.
+-- series: every book of each series on the device, in order.
 function Books.load()
     local files, opened = findAll()
     readAllInfos(files)
-    local shelves = { reading = {}, unread = {}, finished = {}, count = #files }
+    local shelves = { reading = {}, unread = {}, finished = {}, count = #files, series = {} }
     local hidden = Hidden.all() -- by real path, as found here
     for _, f in ipairs(files) do
         if hidden[f] then goto continue end
         local status = BookList.getBookStatus(f)
         local info = Books.info(f)
-        local book = { title = info.title, author = info.author, raw = info.raw, file = f, time = opened[f] or 0 }
+        local book = { title = info.title, author = info.author, raw = info.raw, file = f, time = opened[f] or 0,
+            status = status }
+        book.series, book.series_index = seriesOf(info)
+        if book.series then
+            local all = shelves.series[book.series] or {}
+            shelves.series[book.series] = all
+            table.insert(all, book)
+        end
         if status == "complete" then
             table.insert(shelves.finished, book)
         elseif status == "new" then
@@ -244,6 +330,11 @@ function Books.load()
         if a.time == b.time then return byTitle(a, b) end
         return a.time > b.time
     end
+    for _name, all in pairs(shelves.series) do
+        table.sort(all, bySeriesIndex)
+    end
+    shelves.unread = groupSeries(shelves.unread, shelves.series)
+    shelves.finished = groupSeries(shelves.finished, shelves.series)
     table.sort(shelves.reading, byTime)
     table.sort(shelves.finished, byTime)
     table.sort(shelves.unread, byTitle)
@@ -366,6 +457,19 @@ function Books.cover(file, w, h, fade)
     return bb
 end
 
+--- The covers of a series' first three books stacked in a w by h box: book 1 in front at the bottom right,
+-- book 2 behind it, book 3 at the back. A series of two leaves the back place empty.
+-- step: how far each cover sits from the one behind it, across; down it is half as much again.
+function Books.drawStack(bb, books, x, y, w, h, step, radius)
+    local cw, ch = w - 2 * step, h - 3 * step
+    for k = 0, 2 do
+        local book = books[3 - k]
+        if book then
+            Books.drawCover(bb, book.file, x + k * step, y + math.floor(k * step * 1.5), cw, ch, radius)
+        end
+    end
+end
+
 --- Draws a book's cover, or a plate with an icon while there is none.
 function Books.drawCover(bb, file, x, y, w, h, radius, fade)
     local img, why = Books.cover(file, w, h, fade)
@@ -449,6 +553,67 @@ function Books.fetchWanted(done)
 end
 
 -- Changes -------------------------------------------------------------------
+
+--- The series a book is in and its number there, if any.
+function Books.series(file)
+    return seriesOf(Books.info(file))
+end
+
+--- Every series on the device, by name, with the numbers its books have (taken) and the highest one (last).
+function Books.seriesList()
+    local list = {}
+    for name, all in pairs(Books.load().series) do
+        local last, taken = 0, {}
+        for _i, book in ipairs(all) do
+            if book.series_index then
+                last = math.max(last, book.series_index)
+                taken[book.series_index] = true
+            end
+        end
+        table.insert(list, { name = name, last = math.max(math.floor(last), #all), taken = taken })
+    end
+    table.sort(list, function(a, b) return natural(a.name, b.name) end)
+    return list
+end
+
+--- Puts a book in a series at a number, or takes it out (name nil).
+-- Kept as KOReader's own custom metadata, so Book information shows it too.
+function Books.setSeries(file, name, index)
+    local DocSettings = require("docsettings")
+    local BookInfo = require("apps/filemanager/filemanagerbookinfo")
+    local bim = bookInfoManager()
+    local path = DocSettings:findCustomMetadataFile(file)
+    local settings = DocSettings.openSettingsFile(path)
+    if not path then
+        -- A copy of what the book itself says, as KOReader keeps it.
+        local raw = bim and bim:getBookInfo(file, false) or {}
+        local original = { pages = raw.pages }
+        for _i, key in ipairs(BookInfo.props) do original[key] = raw[key] end
+        settings:saveSetting("doc_props", original)
+    end
+    local original = settings:readSetting("doc_props") or {}
+    local custom = settings:readSetting("custom_props", {})
+    if name then
+        custom.series, custom.series_index = name, index
+    elseif original.series or seriesInTitle(original.title) then
+        custom.series, custom.series_index = "", nil -- blank hides what the book says
+    else
+        custom.series, custom.series_index = nil, nil
+    end
+    if next(custom) == nil then
+        if settings.sidecar_file then
+            os.remove(settings.sidecar_file)
+            DocSettings.removeSidecarDir(util.splitFilePathName(settings.sidecar_file))
+        end
+    else
+        settings:flushCustomMetadata(file)
+    end
+    if bim then
+        local props = BookInfo.extendProps(original, file)
+        bim:setBookInfoProperties(file, { series = props.series or false, series_index = props.series_index or false })
+    end
+    infos[file] = nil
+end
 
 --- status: "complete", or "new" for the Unread shelf; the place in the book is kept.
 function Books.setStatus(file, status)

@@ -42,10 +42,12 @@ function Library:reload()
     if self.closed then return end
     self.books = Books.load()
     self.front = math.max(1, math.min(self.front, #self.books.reading))
+    if self.series_name and not self.books.series[self.series_name] then self.series_name = nil end
     self:redraw("ui")
 end
 
 function Library:draw(bb)
+    if self.series_name then return self:drawSeries(bb) end
     local key = TABS[self.tab]
     local shelf = self.books[key]
     bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
@@ -101,7 +103,8 @@ function Library:drawShelf(bb, shelf, top, bottom)
     local text_w = math.min(self.w - px(64), px(340))
     local title_style = { style = "title", align = "center", line = 24, lines = 2 }
     local title_h = Kit.paragraphHeight(book.title, text_w, title_style)
-    local below = px(16 + 8 + 16 + 4 + 18) + title_h + (book.author and px(24) or 0)
+    local byline = self:byline(book)
+    local below = px(16 + 8 + 16 + 4 + 18) + title_h + (byline and px(24) or 0)
     -- At least 16 above the cover and below the text.
     local ch = math.min(bottom - top - below - px(2 * 16), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
     local cw = math.floor(ch * 183 / 275)
@@ -129,10 +132,10 @@ function Library:drawShelf(bb, shelf, top, bottom)
     y = y + ch + px(16)
     Kit.progress(bb, x, y, cw, px(8), book.percent)
     y = y + px(8 + 16)
-    self:hit(math.floor((self.w - text_w) / 2), y, text_w, title_h + (book.author and px(24) or 0), tap, { hold = hold })
+    self:hit(math.floor((self.w - text_w) / 2), y, text_w, title_h + (byline and px(24) or 0), tap, { hold = hold })
     y = y + Kit.paragraph(bb, book.title, math.floor((self.w - text_w) / 2), y, text_w, title_style)
-    if book.author then
-        Kit.text(bb, book.author, self.w / 2, y + px(14),
+    if byline then
+        Kit.text(bb, byline, self.w / 2, y + px(14),
             { style = "body", color = Kit.SECONDARY, align = "center", w = text_w })
         y = y + px(24)
     end
@@ -148,7 +151,8 @@ end
 function Library:redrawShelf()
     local Geom = require("ui/geometry")
     local top = px(Panel.HEADER_H)
-    self:redraw("ui", Geom:new{ x = 0, y = top, w = self.w, h = self.h - px(BAND) - top })
+    local bottom = self.series_name and self.h or self.h - px(BAND) -- a series has no tabs
+    self:redraw("ui", Geom:new{ x = 0, y = top, w = self.w, h = bottom - top })
 end
 
 function Library:step(by)
@@ -160,16 +164,36 @@ function Library:step(by)
 end
 
 function Library:bookActions(book)
+    if book.books then -- a series: opens its own screen
+        return function() self:openSeries(book.series) end, nil
+    end
     return function() Library.open(self.fm, book.file) end,
         function() BookSheet.show(self.fm, book.file, function() self:reload() end) end
+end
+
+--- The line under the title on the Reading tab: the author, and the book's place in its series.
+function Library:byline(book)
+    local all = book.series and self.books.series[book.series]
+    if not all or #all < 2 then return book.author end
+    local number = Books.seriesNumber(book.series_index)
+    local place = number and T(_("%1 %2 of %3"), book.series, number, #all) or book.series
+    if not book.author or book.author == "" then return place end
+    return T(_("%1 by %2"), place, book.author)
 end
 
 function Library:drawList(bb, shelf, top, bottom)
     local rows = {}
     for i, book in ipairs(shelf) do
         local tap, hold = self:bookActions(book)
-        rows[i] = { kind = "book", text = book.title, author = book.author, tap = tap, hold = hold,
-            cover = function(target, x, y, w, h) Books.drawCover(target, book.file, x, y, w, h, 4) end }
+        rows[i] = { kind = "book", text = book.title, author = book.author, value = book.value, count = book.count,
+            tap = tap, hold = hold,
+            cover = function(target, x, y, w, h)
+                if book.books then
+                    Books.drawStack(target, book.all, x, y, w, h, px(4), 4)
+                else
+                    Books.drawCover(target, book.file, x, y, w, h, 4)
+                end
+            end }
     end
     self.last_first = Rows.lastFirst(rows, self.w, bottom - top)
     self.first = math.min(self.first, self.last_first)
@@ -188,7 +212,12 @@ function Library:drawGrid(bb, shelf, top, bottom)
     local pad, cols = px(16), gridColumns(self.w, self.h)
     local cw = math.floor((self.w - (cols + 1) * pad) / cols)
     local ch = math.floor(cw * 1.5)
-    local cell = ch + px(8 + 20 + 20) + pad
+    -- A third line under the cover (a book's state in a series) makes every row that much taller.
+    local third = false
+    for _i, book in ipairs(shelf) do
+        if book.value then third = true break end
+    end
+    local cell = ch + px(8 + 20 + 20 + (third and 20 or 0)) + pad
     local total = math.ceil(#shelf / cols)
     local fit = math.max(1, math.floor((bottom - top) / cell))
     self.last_first = math.max(1, total - fit + 1)
@@ -202,10 +231,24 @@ function Library:drawGrid(bb, shelf, top, bottom)
             if book then
                 local x = pad + (c - 1) * (cw + pad)
                 local tap, hold = self:bookActions(book)
-                Books.drawCover(bb, book.file, x, y, cw, ch, 4)
-                Kit.text(bb, book.title, x + cw / 2, y + ch + px(18), { style = "label", align = "center", w = cw })
+                if book.books then
+                    -- A series: its covers stacked, and how many books it holds next to its name.
+                    Books.drawStack(bb, book.all, x, y, cw, ch, px(8), 4)
+                    local badge = math.max(px(20), Kit.textWidth(tostring(book.count), "caption") + px(10))
+                    local tw = math.min(Kit.textWidth(book.title, "label"), cw - badge - px(8))
+                    local tx = x + math.floor((cw - tw - px(8) - badge) / 2)
+                    Kit.text(bb, book.title, tx, y + ch + px(18), { style = "label", w = tw })
+                    Kit.count(bb, book.count, tx + tw + px(8), y + ch + px(18))
+                else
+                    Books.drawCover(bb, book.file, x, y, cw, ch, 4)
+                    Kit.text(bb, book.title, x + cw / 2, y + ch + px(18), { style = "label", align = "center", w = cw })
+                end
                 Kit.text(bb, book.author, x + cw / 2, y + ch + px(38),
                     { style = "value", align = "center", w = cw })
+                if book.value then
+                    Kit.text(bb, book.value, x + cw / 2, y + ch + px(58),
+                        { style = "value", align = "center", color = Kit.SECONDARY, w = cw })
+                end
                 self:hit(x, y, cw, math.min(cell, bottom - y), tap, { hold = hold })
             end
         end
@@ -214,12 +257,16 @@ function Library:drawGrid(bb, shelf, top, bottom)
 end
 
 function Library:onSwiped(direction, distance)
-    if TABS[self.tab] == "reading" then
+    if self.series_name and direction == "east" then
+        self:back()
+        return
+    end
+    if not self.series_name and TABS[self.tab] == "reading" then
         if direction == "west" or direction == "north" then self:step(1)
         elseif direction == "east" or direction == "south" then self:step(-1) end
         return
     end
-    if #self.books[TABS[self.tab]] == 0 then return end
+    if #self:entries() == 0 then return end
     local n = self.shown
     if distance > 0 then n = math.min(math.max(math.floor(distance / self.row_h), 1), math.max(self.shown, 1)) end
     local first = self.first
@@ -228,6 +275,50 @@ function Library:onSwiped(direction, distance)
     if first ~= self.first then
         self.first = first
         self:redrawShelf()
+    end
+end
+
+-- What the screen lists: the series that is open, or the shelf of the tab.
+function Library:entries()
+    if self.series_name then return self:seriesBooks() end
+    return self.books[TABS[self.tab]]
+end
+
+--- Shows every book of a series on the device, in order, with how far along each is.
+function Library:openSeries(name)
+    self.series_name, self.series_first, self.first = name, self.first, 1
+    self:redraw("ui")
+end
+
+-- The open series' books, each with its status as the line under it.
+function Library:seriesBooks()
+    local books = {}
+    for i, book in ipairs(self.books.series[self.series_name] or {}) do
+        local value = _("Unread")
+        if book.status == "complete" then
+            value = _("Finished")
+        elseif book.status ~= "new" then
+            value = T(_("%1%"), math.floor((book.percent or 0) * 100 + 0.5))
+        end
+        books[i] = { title = book.title, author = book.author, file = book.file, value = value }
+    end
+    return books
+end
+
+function Library:drawSeries(bb)
+    local books = self:seriesBooks()
+    bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
+    self:drawStatusRow(bb)
+    self:drawHeader(bb, {
+        title = self.series_name,
+        value = T(_("%1 books"), #books),
+        left = { "chevron-left", function() self:back() end },
+    })
+    local top = px(Panel.HEADER_H)
+    if G_reader_settings:readSetting("kaft_library_view") == "grid" then
+        self:drawGrid(bb, books, top, self.h)
+    else
+        self:drawList(bb, books, top, self.h)
     end
 end
 
@@ -261,7 +352,10 @@ end
 
 -- Home has nowhere to go back to.
 function Library:back()
-    if self.tab ~= 1 then
+    if self.series_name then
+        self.series_name, self.first = nil, self.series_first or 1
+        self:redraw("ui")
+    elseif self.tab ~= 1 then
         self.tab, self.first = 1, 1
         self:redraw("ui")
     end

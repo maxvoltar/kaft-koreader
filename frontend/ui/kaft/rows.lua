@@ -3,6 +3,7 @@ List rows shared by Kaft's sheets and full screens.
 
 A row is a table:
   text, value, desc            label, text at the right, smaller lines below
+  author, cover                a book: second line and cover drawing (kind = "book")
   icon, color                  24 px icon before the label and its gray
   child, radio (bool)          indented option, choice in a set
   toggle (bool)                on/off switch at the right
@@ -189,6 +190,18 @@ function Rows.draw(panel, bb, row, y, opts)
     if row.kind == "book" then
         row.cover(bb, pad, y + px(14), px(32), px(48))
         x = px(60)
+        if row.count then
+            -- In a 24 box at the end of the title line, like a trailing icon.
+            local title_cy = row.author and row.author ~= "" and cy - px(10) or cy
+            local badge = math.max(px(20), Kit.textWidth(tostring(row.count), "caption") + px(10))
+            Kit.count(bb, row.count, right - px(2) - badge, title_cy)
+            right = right - math.max(px(24), badge + px(4)) - px(12)
+        elseif row.value and row.value ~= "" then
+            -- Next to the title: the title keeps most of the width.
+            local label_w = math.min(Kit.textWidth(row.text), math.floor((right - x) * 0.65))
+            right = right - Kit.text(bb, row.value, right, row.author and row.author ~= "" and cy - px(10) or cy,
+                { style = "value", align = "right", color = Kit.SECONDARY, w = right - x - label_w - px(8) }) - px(8)
+        end
         local tw = right - x
         if row.author and row.author ~= "" then
             Kit.text(bb, row.text, x, cy - px(10), { w = tw })
