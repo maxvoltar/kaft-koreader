@@ -62,6 +62,9 @@ local UIManager = {
 function UIManager:init()
     self.event_handlers = {
         __default__ = function(input_event)
+            -- Kaft: the edge swipes work on every screen, so they go before the widgets.
+            if input_event.handler == "onGesture"
+                    and require("ui/kaft/edgeswipe").handle(input_event.args[1]) then return end
             self:sendEvent(input_event)
         end,
         SaveState = function()

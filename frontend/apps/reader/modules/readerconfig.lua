@@ -77,56 +77,6 @@ function ReaderConfig:initGesListener()
             },
             handler = function() return self:onTapShowConfigMenu() end,
         },
-        {
-            id = "readerconfigmenu_swipe",
-            ges = "swipe",
-            screen_zone = {
-                ratio_x = DTAP_ZONE_CONFIG.x, ratio_y = DTAP_ZONE_CONFIG.y,
-                ratio_w = DTAP_ZONE_CONFIG.w, ratio_h = DTAP_ZONE_CONFIG.h,
-            },
-            overrides = {
-                "rolling_swipe",
-                "paging_swipe",
-            },
-            handler = function(ges) return self:onSwipeShowConfigMenu(ges) end,
-        },
-        {
-            id = "readerconfigmenu_ext_swipe",
-            ges = "swipe",
-            screen_zone = {
-                ratio_x = DTAP_ZONE_CONFIG_EXT.x, ratio_y = DTAP_ZONE_CONFIG_EXT.y,
-                ratio_w = DTAP_ZONE_CONFIG_EXT.w, ratio_h = DTAP_ZONE_CONFIG_EXT.h,
-            },
-            overrides = {
-                "readerconfigmenu_swipe",
-            },
-            handler = function(ges) return self:onSwipeShowConfigMenu(ges) end,
-        },
-        {
-            id = "readerconfigmenu_pan",
-            ges = "pan",
-            screen_zone = {
-                ratio_x = DTAP_ZONE_CONFIG.x, ratio_y = DTAP_ZONE_CONFIG.y,
-                ratio_w = DTAP_ZONE_CONFIG.w, ratio_h = DTAP_ZONE_CONFIG.h,
-            },
-            overrides = {
-                "rolling_pan",
-                "paging_pan",
-            },
-            handler = function(ges) return self:onSwipeShowConfigMenu(ges) end,
-        },
-        {
-            id = "readerconfigmenu_ext_pan",
-            ges = "pan",
-            screen_zone = {
-                ratio_x = DTAP_ZONE_CONFIG_EXT.x, ratio_y = DTAP_ZONE_CONFIG_EXT.y,
-                ratio_w = DTAP_ZONE_CONFIG_EXT.w, ratio_h = DTAP_ZONE_CONFIG_EXT.h,
-            },
-            overrides = {
-                "readerconfigmenu_pan",
-            },
-            handler = function(ges) return self:onSwipeShowConfigMenu(ges) end,
-        },
     })
 end
 
@@ -153,13 +103,6 @@ end
 function ReaderConfig:onTapShowConfigMenu()
     -- Kaft: taps at the bottom of the page turn pages, as on the rest of it.
     return false
-end
-
-function ReaderConfig:onSwipeShowConfigMenu(ges)
-    if self.activation_menu ~= "tap" and ges.direction == "north" then
-        self.ui:handleEvent(Event:new("HandledAsSwipe")) -- cancel any pan scroll made
-        return self.ui.menu:onShowKaftMenu()
-    end
 end
 
 -- For some reason, things are fine and dandy without any of this for rotations, but we need it for actual resizes...
