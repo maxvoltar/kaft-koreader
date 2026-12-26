@@ -14,7 +14,6 @@ local px = Kit.px
 local Picker = Panel:extend{
     name = "kaft_picker",
     alpha = 0.99, -- what is below is repainted first, so the veil never adds up
-    dims_page = true, -- see UIManager:close
     title = nil,
     subtitle = nil,
     text = nil,

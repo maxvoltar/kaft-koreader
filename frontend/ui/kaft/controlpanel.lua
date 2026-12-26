@@ -19,7 +19,6 @@ local px = Kit.px
 local ControlPanel = Panel:extend{
     name = "kaft_control_panel",
     alpha = 0.99,
-    dims_page = true, -- see UIManager:close
     hides_overlays = true, -- a menu or sheet it opens over is back when it closes, see UIManager:_repaint
 }
 

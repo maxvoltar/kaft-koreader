@@ -34,7 +34,6 @@ local px = Kit.px
 local ReaderMenu = Panel:extend{
     name = "kaft_reader_menu",
     alpha = 0.99,
-    dims_page = true, -- see UIManager:close
     ui = nil,
 }
 
