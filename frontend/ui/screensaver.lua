@@ -715,6 +715,14 @@ function Screensaver:show()
 
         UIManager:show(self.screensaver_widget, "full")
         if self.clock then self.clock:start(self.screensaver_widget) end
+        -- Kaft: what is drawn stays inside the screen offset, but a dark background goes on to the edges.
+        -- They are white otherwise (black in night mode, which the clock's own colors don't follow).
+        local dark_edges = background == Blitbuffer.COLOR_BLACK
+        if self.clock then dark_edges = self.clock.dark ~= (Screen.night_mode == true) end
+        if dark_edges then
+            self.dark_edges = true
+            require("ui/kaft/insets").fillEdges(Blitbuffer.COLOR_BLACK)
+        end
         local extra_flash_count = G_reader_settings:readSetting("screensaver_extra_flash_count", 0)
         if extra_flash_count > 0 then
             local delay_ms = G_reader_settings:readSetting("screensaver_extra_flash_delay", 1000)
@@ -819,6 +827,10 @@ function Screensaver:cleanup()
     self.image = nil
     self.image_file = nil
 
+    if self.dark_edges then
+        self.dark_edges = nil
+        require("ui/kaft/insets").fillEdges(Blitbuffer.COLOR_WHITE)
+    end
     if self.clock then
         self.clock:free()
         self.clock = nil
