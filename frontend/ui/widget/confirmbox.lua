@@ -18,13 +18,14 @@ if the resulting phrase would be longer than three words.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
-local ButtonTable = require("ui/widget/buttontable")
 local Device = require("device")
 local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local Kit = require("ui/kaft/kit")
+local Pills = require("ui/kaft/pills")
 local Sheet = require("ui/kaft/sheet")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -39,7 +40,7 @@ local ConfirmBox = InputContainer:extend{
     modal = true,
     keep_dialog_open = false,
     text = _("no text"),
-    face = Font:getFace("infofont"),
+    face = Kit.face("value"), -- the body text of Kaft's sheets
     icon = "notice-question",
     ok_text = _("OK"),
     cancel_text = _("Cancel"),
@@ -133,26 +134,23 @@ function ConfirmBox:init()
         table.insert(buttons, cancel)
     end
 
-    local button_table = ButtonTable:new{
+    local button_table = Pills:new{
         width = self.text_widget_width,
         buttons = buttons,
-        zero_sep = true,
-        show_parent = self,
     }
 
     local frame = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
         radius = Size.radius.window,
-        padding = self.padding,
+        padding = 0,
         VerticalGroup:new{
             align = "center",
             self.text_group,
-            -- Add same vertical space after than before content
-            VerticalSpan:new{ width = self.margin + self.padding },
+            VerticalSpan:new{ width = Kit.px(16) },
             button_table,
         }
     }
-    Sheet.wrap(self, frame, { veil = true, pad = Size.padding.large })
+    Sheet.wrap(self, frame, { veil = true, pad = Kit.px(16) })
 
     -- Reduce font size until widget fit screen height if needed
     local cur_size = frame:getSize()

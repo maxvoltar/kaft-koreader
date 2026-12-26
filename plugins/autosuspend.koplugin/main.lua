@@ -550,29 +550,45 @@ end
 
 function AutoSuspend:addToMainMenu(menu_items)
     -- Device:canSuspend() check elided because it's a plugin requirement
+    -- Kaft: Time to sleep, a list of common times and Never, as on CrossPoint.
+    local function minutesText(seconds)
+        if not seconds or seconds <= 0 then return _("Never") end
+        return T(_("%1 min"), math.floor(seconds / 60 + 0.5))
+    end
     menu_items.autosuspend = {
         sorting_hint = "device",
-        checked_func = function()
-            return self:_enabled()
-        end,
         text_func = function()
-            if self.auto_suspend_timeout_seconds and self.auto_suspend_timeout_seconds > 0 then
-                local time_string = datetime.secondsToClockDuration("letters",
-                    self.auto_suspend_timeout_seconds, true, true)
-                return T(_("Autosuspend timeout: %1"), time_string)
-            else
-                return _("Autosuspend timeout")
-            end
+            return T(_("Time to sleep: %1"), minutesText(self.auto_suspend_timeout_seconds))
         end,
         keep_menu_open = true,
         callback = function(touchmenu_instance)
-            -- 60 sec (1') is the minimum and 24*3600 sec (1day) is the maximum suspend time.
-            -- A suspend time of one day seems to be excessive.
-            -- But it might make sense for battery testing.
-            self:pickTimeoutValue(touchmenu_instance,
-                _("Timeout for autosuspend"), _("Enter time in hours and minutes."),
-                "auto_suspend_timeout_seconds", default_auto_suspend_timeout_seconds,
-                {60, 24*3600}, 1)
+            local Picker = require("ui/kaft/picker")
+            local saved = self.auto_suspend_timeout_seconds or -1
+            local choices = { 60, 2*60, 5*60, 10*60, 15*60, 20*60, 30*60 }
+            if saved > 0 then
+                local known = false
+                for _i, s in ipairs(choices) do if s == saved then known = true end end
+                if not known then
+                    table.insert(choices, saved)
+                    table.sort(choices)
+                end
+            end
+            table.insert(choices, -1)
+            local options = {}
+            for _i, seconds in ipairs(choices) do
+                table.insert(options, {
+                    text = minutesText(seconds),
+                    current = seconds == saved or (seconds < 0 and saved <= 0),
+                    tap = function()
+                        self.auto_suspend_timeout_seconds = seconds
+                        G_reader_settings:saveSetting("auto_suspend_timeout_seconds", seconds)
+                        self:_unschedule()
+                        self:_start()
+                        if touchmenu_instance then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end
+            Picker.show{ title = _("Time to sleep"), options = options }
         end,
     }
     if Device:canPowerOff() then

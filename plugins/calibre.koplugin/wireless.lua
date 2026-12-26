@@ -289,14 +289,14 @@ function CalibreWireless:connect()
         ok = true
     else
         logger.info("calibre: searching for a server")
-        Trapper:info(_("Searching for a calibre server… (tap to cancel)"))
+        Trapper:info(_("Looking for Calibre on your Wi-Fi. Tap to stop."))
         ok, host, port = Trapper:dismissableRunInSubprocess(find_calibre_server)
         if not ok then
             -- Canceled.
             return
         end
         if not host or not port then
-            Trapper:info(_("Couldn't discover a calibre instance on the local network"))
+            Trapper:info(_("Calibre isn't on this Wi-Fi. Start Calibre's wireless connection on your computer, then try again."))
             return
         end
         address_type = "discovered"
@@ -319,7 +319,7 @@ function CalibreWireless:connect()
         -- Start connection.
         logger.info(string.format("calibre: connecting to %s:%s (%s)", host, port, address_type))
         -- @translators %1: address (host:port), %2: address type (discovered, specified, unavailable)
-        Trapper:info(T(_("Connecting to calibre server at %1 (%2, tap to cancel)"), server_info, _(address_type)))
+        Trapper:info(_("Connecting to Calibre. Tap to stop."))
         self.re = re
         self.invalid_password = false
         self.disconnected_by_server = false
