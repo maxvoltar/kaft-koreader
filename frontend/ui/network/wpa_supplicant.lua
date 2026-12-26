@@ -122,7 +122,7 @@ function WpaSupplicant:authenticateNetwork(network)
     local cnt = 0
     local failure_cnt = 0
     local max_retry = 30
-    local info = Notification:new{ text = _("Authenticating…"), working = true, timeout = false }
+    local info = Notification:new{ text = _("Connecting to Wi-Fi"), working = true, timeout = false }
     local success = false
     local msg = _("Authenticated")
     UIManager:show(info)

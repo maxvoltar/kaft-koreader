@@ -68,7 +68,7 @@ local band = bit.band
 
 local function obtainIP()
     --- @todo check for DHCP result
-    local info = Notification:new{ text = _("Obtaining IP address…"), working = true, timeout = false }
+    local info = Notification:new{ text = _("Connecting to Wi-Fi"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
     NetworkMgr:obtainIP()

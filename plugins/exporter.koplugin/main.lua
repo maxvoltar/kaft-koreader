@@ -275,7 +275,7 @@ function Exporter:exportClippings(clippings)
         end)
 
         UIManager:show(InfoMessage:new{
-            text = _("Exporting may take several seconds…"),
+            text = _("Exporting your notes"),
             timeout = 1,
         })
     end

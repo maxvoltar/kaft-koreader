@@ -121,7 +121,7 @@ end
 
 function OPDSBrowser:showLoadingNotification()
     if not self.settings.no_loading_notification then -- the setting not in UI
-        local info = Notification:new{ text = _("Loading…") }
+        local info = Notification:new{ text = _("Getting the list") }
         UIManager:show(info)
         UIManager:forceRePaint()
         UIManager:close(info)

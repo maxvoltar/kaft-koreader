@@ -26,6 +26,11 @@ function StatusLine.header()
     return StatusLine.place(side, pad, w - 2 * side, pad, w - 2 * pad)
 end
 
+--- Waiting messages have no ellipsis, in any language: "Searching… (tap to cancel)" is "Searching (tap to cancel)".
+function StatusLine.clean(text)
+    return (tostring(text):gsub("%s*…%s*$", ""):gsub("%s*%.%.%.%s*$", ""):gsub("%s*…(%s*%()", "%1"))
+end
+
 --- Where a message goes now.
 function StatusLine.slot()
     local top

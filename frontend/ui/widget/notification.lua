@@ -93,7 +93,7 @@ function Notification:init()
         end
     end
 
-    self.text = tostring(self.text):gsub("%s*\n%s*", " ")
+    self.text = StatusLine.clean(self.text):gsub("%s*\n%s*", " ")
     local slot = StatusLine.slot()
     local fits = Kit.textWidth(self.text, "caption") <= slot.w
     self.dimen = Geom:new{

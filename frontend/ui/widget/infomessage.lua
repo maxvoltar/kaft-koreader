@@ -85,6 +85,7 @@ local InfoMessage = InputContainer:extend{
 }
 
 function InfoMessage:init()
+    self.text = require("ui/kaft/statusline").clean(self.text)
     if not self.face then
         if self.floating or self.monospace_font then
             self.face = Font:getFace(self.monospace_font and "infont" or "infofont")

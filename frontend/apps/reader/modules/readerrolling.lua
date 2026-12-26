@@ -1599,7 +1599,7 @@ Note that %1 (out of %2) xpaths from your bookmarks and highlights have been nor
                     -- highlights from the migrated xpointers, that would
                     -- not be found in the document...
 local Notification = require("ui/widget/notification")
-                    local infomsg = Notification:new{ text = _("Upgrading and reloading book…"), working = true, timeout = false }
+                    local infomsg = Notification:new{ text = _("Opening this book again"), working = true, timeout = false }
                     UIManager:show(infomsg)
                     -- Let this message be shown
                     UIManager:scheduleIn(2, function ()

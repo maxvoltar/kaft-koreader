@@ -527,7 +527,7 @@ function KOSync:login(menu)
                                 self:doLogin(username, password, menu)
                             end)
                             UIManager:show(InfoMessage:new{
-                                text = _("Logging in. Please wait…"),
+                                text = _("Signing in"),
                                 timeout = 1,
                             })
                         end
@@ -550,7 +550,7 @@ function KOSync:login(menu)
                                 self:doRegister(username, password, menu)
                             end)
                             UIManager:show(InfoMessage:new{
-                                text = _("Registering. Please wait…"),
+                                text = _("Making your account"),
                                 timeout = 1,
                             })
                         end

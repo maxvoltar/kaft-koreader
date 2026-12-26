@@ -812,7 +812,7 @@ function NetworkMgr:goOnlineToRun(callback)
             if info then
                 UIManager:close(info)
             end
-            info = Notification:new{ text = _("Waiting for network connectivity…"), working = true, timeout = false }
+            info = Notification:new{ text = _("Connecting to Wi-Fi"), working = true, timeout = false }
             UIManager:show(info)
             UIManager:forceRePaint()
         end
@@ -1118,7 +1118,7 @@ function NetworkMgr:getMenuTable(common_settings)
 end
 
 function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
-    local info = Notification:new{ text = _("Scanning for networks…"), working = true, timeout = false }
+    local info = Notification:new{ text = _("Finding Wi-Fi"), working = true, timeout = false }
     UIManager:show(info)
     UIManager:forceRePaint()
 
