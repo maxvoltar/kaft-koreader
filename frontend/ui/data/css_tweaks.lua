@@ -28,6 +28,23 @@ DEFAULT_GLOBAL_STYLE_TWEAKS["footnote-inpage_epub"] = true
 DEFAULT_GLOBAL_STYLE_TWEAKS["footnote-inpage_fb2"] = true
 DEFAULT_GLOBAL_STYLE_TWEAKS["inpage_footnote_font-size_smaller"] = true
 
+local function indentTweak(steps)
+    return {
+        id = "paragraph_indent_" .. steps,
+        title = T(_("Paragraph indentation: %1"), steps),
+        priority = 2, -- so it can override 'paragraph_indent'
+        css = string.format("p { text-indent: %.1fem !important; }", steps * 0.3),
+    }
+end
+
+local function letterTweak(steps)
+    return {
+        id = "letter_spacing_" .. steps,
+        title = T(_("Letter spacing: %1"), steps),
+        css = string.format("* { letter-spacing: %.2fem !important; }", steps * 0.03),
+    }
+end
+
 local CssTweaks = {
     DEFAULT_GLOBAL_STYLE_TWEAKS = DEFAULT_GLOBAL_STYLE_TWEAKS,
     {
@@ -249,6 +266,14 @@ DocFragment {
                 title = _("Left align most text"),
                 description = _("Enforce left alignment of text in common text elements."),
                 css = [[body, p, li { text-align: left !important; }]],
+                priority = 2, -- so it overrides the justify below
+            },
+            {
+                id = "text_align_most_center",
+                conflicts_with = { "text_align_most_left", "text_align_most_justify", "text_align_most_right" },
+                title = _("Center most text"),
+                description = _("Enforce centered text in common text elements."),
+                css = [[body, p, li { text-align: center !important; }]],
                 priority = 2, -- so it overrides the justify below
             },
             {
@@ -549,6 +574,8 @@ p { text-indent: 1.2em !important; }
 body, h1, h2, h3, h4, h5, h6, div, li, td, th { text-indent: 0 !important; }
                 ]],
             },
+            -- Kaft's five steps, each about the width of a space, as on CrossPoint.
+            indentTweak(1), indentTweak(2), indentTweak(3), indentTweak(4), indentTweak(5),
             {
                 id = "paragraph_first_no_indent",
                 title = _("No indentation on first paragraph"),
@@ -563,6 +590,10 @@ body, h1, h2, h3, h4, h5, h6, div, li, td, th { text-indent: 0 !important; }
                 priority = 2, -- so it can override 'paragraph_indent'
                 css = [[p + p { text-indent: 0 !important; }]],
             },
+        },
+        {
+            title = _("Letter spacing"),
+            letterTweak(-2), letterTweak(-1), letterTweak(1), letterTweak(2),
         },
         {
             title = _("Spacing between paragraphs"),

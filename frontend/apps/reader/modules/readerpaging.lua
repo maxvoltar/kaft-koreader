@@ -4,6 +4,7 @@ local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Math = require("optmath")
+local PageTurning = require("ui/kaft/pageturning")
 local UIManager = require("ui/uimanager")
 local bit = require("bit")
 local logger = require("logger")
@@ -112,9 +113,8 @@ function ReaderPaging:setupTouchZones()
             ges = "tap",
             screen_zone = forward_zone,
             handler = function()
-                if G_reader_settings:nilOrFalse("page_turns_disable_tap") then
-                    return self:onGotoViewRel(1)
-                end
+                local rel = PageTurning.tap(1)
+                if rel then return self:onGotoViewRel(rel) end
             end,
         },
         {
@@ -122,9 +122,8 @@ function ReaderPaging:setupTouchZones()
             ges = "tap",
             screen_zone = backward_zone,
             handler = function()
-                if G_reader_settings:nilOrFalse("page_turns_disable_tap") then
-                    return self:onGotoViewRel(-1)
-                end
+                local rel = PageTurning.tap(-1)
+                if rel then return self:onGotoViewRel(rel) end
             end,
         },
         {
@@ -382,21 +381,15 @@ function ReaderPaging:onSwipe(_, ges)
         self:_gotoPage(self.original_page)
         return true
     elseif direction == "west" then
-        if G_reader_settings:nilOrFalse("page_turns_disable_swipe") then
-            if self.view.inverse_reading_order then
-                self:onGotoViewRel(-1)
-            else
-                self:onGotoViewRel(1)
-            end
+        local rel = self.view.inverse_reading_order and -1 or 1
+        if PageTurning.allowsSwipe(rel) then
+            self:onGotoViewRel(rel)
             return true
         end
     elseif direction == "east" then
-        if G_reader_settings:nilOrFalse("page_turns_disable_swipe") then
-            if self.view.inverse_reading_order then
-                self:onGotoViewRel(1)
-            else
-                self:onGotoViewRel(-1)
-            end
+        local rel = self.view.inverse_reading_order and 1 or -1
+        if PageTurning.allowsSwipe(rel) then
+            self:onGotoViewRel(rel)
             return true
         end
     end

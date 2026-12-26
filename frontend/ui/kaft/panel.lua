@@ -235,7 +235,7 @@ function Panel:drawHeader(bb, opts)
     end
 end
 
---- Three way switch and the like: outer corners round, 2 px gaps.
+--- Three way switch and the like: outer corners round, 2 px gaps. A label can be { icon = name }.
 function Panel:drawSegments(bb, x, y, w, labels, current, fn)
     local gap, h, n = px(2), px(40), #labels
     for i, label in ipairs(labels) do
@@ -244,18 +244,22 @@ function Panel:drawSegments(bb, x, y, w, labels, current, fn)
         local on = i == current
         local side = n == 1 and nil or i == 1 and "left" or i == n and "right" or "none"
         Kit.plate(bb, x0, y, x1 - x0, h, 8, on and Kit.INK or Kit.PLATE, side)
-        Kit.text(bb, label, (x0 + x1) / 2, y + h / 2,
-            { style = "tile", color = on and Kit.PAPER or Kit.INK, align = "center", w = x1 - x0 - px(8) })
+        local color, mid = on and Kit.PAPER or Kit.INK, math.floor((x0 + x1) / 2)
+        if type(label) == "table" then
+            Kit.icon(bb, label.icon, mid - px(12), y + px(8), 24, color)
+        else
+            Kit.text(bb, label, mid, y + h / 2, { style = "tile", color = color, align = "center", w = x1 - x0 - px(8) })
+        end
         self:hit(x0, y, x1 - x0 + gap, h, function() fn(i) end)
     end
 end
 
---- "chevron, N of M, chevron"
-function Panel:drawPager(bb, y, page, pages, go)
+--- "chevron, N of M, chevron", centred, or ending at `right`. Returns its left side.
+function Panel:drawPager(bb, y, page, pages, go, right)
     local box, cy = px(40), y + px(20)
     local label = string.format("%d of %d", page, pages)
     local half = math.floor(Kit.textWidth(label, "tile") / 2) + px(4)
-    local mid = math.floor(self.w / 2)
+    local mid = right and right - half - box or math.floor(self.w / 2)
     Kit.text(bb, label, mid, cy, { style = "tile", align = "center" })
     for side, icon in pairs({ [-1] = "chevron-left", [1] = "chevron-right" }) do
         local x = side < 0 and mid - half - box or mid + half
@@ -264,6 +268,7 @@ function Panel:drawPager(bb, y, page, pages, go)
         Kit.icon(bb, icon, x + px(8), y + px(8), 24, not ok and Kit.DIVIDER or nil)
         if ok then self:hit(x - px(12), y, box + px(12), box, function() go(target) end) end
     end
+    return mid - half - box
 end
 
 --- Where you are: folder names with a triangle between them, each one to tap. Long paths lose

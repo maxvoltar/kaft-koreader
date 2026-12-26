@@ -16,7 +16,8 @@ local px = Kit.px
 local StatusBar = Widget:extend{
     footer = nil,
     MARGIN = px(8), -- above and below
-    defaults = { battery = true, clock = true, title = "book", pages = true, percent = false, bar = "book", marks = true, thickness = 4 },
+    -- pages: "off", "chapter" or "book"; clock: "left", "right" or "off"
+    defaults = { battery = true, clock = "left", title = "book", pages = "book", percent = false, bar = "book", marks = true, thickness = 4 },
 }
 
 function StatusBar.settings()
@@ -24,11 +25,14 @@ function StatusBar.settings()
     for key, value in pairs(StatusBar.defaults) do
         if s[key] == nil then s[key] = value end
     end
+    -- These two were switches before.
+    if type(s.clock) == "boolean" then s.clock = s.clock and "left" or "off" end
+    if type(s.pages) == "boolean" then s.pages = s.pages and "book" or "off" end
     return s
 end
 
 function StatusBar:hasText(s)
-    return s.battery or s.clock or s.title ~= "off" or s.pages or s.percent
+    return s.battery or s.clock ~= "off" or s.title ~= "off" or s.pages ~= "off" or s.percent
 end
 
 function StatusBar:getSize()
@@ -40,6 +44,12 @@ function StatusBar:getSize()
     if text and bar then h = h + px(6) end
     if h > 0 then h = h + 2 * StatusBar.MARGIN end
     return Geom:new{ w = Screen:getWidth(), h = h }
+end
+
+--- The page's number in its chapter, and how many pages the chapter has.
+function StatusBar.chapterPage(ui, pageno)
+    local pages = ui.toc:getChapterPageCount(pageno) or ui.document:getPageCount()
+    return (ui.toc:getChapterPagesDone(pageno) or pageno - 1) + 1, pages
 end
 
 -- Where the chapters start, as fractions of the book.
@@ -77,12 +87,14 @@ function StatusBar:paintTo(bb, x, y)
             end
             left = left + gap
         end
-        if s.clock then
-            left = left + Kit.text(bb, datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
-                left, cy, style) + gap
+        local clock = datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock"))
+        if s.clock == "left" then
+            left = left + Kit.text(bb, clock, left, cy, style) + gap
         end
-        if s.pages and footer.pageno and footer.pages then
-            for _i, part in ipairs({ { footer.pages }, { " / ", Kit.SECONDARY }, { footer.pageno } }) do
+        if s.pages ~= "off" and footer.pageno and footer.pages then
+            local page, pages = footer.pageno, footer.pages
+            if s.pages == "chapter" then page, pages = StatusBar.chapterPage(footer.ui, page) end
+            for _i, part in ipairs({ { pages }, { " / ", Kit.SECONDARY }, { page } }) do
                 right = right - Kit.text(bb, tostring(part[1]), right, cy,
                     { style = "caption", color = part[2], align = "right" })
             end
@@ -91,6 +103,9 @@ function StatusBar:paintTo(bb, x, y)
         if s.percent and footer.pageno and footer.pages then
             right = right - Kit.text(bb, math.floor(footer:getBookProgress() * 100 + 0.5) .. "%", right, cy,
                 { style = "caption", align = "right" }) - gap
+        end
+        if s.clock == "right" then
+            right = right - Kit.text(bb, clock, right, cy, { style = "caption", align = "right" }) - gap
         end
         local title
         if s.title == "book" then

@@ -1302,7 +1302,8 @@ function ReaderHighlight:showChooseHighlightDialog(highlights)
 end
 
 -- Kaft: tapping a clipping opens a sheet with its note, Add or Edit note, and Delete.
-function ReaderHighlight:showHighlightNoteOrDialog(index)
+-- changed() runs after it was deleted.
+function ReaderHighlight:showHighlightNoteOrDialog(index, changed)
     local Picker = require("ui/kaft/picker")
     local anno = self.ui.annotation.annotations[index]
     local note = anno.note and anno.note ~= "" and anno.note or nil
@@ -1316,6 +1317,7 @@ function ReaderHighlight:showHighlightNoteOrDialog(index)
             { text = _("Delete"), icon = "trash", tap = function()
                 Picker.confirm(_("Delete this clipping?"), nil, _("Delete"), function()
                     self:deleteHighlight(index)
+                    if changed then changed() end
                 end, "trash")
             end },
         },

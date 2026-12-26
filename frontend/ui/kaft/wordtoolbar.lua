@@ -226,9 +226,9 @@ function WordToolbar:tiles()
     return {
         { icon = "online", text = _("Translate"), tap = function() h:translate() end },
         { icon = "qr-code", text = _("QR code"), tap = function() self:showQR() end },
-        { icon = "clippings", text = _("Highlight"), tap = function() h:showHighlightPrompt() end },
+        { icon = "clippings", text = _("Add clipping"), tap = function() h:showHighlightPrompt() end },
         { icon = "note", text = _("Add note"), tap = function() h:addNote() end },
-        { icon = "book", text = _("Dictionary"), tap = function()
+        { icon = "book", text = _("Look up"), tap = function()
             h:lookupDict()
             h:onClose(true) -- the dictionary clears the selection when it closes
         end },

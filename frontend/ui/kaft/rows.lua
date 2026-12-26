@@ -11,6 +11,8 @@ A row is a table:
   arrow (bool)                 triangle at the right: opens a folder
   ink, caret (bool)            label gray (a placeholder), typing caret after the label
   disabled, tap, hold
+  labels, caption              kind = "segments": labels or icons, and a line below
+  tiles, cols                  kind = "tiles": how many next to each other (all of them if not given)
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
 
@@ -41,10 +43,14 @@ end
 function Rows.height(row, w)
     if row.kind == "heading" then return px(32) end
     if row.kind == "slider" then return px(65) end
-    if row.kind == "segments" or row.kind == "button" then return px(72) end
+    if row.kind == "segments" then return px(row.caption and 108 or 72) end
+    if row.kind == "button" then return px(72) end
     if row.kind == "book" then return px(77) end
     if row.kind == "keypad" then return px(FIELD_H) + px(KEYS_H) end
-    if row.kind == "tiles" then return px(98 + 2 * PAD) + px(1) end
+    if row.kind == "tiles" then
+        local lines = row.cols and math.ceil(#row.tiles / row.cols) or 1
+        return px(98 * lines + 8 * (lines - 1) + 2 * PAD) + px(1)
+    end
     if row.kind == "note" then
         return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL)
             + (row.joined and 0 or px(16)) + (row.continues and 0 or px(17))
@@ -162,10 +168,10 @@ function Rows.draw(panel, bb, row, y, opts)
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
         return h
     elseif row.kind == "tiles" then
-        local gap, n = px(8), #row.tiles
+        local gap, n = px(8), row.cols or #row.tiles
         local tw = math.floor((w - 2 * pad - (n - 1) * gap) / n)
         for i, tile in ipairs(row.tiles) do
-            panel:drawTile(bb, pad + (i - 1) * (tw + gap), y + pad, tw, px(98), tile)
+            panel:drawTile(bb, pad + (i - 1) % n * (tw + gap), y + pad + math.floor((i - 1) / n) * px(98 + 8), tw, px(98), tile)
         end
         if divider then Kit.divider(bb, 0, y + body, w) end
         return h
@@ -174,11 +180,17 @@ function Rows.draw(panel, bb, row, y, opts)
         return h
     elseif row.kind == "segments" then
         panel:drawSegments(bb, pad, y + px(16), w - 2 * pad, row.labels, row.current, row.set)
+        if row.caption then
+            Kit.text(bb, row.caption, w / 2, y + px(82), { style = "label", color = Kit.SECONDARY, align = "center", w = w - 2 * pad })
+        end
         return h
     elseif row.kind == "button" then
         Kit.plate(bb, pad, y + px(16), w - 2 * pad, px(40), 8, row.strong and Kit.INK or Kit.PLATE)
-        Kit.text(bb, row.text, w / 2, y + px(36), { style = "tile", align = "center",
-            color = row.strong and Kit.PAPER or row.disabled and Kit.TERTIARY or Kit.INK })
+        local color = row.strong and Kit.PAPER or row.disabled and Kit.TERTIARY or Kit.INK
+        local icon_w = row.icon and px(24 + 8) or 0
+        local x = math.floor((w - Kit.textWidth(row.text, "tile") - icon_w) / 2)
+        if row.icon then Kit.icon(bb, row.icon, x, y + px(24), 24, color) end
+        Kit.text(bb, row.text, x + icon_w, y + px(36), { style = "tile", color = color })
         if not row.disabled then panel:hit(pad, y + px(16), w - 2 * pad, px(40), row.tap) end
         return h
     end
@@ -257,8 +269,7 @@ function Rows.draw(panel, bb, row, y, opts)
     return h
 end
 
---- Splits rows over pages of `room` px. Returns a list of {first, last}.
-function Rows.paginate(rows, w, room)
+local function split(rows, w, room)
     local pages, first, used = {}, 1, 0
     for i, row in ipairs(rows) do
         local h = Rows.height(row, w)
@@ -270,6 +281,21 @@ function Rows.paginate(rows, w, room)
     end
     table.insert(pages, { first, #rows })
     return pages
+end
+
+--- Splits rows over the fewest pages of at most `room` px, as evenly filled as they go.
+-- Returns a list of {first, last}.
+function Rows.paginate(rows, w, room)
+    local pages = split(rows, w, room)
+    if #pages == 1 then return pages end
+    local low, high = 1, room
+    for _i, row in ipairs(rows) do low = math.max(low, Rows.height(row, w)) end
+    while low < high do
+        local mid = math.floor((low + high) / 2)
+        if #split(rows, w, mid) <= #pages then high = mid else low = mid + 1 end
+    end
+    high = math.max(low, high)
+    return split(rows, w, high)
 end
 
 --- Draws as many rows as fit from `first`; the last one is cut off at the bottom.

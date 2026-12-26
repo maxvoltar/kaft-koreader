@@ -64,6 +64,7 @@ function AutoTurn:_start()
         PluginShare.pause_auto_suspend = true
         self.last_action_time = time_since_boot
         self:_schedule()
+        if self.quiet then return end
 
         local text
         if self.autoturn_distance == 1 then
@@ -93,6 +94,21 @@ function AutoTurn:init()
         self:_schedule()
     end
     self:_start()
+end
+
+--- Kaft: pages per minute until the book closes, 0 to stop. Says nothing: the menu shows the value.
+function AutoTurn:setRate(rate)
+    self:_unschedule()
+    self.quiet = true
+    self.autoturn_distance = 1
+    self.autoturn_sec = rate > 0 and 60 / rate or 0
+    self.enabled = rate > 0
+    self.onResume = rate > 0 and self._onResume or nil
+    self:_start()
+end
+
+function AutoTurn:getRate()
+    return self:_enabled() and math.floor(60 / self.autoturn_sec + 0.5) or 0
 end
 
 function AutoTurn:onCloseWidget()

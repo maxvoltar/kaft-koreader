@@ -13,14 +13,19 @@ local Fonts = require("ui/kaft/fonts")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
+local InputDialog = require("ui/widget/inputdialog")
 local Notification = require("ui/widget/notification")
 local Page = require("ui/kaft/page")
+local PageQR = require("ui/kaft/pageqr")
+local PageTurning = require("ui/kaft/pageturning")
 local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local StatusBar = require("ui/kaft/statusbar")
 local TapTargets = require("ui/kaft/taptargets")
 local UIManager = require("ui/uimanager")
+local util = require("util")
+local T = require("ffi/util").template
 local _ = require("gettext")
 local Screen = Device.screen
 local px = Kit.px
@@ -106,7 +111,8 @@ end
 --- Splits the rows over pages no taller than limit; returns them with the pager's height.
 function ReaderMenu:paginate(view, rows, limit)
     local pages = Rows.paginate(rows, self.w, limit)
-    local pager = #pages > 1 and px(56) or 0
+    -- A wide screen is low: there the pager goes in the title row.
+    local pager = #pages > 1 and self.w < self.h and px(56) or 0
     if pager > 0 then pages = Rows.paginate(rows, self.w, limit - pager) end
     if view.start_at then -- open on the page with the current choice
         for p, span in ipairs(pages) do
@@ -124,12 +130,14 @@ function ReaderMenu:drawRows(bb, view, rows, pages, pager, y, bottom)
     for i = span[1], span[2] do
         y = y + Rows.draw(self, bb, rows[i], y, { divider = view.full or i < span[2] or pager > 0 })
     end
-    if pager > 0 then
-        self:drawPager(bb, bottom - px(48), view.page, #pages, function(p)
-            view.page = p
-            self:redraw("ui")
-        end)
-    end
+    if pager > 0 then self:drawViewPager(bb, bottom - px(48), view, #pages) end
+end
+
+function ReaderMenu:drawViewPager(bb, y, view, pages, right)
+    return self:drawPager(bb, y, view.page, pages, function(p)
+        view.page = p
+        self:redraw("ui")
+    end, right)
 end
 
 function ReaderMenu:drawFull(bb, view)
@@ -141,6 +149,9 @@ function ReaderMenu:drawFull(bb, view)
     self:hit(0, 0, self.w, self.h, function() end)
     self:drawStatusRow(bb)
     self:drawHeader(bb, { title = view.title, left = { "chevron-left", function() self:back() end } })
+    if #pages > 1 and pager == 0 then
+        self:drawViewPager(bb, px(Panel.STATUS_H), view, #pages, self.w - px(8))
+    end
     self:drawRows(bb, view, rows, pages, pager, top, bottom)
 end
 
@@ -165,6 +176,9 @@ function ReaderMenu:drawSheet(bb, view)
     Kit.icon(bb, "chevron-left", px(16), y + px(8), 24)
     self:hit(0, top, px(52), px(52), function() self:back() end)
     local right = self.w - px(16)
+    if #pages > 1 and pager == 0 then
+        right = self:drawViewPager(bb, y, view, #pages, self.w - px(8)) - px(12)
+    end
     local value = view.value and view.value()
     if value then
         right = right - Kit.text(bb, value, right, y + px(20),
@@ -209,16 +223,18 @@ function ReaderMenu:pushSlider(title, opts)
     }
 end
 
---- A sheet with one choice out of a few. options: { text, value, mark = icon, value = tag at the right }
-function ReaderMenu:pushChoice(title, options, get, set, full)
+--- A sheet with one choice out of a few. options: { text, value, mark = icon, value = tag at the right, desc }
+-- opts: full, still (does not change the page, so the page is dimmed)
+function ReaderMenu:pushChoice(title, options, get, set, opts)
+    opts = opts or {}
     local start
     for i, o in ipairs(options) do if o[2] == get() then start = i end end
     self:push{
-        title = title, live = true, full = full, start_at = start,
+        title = title, live = not opts.still, full = opts.full, start_at = start,
         rows = function()
             local rows = {}
             for i, o in ipairs(options) do
-                rows[i] = { text = o[1], value = o.value, mark = o.mark, radio = o[2] == get(), tap = function()
+                rows[i] = { text = o[1], value = o.value, mark = o.mark, desc = o.desc, radio = o[2] == get(), tap = function()
                     if o[2] ~= get() then set(o[2]) end
                 end }
             end
@@ -227,17 +243,23 @@ function ReaderMenu:pushChoice(title, options, get, set, full)
     }
 end
 
---- The same for a few short choices: one bar, split up.
-function ReaderMenu:pushSegments(title, options, get, set)
+--- The same for a few short choices: one bar, split up. options: { label or { icon = name }, value }
+-- opts: value (function: the text at the right of the title), caption (function: the line below), still
+function ReaderMenu:pushSegments(title, options, get, set, opts)
+    opts = opts or {}
     self:push{
-        title = title, live = true,
+        title = title, live = not opts.still, value = opts.value,
         rows = function()
-            local labels, current = {}, nil
+            local labels, current, away = {}, nil, nil
+            local now = get()
             for i, o in ipairs(options) do
                 labels[i] = o[1]
-                if o[2] == get() then current = i end
+                -- A number set before, in between these, marks the nearest one.
+                local off = o[2] == now and 0 or tonumber(now) and math.abs(o[2] - now)
+                if off and (not away or off < away) then current, away = i, off end
             end
-            return { { kind = "segments", labels = labels, current = current, set = function(i)
+            return { { kind = "segments", labels = labels, current = current,
+                caption = opts.caption and opts.caption(), set = function(i)
                 if options[i][2] ~= get() then set(options[i][2]) end
             end } }
         end,
@@ -271,7 +293,7 @@ function ReaderMenu:tiles()
         table.insert(tiles, { icon = "search", text = _("Search in book"), tap = function() self:search() end })
         table.insert(tiles, { icon = "device", text = _("Page layout"), tap = function() self:moreLayout() end })
     end
-    table.insert(tiles, { icon = "settings", text = _("Advanced settings"), tap = function() self:advanced() end })
+    table.insert(tiles, { icon = "advanced", text = _("Advanced settings"), tap = function() self:advanced() end })
     table.insert(tiles, { icon = "bookmarks", text = marked and _("Remove bookmark") or _("Add bookmark"), tap = function()
         ui.bookmark:onToggleBookmark()
         self:close()
@@ -317,10 +339,69 @@ function ReaderMenu:chapters()
     UIManager:show(page, "ui")
 end
 
---- Full-screen list of bookmarks, or of highlights and notes.
+--- The first words of a bookmarked page.
+function ReaderMenu:excerpt(item)
+    local ui = self.ui
+    if not ui.rolling then return end
+    local ok, text = pcall(ui.document.getTextFromXPointer, ui.document, item.page)
+    text = ok and text and util.trim(text:gsub("%s+", " ")) or ""
+    if #text > 120 then text = util.fixUtf8(text:sub(1, 120), "") end
+    return text ~= "" and text or nil
+end
+
+--- "8%, 11/11, Chapter title"
+function ReaderMenu:place(item)
+    local ui = self.ui
+    local pageno = ui.rolling and ui.document:getPageFromXPointer(item.page) or item.page
+    local percent = math.floor(pageno / ui.document:getPageCount() * 100 + 0.5)
+    local page, pages = StatusBar.chapterPage(ui, pageno)
+    local text = string.format("%d%%, %d/%d", percent, page, pages)
+    local chapter = ui.toc:getTocTitleByPage(pageno)
+    return chapter and chapter ~= "" and text .. ", " .. chapter or text
+end
+
+function ReaderMenu:renameBookmark(item, page)
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Rename bookmark"),
+        input = item.note or self:excerpt(item) or "",
+        buttons = { {
+            { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+            { text = _("Rename"), is_enter_default = true, callback = function()
+                local name = util.trim(dialog:getInputText())
+                UIManager:close(dialog)
+                item.note = name ~= "" and name or nil
+                self.ui:handleEvent(Event:new("AnnotationsModified", { item }))
+                page:refresh()
+            end },
+        } },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+--- Full-screen list of bookmarks, or of clippings.
 function ReaderMenu:annotations(clippings)
     local ui = self.ui
     local page
+    local function open(item)
+        page:close()
+        self:close()
+        ui.link:addCurrentLocationToStack()
+        ui.bookmark:gotoBookmark(item.page, item.pos0)
+    end
+    local function bookmarkSheet(item, index)
+        Picker.show{ title = _("Bookmark"), options = {
+            { text = _("Open"), tap = function() open(item) end },
+            { text = _("Rename"), tap = function() self:renameBookmark(item, page) end },
+            { text = _("Delete"), icon = "trash", tap = function()
+                Picker.confirm(_("Delete this bookmark?"), nil, _("Delete"), function()
+                    ui.bookmark:removeItem(item, index)
+                    page:refresh()
+                end, "trash")
+            end },
+        } }
+    end
     page = Page:new{
         on_close = function() self:redraw("ui") end,
         level = {
@@ -332,30 +413,23 @@ function ReaderMenu:annotations(clippings)
                 local rows = {}
                 for i, item in ipairs(ui.annotation.annotations) do
                     if (item.drawer ~= nil) == clippings then
-                        local text = clippings and item.text or item.chapter
-                        if not text or text == "" then text = item.text or ui.doc_props.display_title end
-                        table.insert(rows, {
-                            text = text:gsub("%s+", " "),
-                            value = ui.bookmark:getBookmarkPageString(item.page),
-                            desc = clippings and (item.note or item.chapter) or item.datetime,
-                            tap = function()
-                                page:close()
-                                self:close()
-                                ui.link:addCurrentLocationToStack()
-                                ui.bookmark:gotoBookmark(item.page, item.pos0)
-                            end,
-                            hold = function()
-                                Picker.show{ title = clippings and _("Clipping") or _("Bookmark"), options = {
-                                    { text = _("Delete"), icon = "trash", tap = function()
-                                        Picker.confirm(clippings and _("Delete this clipping?") or _("Delete this bookmark?"),
-                                            nil, _("Delete"), function()
-                                                ui.bookmark:removeItemByIndex(i)
-                                                page:refresh()
-                                            end, "trash")
-                                    end },
-                                } }
-                            end,
-                        })
+                        local row = { tap = function() open(item) end }
+                        if clippings then
+                            local text = util.trim((item.text or ""):gsub("%s+", " "))
+                            row.icon = item.note and "note" or "clippings"
+                            row.text = item.chapter or _("Clippings")
+                            if #text > 240 then text = util.fixUtf8(text:sub(1, 240), "") .. "…" end
+                            row.desc = text
+                            row.hold = function()
+                                ui.highlight:showHighlightNoteOrDialog(i, function() page:refresh() end)
+                            end
+                        else
+                            row.icon = "bookmarks"
+                            row.text = item.note or self:excerpt(item) or item.chapter or ui.doc_props.display_title
+                            row.desc = self:place(item)
+                            row.hold = function() bookmarkSheet(item, i) end
+                        end
+                        table.insert(rows, row)
                     end
                 end
                 return rows
@@ -370,7 +444,7 @@ function ReaderMenu:countAnnotations(clippings)
     for _i, item in ipairs(self.ui.annotation.annotations) do
         if (item.drawer ~= nil) == clippings then n = n + 1 end
     end
-    return tostring(n)
+    return n
 end
 
 function ReaderMenu:jumpToPercent(percent)
@@ -432,11 +506,15 @@ function ReaderMenu:navigation()
             { text = _("Go to %"), value = self:progress() .. "%", tap = function()
                 self:goToPercent()
             end },
-            { text = _("Bookmarks"), value = self:countAnnotations(false), tap = function() self:annotations(false) end },
-            { text = _("Clippings"), value = self:countAnnotations(true), tap = function() self:annotations(true) end },
         }
+        for _i, list in ipairs({ { _("Bookmarks"), false }, { _("Clippings"), true } }) do
+            local n = self:countAnnotations(list[2])
+            if n > 0 then
+                table.insert(rows, { text = list[1], value = tostring(n), tap = function() self:annotations(list[2]) end })
+            end
+        end
         if ui.kosync then
-            table.insert(rows, { kind = "button", text = _("Sync progress"), tap = function()
+            table.insert(rows, { kind = "button", icon = "refresh", text = _("Sync progress"), tap = function()
                 Picker.show{ title = _("Sync progress"), options = {
                     { text = _("Get progress from another device"), tap = function()
                         self:close()
@@ -509,11 +587,19 @@ function ReaderMenu:font()
 end
 
 -- Layout choices KOReader keeps as style tweaks: one of each set at a time.
-local ALIGN = { { _("Book's style"), "" }, { _("Left"), "text_align_most_left" }, { _("Justified"), "text_align_most_justify" },
-                { _("Right"), "text_align_most_right" } }
-local PARAGRAPH = { { _("Book's style"), "" }, { _("None"), "paragraph_no_whitespace" },
-                    { _("Half a line"), "paragraph_whitespace_half" }, { _("Full line"), "paragraph_whitespace" } }
-local INDENT = { { _("Book's style"), "" }, { _("None"), "paragraph_no_indent" }, { _("Indent"), "paragraph_indent" } }
+local ALIGN = { { _("Justify"), "text_align_most_justify" }, { _("Left"), "text_align_most_left" },
+                { _("Center"), "text_align_most_center" }, { _("Right"), "text_align_most_right" }, { _("Book's style"), "" } }
+local LETTERS = { { "-2", "letter_spacing_-2" }, { "-1", "letter_spacing_-1" }, { "0", "" },
+                  { "+1", "letter_spacing_1" }, { "+2", "letter_spacing_2" } }
+local INDENT = { { "0", "" }, { "1", "paragraph_indent_1" }, { "2", "paragraph_indent_2" }, { "3", "paragraph_indent_3" },
+                 { "4", "paragraph_indent_4" }, { "5", "paragraph_indent_5" } }
+-- Every tweak a choice here takes the place of, with those from before these choices.
+local INDENT_ALL = { { "", "paragraph_no_indent" }, { "", "paragraph_indent" }, unpack(INDENT, 2) }
+local PARAGRAPH_ALL = { { "", "paragraph_no_whitespace" }, { "", "paragraph_whitespace" }, { "", "paragraph_whitespace_half" } }
+local LINE_HEIGHTS = {}
+for i, more in ipairs({ 0, 10, 20, 30, 45, 60, 75 }) do LINE_HEIGHTS[i] = { tostring(more), 100 + more } end
+local WORD_SPACINGS = {}
+for i = 1, 7 do WORD_SPACINGS[i] = { tostring(25 + 25 * i), 25 + 25 * i } end
 
 function ReaderMenu:tweak(options)
     local tweaks = self.ui.styletweak
@@ -543,46 +629,60 @@ end
 
 function ReaderMenu:spacing()
     local ui = self.ui
-    local function percent(v) return v .. "%" end
-    local function tweakRow(text, options)
-        return { text = text, value = choiceText(options, self:tweak(options)), tap = function()
-            self:pushChoice(text, options, function() return self:tweak(options) end,
-                function(id) self:setTweak(options, id) end)
-        end }
-    end
     local rotations = {
-        { _("Portrait"), Screen.DEVICE_ROTATED_UPRIGHT }, { _("Landscape"), Screen.DEVICE_ROTATED_CLOCKWISE },
-        { _("Portrait, upside down"), Screen.DEVICE_ROTATED_UPSIDE_DOWN },
-        { _("Landscape, other way"), Screen.DEVICE_ROTATED_COUNTER_CLOCKWISE },
+        { { icon = "orientation-portrait" }, Screen.DEVICE_ROTATED_UPRIGHT, _("Portrait") },
+        { { icon = "orientation-landscape" }, Screen.DEVICE_ROTATED_CLOCKWISE, _("Landscape CW") },
+        { { icon = "orientation-portrait-inverted" }, Screen.DEVICE_ROTATED_UPSIDE_DOWN, _("Portrait 180°") },
+        { { icon = "orientation-landscape-inverted" }, Screen.DEVICE_ROTATED_COUNTER_CLOCKWISE, _("Landscape CCW") },
     }
+    local function rotation()
+        for _i, o in ipairs(rotations) do if o[2] == Screen:getRotationMode() then return o[3] end end
+    end
+    local function lineHeight()
+        local more = self:config("line_spacing") - 100
+        return (more > 0 and "+" or "") .. more .. "%"
+    end
+    local function wordSpacing() return self:config("word_spacing")[1] .. "%" end
+    local function letterSpacing() return choiceText(LETTERS, self:tweak(LETTERS)) end
     self:push{ title = _("Spacing & layout"), live = true, rows = function()
         local margins = self:config("h_page_margins")
-        local words = self:config("word_spacing")
+        local indent, paragraphs = self:tweak(INDENT_ALL), self:tweak(PARAGRAPH_ALL)
+        local spaced = paragraphs == "paragraph_whitespace" or paragraphs == "paragraph_whitespace_half"
         return {
-            { text = _("Orientation"), value = choiceText(rotations, Screen:getRotationMode()), tap = function()
-                self:pushChoice(_("Orientation"), rotations, function() return Screen:getRotationMode() end,
-                    function(mode) self:send(Event:new("SetRotationMode", mode)) end)
+            { text = _("Reading orientation"), value = rotation(), tap = function()
+                self:pushSegments(_("Reading orientation"), rotations, function() return Screen:getRotationMode() end,
+                    function(mode)
+                        self:send(Event:new("SetRotationMode", mode))
+                        self:onSetDimensions() -- the event only goes to the book
+                    end, { caption = rotation })
             end },
-            { text = _("Line height"), value = percent(self:config("line_spacing")), tap = function()
-                self:pushSlider(_("Line height"), {
-                    min = 70, max = 200, step = 5, format = percent,
-                    get = function() return self:config("line_spacing") end,
-                    set = function(v) self:set("line_spacing", v, "SetLineSpace") end,
-                })
+            { text = _("Line height"), value = lineHeight(), tap = function()
+                self:pushSegments(_("Line height"), LINE_HEIGHTS, function() return self:config("line_spacing") end,
+                    function(v) self:set("line_spacing", v, "SetLineSpace") end, { value = lineHeight })
             end },
-            { text = _("Word spacing"), value = percent(words[1]), tap = function()
-                self:pushSlider(_("Word spacing"), {
-                    min = 50, max = 200, step = 5, format = percent,
-                    get = function() return self:config("word_spacing")[1] end,
-                    set = function(v)
+            { text = _("Word spacing"), value = wordSpacing(), tap = function()
+                self:pushSegments(_("Word spacing"), WORD_SPACINGS, function() return self:config("word_spacing")[1] end,
+                    function(v)
                         local now = self:config("word_spacing")
                         self:set("word_spacing", { v, math.min(now[2], v) }, "SetWordSpacing")
-                    end,
-                })
+                    end, { value = wordSpacing })
             end },
-            tweakRow(_("Extra paragraph spacing"), PARAGRAPH),
-            tweakRow(_("Paragraph indentation"), INDENT),
-            tweakRow(_("Text alignment"), ALIGN),
+            { text = _("Letter spacing"), value = letterSpacing(), tap = function()
+                self:pushSegments(_("Letter spacing"), LETTERS, function() return self:tweak(LETTERS) end,
+                    function(id) self:setTweak(LETTERS, id) end, { value = letterSpacing })
+            end },
+            { text = _("Extra paragraph spacing"), toggle = spaced, tap = function()
+                self:setTweak(PARAGRAPH_ALL, spaced and "" or "paragraph_whitespace_half")
+            end },
+            { text = _("Paragraph indentation"), value = indent == "" and _("Off") or indent == "paragraph_no_indent" and _("None")
+                    or choiceText(INDENT, indent) or _("Indent"), tap = function()
+                self:pushSegments(_("Paragraph indentation"), INDENT, function() return self:tweak(INDENT_ALL) end,
+                    function(id) self:setTweak(INDENT_ALL, id) end)
+            end },
+            { text = _("Alignment"), value = choiceText(ALIGN, self:tweak(ALIGN)), tap = function()
+                self:pushChoice(_("Text alignment"), ALIGN, function() return self:tweak(ALIGN) end,
+                    function(id) self:setTweak(ALIGN, id) end)
+            end },
             { text = _("Screen margin"), value = tostring(margins[1]), tap = function()
                 self:pushSlider(_("Screen margin"), {
                     min = 0, max = 100, step = 5, format = tostring,
@@ -616,21 +716,42 @@ function ReaderMenu:showItems(title, ids)
     UIManager:show(Page:new{ level = Menus.level(title, Menus.pick(self:tabs(), ids), function() self:close() end) }, "ui")
 end
 
-function ReaderMenu:pageTurning()
-    local level = Menus.level(_("Page turning"), Menus.pick(self:tabs(), { "page_turns/+" }), function() self:close() end)
-    local more = level.rows
-    level.rows = function(page)
-        local rows = more(page)
-        table.insert(rows, 1, { text = _("Tap targets"), value = TapTargets.current().text, tap = function()
+local RATES = { { _("Off"), 0 }, { "1", 1 }, { "3", 3 }, { "6", 6 }, { "12", 12 } }
+
+function ReaderMenu:pageTurningRows()
+    local auto = self.ui.autoturn
+    local function gesture(text, rel)
+        return { text = text, value = choiceText(PageTurning.GESTURES, PageTurning.gesture(rel)), tap = function()
+            self:pushChoice(text, PageTurning.GESTURES, function() return PageTurning.gesture(rel) end, function(v)
+                PageTurning.setGesture(rel, v)
+                self:redraw("ui")
+            end, { still = true })
+        end }
+    end
+    local rows = {
+        { text = _("Tap targets"), value = TapTargets.current().text, tap = function()
             TapTargets.show(function()
                 self.ui.view:setupTouchZones()
                 self.ui.menu:initGesListener()
-                level.built = nil -- shows the new value on the way back
             end)
-        end })
-        return rows
+        end },
+        gesture(_("Next page"), 1),
+        gesture(_("Previous page"), -1),
+    }
+    if auto and auto.setRate then
+        table.insert(rows, { text = _("Auto page turn"), value = choiceText(RATES, auto:getRate()) or tostring(auto:getRate()),
+            tap = function()
+                self:pushSegments(_("Auto page turn"), RATES, function() return auto:getRate() end, function(rate)
+                    auto:setRate(rate)
+                    self:redraw("ui")
+                end, { still = true, caption = function() return _("Pages per minute") end })
+            end })
     end
-    UIManager:show(Page:new{ level = level }, "ui")
+    return rows
+end
+
+function ReaderMenu:pageTurning()
+    self:push{ title = _("Page turning"), rows = function() return self:pageTurningRows() end }
 end
 
 --- KOReader's own layout panel, for PDFs and other books with fixed pages.
@@ -641,20 +762,23 @@ end
 
 function ReaderMenu:advanced()
     local rolling = self.ui.rolling
-    self:push{ title = _("Advanced settings"), rows = function()
+    self:push{ title = _("Advanced settings"), live = true, rows = function()
         local rows = {
             { text = _("Status bar"), value = _("Customize"), tap = function() self:statusBar() end },
-            { text = _("Page turning"), tap = function() self:pageTurning() end },
+            { text = _("Page turning"), value = T(_("%1 options"), #self:pageTurningRows()), tap = function() self:pageTurning() end },
         }
         if rolling then
             local css = self:config("embedded_css") == 1
-            table.insert(rows, { text = _("Embedded style"), toggle = css, tap = function()
+            table.insert(rows, { text = _("Embedded style"), toggle = css,
+                desc = _("Use the book's own styles, like alignment, spacing and indents."), tap = function()
                 self:set("embedded_css", css and 0 or 1, "ToggleEmbeddedStyleSheet", not css)
             end })
-            local fonts = self:publisherFonts()
-            table.insert(rows, { text = _("Publisher fonts"), child = true, toggle = fonts, disabled = not css, tap = function()
-                self:setPublisherFonts(not fonts)
-            end })
+            if css then -- without the book's styles there is nothing to ask its fonts for
+                local fonts = self:publisherFonts()
+                table.insert(rows, { text = _("Publisher fonts"), child = true, toggle = fonts, tap = function()
+                    self:setPublisherFonts(not fonts)
+                end })
+            end
         end
         table.insert(rows, { text = _("Dictionary"), tap = function()
             self:showItems(_("Dictionary"), { "dictionary_settings/+" })
@@ -675,11 +799,15 @@ function ReaderMenu:statusBar()
         end
         self:redraw("ui")
     end
-    local titles = { { _("Off"), "off" }, { _("Book"), "book" }, { _("Chapter"), "chapter" } }
+    local titles = { { _("Book"), "book" }, { _("Chapter"), "chapter" }, { _("Hide"), "off" } }
+    local bars = { { _("Hide"), "off" }, { _("Chapter"), "chapter" }, { _("Book"), "book" } }
+    local pages = { { _("Hide"), "off" }, { _("Chapter"), "chapter" },
+        { _("Book"), "book", desc = self.ui.rolling and _("These numbers might be estimated.") or nil } }
+    local clocks = { { _("Left"), "left" }, { _("Right"), "right" }, { _("Hide"), "off" } }
     local sizes = { { _("Thin"), 4 }, { _("Medium"), 6 }, { _("Thick"), 8 } }
     local function barSummary(s)
-        if s.bar == "off" then return choiceText(titles, s.bar) end
-        local parts = { choiceText(titles, s.bar) }
+        if s.bar == "off" then return choiceText(bars, s.bar) end
+        local parts = { choiceText(bars, s.bar) }
         if s.bar == "book" and s.marks then table.insert(parts, _("chapter markers")) end
         table.insert(parts, choiceText(sizes, s.thickness):lower())
         return table.concat(parts, ", ")
@@ -687,7 +815,7 @@ function ReaderMenu:statusBar()
     local bar = { title = _("Progress bar"), live = true, full = true, rows = function()
         local s = StatusBar.settings()
         local rows = {}
-        for _i, o in ipairs(titles) do
+        for _i, o in ipairs(bars) do
             table.insert(rows, { text = o[1], radio = o[2] == s.bar, tap = function()
                 s.bar = o[2]
                 changed()
@@ -725,13 +853,13 @@ function ReaderMenu:statusBar()
                 self:pushChoice(text, options, function() return s[key] end, function(v)
                     s[key] = v
                     changed()
-                end, true)
+                end, { full = true })
             end }
         end
         return {
-            toggle(_("Battery"), "battery"), toggle(_("Clock"), "clock"), choice(_("Title"), "title", titles),
-            toggle(_("Page numbers"), "pages"), toggle(_("Book progress in %"), "percent"),
+            choice(_("Page numbers"), "pages", pages), toggle(_("Book progress percentage"), "percent"),
             { text = _("Progress bar"), value = barSummary(s), tap = function() self:push(bar) end },
+            choice(_("Title"), "title", titles), toggle(_("Battery"), "battery"), choice(_("Clock"), "clock", clocks),
         }
     end }
 end
@@ -741,20 +869,48 @@ function ReaderMenu:search()
     self.ui.search:onShowFulltextSearchInput()
 end
 
+--- Saves the page as a picture, without the menu over it.
+function ReaderMenu:screenshot()
+    local ui = self.ui
+    self:close()
+    UIManager:forceRePaint()
+    local name = os.date("Screenshot_%Y-%m-%d_%H%M%S.png")
+    local saved = Screen:shot(ui.screenshot:getScreenshotDir() .. "/" .. name)
+    Notification:notify(saved and _("Screenshot saved") or _("Could not save the screenshot"), Notification.SOURCE_ALWAYS_SHOW)
+end
+
+function ReaderMenu:pageText()
+    local ui = self.ui
+    if ui.rolling then
+        local found = ui.document:getTextFromPositions({ x = 0, y = 0 }, { x = self.w, y = self.h }, true)
+        return found and found.text
+    end
+    if not ui.document.getPageTextBoxes then return end -- a picture
+    local words = {}
+    for _i, line in ipairs(ui.document:getPageTextBoxes(ui:getCurrentPage()) or {}) do
+        for _j, box in ipairs(line) do table.insert(words, box.word) end
+    end
+    return table.concat(words, " ")
+end
+
 function ReaderMenu:more()
     local ui = self.ui
     self:push{ title = _("More actions"), rows = function()
-        local rows = { { text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end } }
+        local tiles = {
+            { icon = "screenshot", text = _("Take screenshot"), tap = function() self:screenshot() end },
+            { icon = "qr-code", text = _("Page as QR"), tap = function() PageQR.show(self:pageText()) end },
+            { icon = "info", text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end },
+        }
         if ui.rolling then
-            table.insert(rows, 1, { text = _("Search in book"), tap = function() self:search() end })
             -- Lays the book out again from scratch; your place, bookmarks and settings stay.
-            table.insert(rows, { text = _("Clear cache"), tap = function()
+            table.insert(tiles, 3, { icon = "clear-cache", text = _("Clear cache"), tap = function()
                 self:close()
                 ui.document:invalidateCacheFile()
                 ui:reloadDocument(nil, true)
             end })
+            table.insert(tiles, 4, { icon = "search", text = _("Search in book"), tap = function() self:search() end })
         end
-        return rows
+        return { { kind = "tiles", tiles = tiles, cols = self.w > self.h and #tiles or 3 } }
     end }
 end
 
