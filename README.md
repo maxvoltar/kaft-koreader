@@ -57,7 +57,7 @@ To update, install a newer package over the old one. Don't use KOReader's own up
 
 ## Problems
 
-Found a bug, or have an idea? [Open an issue](https://github.com/maxvoltar/kaft-koreader/issues/new/choose) and mention your device. A photo of the screen helps a lot.
+Found a bug, or have an idea? [Open an issue](https://github.com/maxvoltar/kaft/issues/new/choose) and mention your device. A photo of the screen helps a lot.
 
 Please don't report Kaft problems to the KOReader project. They didn't make this version.
 
