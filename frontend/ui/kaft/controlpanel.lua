@@ -19,6 +19,7 @@ local px = Kit.px
 local ControlPanel = Panel:extend{
     name = "kaft_control_panel",
     alpha = 0.99,
+    hides_overlays = true, -- a menu or sheet it opens over is back when it closes, see UIManager:_repaint
 }
 
 function ControlPanel:drawLight(bb, y, slider, icon, on, toggle)
@@ -172,8 +173,23 @@ function ControlPanel:onSwiped(direction)
     if direction == "north" then self:close() end
 end
 
+function ControlPanel:onCloseWidget()
+    if ControlPanel.instance == self then ControlPanel.instance = nil end
+end
+
 function ControlPanel.show()
-    UIManager:show(ControlPanel:new{}, "ui")
+    if ControlPanel.instance then return end
+    -- A modal pop-up stays above everything that is not. The panel is only modal over one of those: the
+    -- network list it can open is not modal, and has to come out on top of it.
+    local top
+    for widget in UIManager:topdown_widgets_iter() do
+        if not widget.toast and not widget.invisible then
+            top = widget
+            break
+        end
+    end
+    ControlPanel.instance = ControlPanel:new{ modal = top and top.modal }
+    UIManager:show(ControlPanel.instance, "ui")
 end
 
 return ControlPanel

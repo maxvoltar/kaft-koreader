@@ -1374,6 +1374,16 @@ function UIManager:_repaint()
         end
     end
 
+    -- Kaft: overlays never stack. The menus and sheets under one that hides them (the control panel) are not
+    -- painted until it closes.
+    local hidden_below = 0
+    for i = #self._window_stack, 1, -1 do
+        if self._window_stack[i].widget.hides_overlays then
+            hidden_below = i
+            break
+        end
+    end
+
     -- Show IDs of covered widgets when debugging
     --[[
     if start_idx > 1 then
@@ -1387,8 +1397,10 @@ function UIManager:_repaint()
     for i = start_idx, #self._window_stack do
         local window = self._window_stack[i]
         local widget = window.widget
+        if i < hidden_below and not widget.covers_fullscreen then
+            self._dirty[widget] = nil -- closing the one above marks it again
         -- paint if current widget or any widget underneath is dirty
-        if dirty or self._dirty[widget] then
+        elseif dirty or self._dirty[widget] then
             -- pass hint to widget that we got when setting widget dirty
             -- the widget can use this to decide which parts should be refreshed
             logger.dbg("painting widget:", widget.name or widget.id or tostring(widget))
