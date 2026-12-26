@@ -717,7 +717,7 @@ function Screensaver:show()
         if self.clock then self.clock:start(self.screensaver_widget) end
         -- Kaft: what is drawn stays inside the screen offset, but a dark background goes on to the edges.
         -- They are white otherwise (black in night mode, which the clock's own colors don't follow).
-        local dark_edges = background == Blitbuffer.COLOR_BLACK
+        local dark_edges = self.screensaver_background == "black"
         if self.clock then dark_edges = self.clock.dark ~= (Screen.night_mode == true) end
         if dark_edges then
             self.dark_edges = true
