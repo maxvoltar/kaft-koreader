@@ -14,7 +14,6 @@ local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
 local Notification = require("ui/widget/notification")
-local Options = require("ui/kaft/options")
 local Page = require("ui/kaft/page")
 local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
@@ -659,9 +658,6 @@ function ReaderMenu:advanced()
         end
         table.insert(rows, { text = _("Dictionary"), tap = function()
             self:showItems(_("Dictionary"), { "dictionary_settings/+" })
-        end })
-        table.insert(rows, { text = _("Highlights"), tap = function()
-            UIManager:show(Page:new{ level = Options.highlights(self.ui) }, "ui")
         end })
         return rows
     end }
