@@ -300,54 +300,29 @@ end
 
 -- Dimming -------------------------------------------------------------------
 
-local dim_tables = {}
-local row_buf, row_size
-
---- Darkens what is behind a sheet, like bb:darkenRect, but with a lookup table per byte:
--- KOReader's version can take half a second for a whole Kindle screen.
-function Kit.dim(bb, x, y, w, h, by)
+--- Dims what is behind a sheet with black dots of one pixel, one pixel in `one_in` (4 or 8).
+-- Pure black and white, and the same however often it is drawn. The dots follow the panel's own grid:
+-- every 4th pixel of a row, each dotted row shifted by 2. One in 8 leaves out every other row.
+function Kit.dim(bb, x, y, w, h, one_in)
     x, y, w, h = bb:getBoundedRect(x, y, w, h)
     if w <= 0 or h <= 0 then return end
     local kind = bb:getType()
     local step = (kind == Blitbuffer.TYPE_BB8 and 1) or (kind == Blitbuffer.TYPE_BBRGB32 and 4) or nil
     if not step then
-        bb:darkenRect(x, y, w, h, by)
+        bb:darkenRect(x, y, w, h, 1 / one_in)
         return
     end
-    local inverted = bb:getInverse() == 1
-    local alpha = math.floor(0xFF * by)
-    local key = alpha * 2 + (inverted and 1 or 0)
-    local map = dim_tables[key]
-    if not map then
-        map = ffi.new("uint8_t[256]")
-        for v = 0, 255 do
-            local shown = inverted and 255 - v or v
-            shown = math.floor(shown * (255 - alpha) / 255 + 0.5)
-            map[v] = inverted and 255 - shown or shown
-        end
-        dim_tables[key] = map
-    end
+    local ink = bb:getInverse() == 1 and 0xFF or 0
     local px0, py0, pw, ph = bb:getPhysicalRect(x, y, w, h)
     local data = ffi.cast("uint8_t *", bb.data)
     local stride = tonumber(bb.stride)
-    -- The screen's memory is slow to read a byte at a time (Kindle: 0.6 s for the screen),
-    -- so copy each row out in one go, change it, and copy it back.
-    local n = pw * step
-    if not row_buf or row_size < n then
-        row_buf, row_size = ffi.new("uint8_t[?]", n), n
-    end
-    local q = row_buf
-    for row = py0, py0 + ph - 1 do
-        local p = data + row * stride + px0 * step
-        ffi.copy(q, p, n)
-        if step == 1 then
-            for i = 0, n - 1 do q[i] = map[q[i]] end
-        else -- r, g, b and alpha: leave alpha
-            for i = 0, n - 1, 4 do
-                q[i], q[i + 1], q[i + 2] = map[q[i]], map[q[i + 1]], map[q[i + 2]]
-            end
+    local row_step = one_in >= 8 and 2 or 1
+    for row = py0 + py0 % row_step, py0 + ph - 1, row_step do
+        local p = data + row * stride
+        local shift = row / row_step % 2 * 2
+        for col = px0 + (shift - px0) % 4, px0 + pw - 1, 4 do
+            for i = col * step, col * step + math.min(step, 3) - 1 do p[i] = ink end -- leaves alpha
         end
-        ffi.copy(p, q, n)
     end
 end
 
