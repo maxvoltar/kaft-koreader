@@ -1,5 +1,5 @@
 --[[--
-Shown after holding a word: six tiles to do something with it, and two handles to select more or less.
+Shown after holding a word: three tiles to do something with it, and two handles to select more or less.
 
 The bar sits at the bottom, or at the top when the selection reaches down to it. Bar and handles are
 hidden while a handle is dragged, so the text under them can be read.
@@ -10,9 +10,7 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local Kit = require("ui/kaft/kit")
 local Panel = require("ui/kaft/panel")
-local QRMessage = require("ui/widget/qrmessage")
 local UIManager = require("ui/uimanager")
-local util = require("util")
 local _ = require("gettext")
 local Screen = Device.screen
 local px = Kit.px
@@ -223,26 +221,18 @@ end
 
 function WordToolbar:tiles()
     local h = self.highlight
+    local bookmark = h.ui.bookmark
     return {
-        { icon = "online", text = _("Translate"), tap = function() h:translate() end },
-        { icon = "qr-code", text = _("QR code"), tap = function() self:showQR() end },
-        { icon = "clippings", text = _("Add clipping"), tap = function() h:showHighlightPrompt() end },
-        { icon = "note", text = _("Add note"), tap = function() h:addNote() end },
         { icon = "book", text = _("Look up"), tap = function()
             h:lookupDict()
             h:onClose(true) -- the dictionary clears the selection when it closes
         end },
-        { icon = "search", text = _("Search"), tap = function() h:onHighlightSearch() end },
+        { icon = "clippings", text = _("Add clipping"), tap = function() h:showHighlightPrompt() end },
+        { icon = "bookmarks", text = _("Add bookmark"), tap = function()
+            self:dismiss()
+            if not bookmark:isPageBookmarked() then bookmark:onToggleBookmark() end
+        end },
     }
-end
-
-function WordToolbar:showQR()
-    local text = util.cleanupSelectedText(self.highlight.selected_text.text or "")
-    if text == "" then return end
-    UIManager:show(QRMessage:new{
-        text = text,
-        invert_bidi = self.highlight.view:shouldInvertBiDiLayoutMirroring(),
-    })
 end
 
 return WordToolbar

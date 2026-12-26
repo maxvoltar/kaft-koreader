@@ -24,7 +24,6 @@ local Settings = {}
 -- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
     system = { "language", "time" },
-    library = { "collections", "bookmark_browser" },
     connectivity = { "network_wifi", "network_restore" },
 }
 
@@ -125,7 +124,7 @@ end
 local function libraryRows(fm)
     return function(page)
         local grid = G_reader_settings:readSetting("kaft_library_view") == "grid"
-        local rows = {
+        return {
             Options.choice(page, _("Show books as"), { { _("List"), "list" }, { _("Grid"), "grid" } },
                 grid and "grid" or "list", function(view) G_reader_settings:saveSetting("kaft_library_view", view) end),
             { text = _("Books folder"), value = Books.home():match("[^/]+$") or "/", tap = function()
@@ -141,8 +140,6 @@ local function libraryRows(fm)
                 page:push(hiddenLevel(fm))
             end },
         }
-        local main = Menus.pick(fm.menu.tab_item_table, GROUPS.library)
-        return append(rows, Menus.rows(page, main))
     end
 end
 
