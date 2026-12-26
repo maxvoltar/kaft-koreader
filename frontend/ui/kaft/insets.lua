@@ -89,4 +89,22 @@ function Insets.apply()
     shift.x, shift.y = -area.x, -area.y
 end
 
+--- Paints what the insets keep free: the part of the panel around everything else.
+function Insets.fillEdges(color)
+    local full, area = Screen.full_bb, Screen.viewport
+    if not full or not area then return end
+    local w, h, rotation = Screen:getScreenWidth(), Screen:getScreenHeight(), full:getRotation()
+    full:setRotation(0)
+    full:paintRect(0, 0, w, area.y, color)
+    full:paintRect(0, area.y + area.h, w, h - area.y - area.h, color)
+    full:paintRect(0, 0, area.x, h, color)
+    full:paintRect(area.x + area.w, 0, w - area.x - area.w, h, color)
+    full:setRotation(rotation)
+    -- Without the viewport, so that the refresh reaches the edges too.
+    local bb = Screen.bb
+    Screen.bb, Screen.viewport = full, nil
+    Screen:refreshUI(0, 0, Screen:getWidth(), Screen:getHeight())
+    Screen.bb, Screen.viewport = bb, area
+end
+
 return Insets

@@ -9,6 +9,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local ClockDigits = require("ui/kaft/clockdigits")
 local Device = require("device")
 local Geom = require("ui/geometry")
+local Insets = require("ui/kaft/insets")
 local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
 local Widget = require("ui/widget/widget")
@@ -127,6 +128,12 @@ end
 function SleepClock:start(window)
     self.window = window
     SleepClock.running = self
+    -- The digits stay inside the screen offset; the background goes on to the edges of the panel,
+    -- which are white already (black in night mode).
+    if self.dark ~= (Screen.night_mode == true) then
+        self.edges = true
+        Insets.fillEdges(Blitbuffer.COLOR_BLACK)
+    end
     UIManager:scheduleIn(61 - os.time() % 60, self.timer)
 end
 
@@ -167,6 +174,10 @@ end
 
 function SleepClock:free()
     self:stop()
+    if self.edges then
+        self.edges = nil
+        Insets.fillEdges(Blitbuffer.COLOR_WHITE)
+    end
     if self.canvas then self.canvas:free() end
     if self.art then self.art:free() end
     self.canvas, self.art = nil, nil
