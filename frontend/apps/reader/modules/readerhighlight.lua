@@ -11,7 +11,6 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Notification = require("ui/widget/notification")
 local SpinWidget = require("ui/widget/spinwidget")
-local TextViewer = require("ui/widget/textviewer")
 local Translator = require("ui/translator")
 local UIManager = require("ui/uimanager")
 local ffiUtil = require("ffi/util")
@@ -1288,113 +1287,39 @@ end
 function ReaderHighlight:showChooseHighlightDialog(highlights)
     if #highlights == 1 then
         self:showHighlightNoteOrDialog(highlights[1])
-    else -- overlapped highlights
-        local dialog
-        local buttons = {}
-        for i, index in ipairs(highlights) do
+    else -- overlapped highlights: Kaft lists them on a sheet, one pill each
+        local options = {}
+        for _i, index in ipairs(highlights) do
             local item = self.ui.annotation.annotations[index]
-            buttons[i] = {{
-                text = (item.note and self.ui.bookmark.display_prefix["note"]
-                                   or self.ui.bookmark.display_prefix["highlight"]) .. item.text,
-                avoid_text_truncation = false,
-                menu_style = true,
-                callback = function()
-                    UIManager:close(dialog)
+            table.insert(options, { text = util.cleanupSelectedText(item.text or ""),
+                icon = item.note and "note" or "clippings", tap = function()
                     self:showHighlightNoteOrDialog(index)
-                end,
-            }}
+                end })
         end
-        table.insert(buttons, {{
-            text = _("Merge highlights"),
-            callback = function()
-                UIManager:close(dialog)
-                self:mergeHighlights(highlights)
-            end,
-        }})
-        dialog = ButtonDialog:new{
-            buttons = buttons,
-        }
-        UIManager:show(dialog)
+        require("ui/kaft/picker").show{ title = _("Clippings"), options = options }
     end
     return true
 end
 
+-- Kaft: tapping a clipping opens a sheet with its note, Add or Edit note, and Delete.
 function ReaderHighlight:showHighlightNoteOrDialog(index)
+    local Picker = require("ui/kaft/picker")
     local anno = self.ui.annotation.annotations[index]
-    local bookmark_note = anno.note
-    if bookmark_note then
-        local note_format = anno.note_format
-        if not note_format then -- try simple heuristics
-            local s = bookmark_note:gsub("^%s*", ""):sub(1, 1)
-            if s == "<" then
-                note_format = "html"
-            elseif s == "#" or s == "*" or s == "[" then
-                note_format = "md"
-            end
-        end
-        local ratio_w, ratio_h
-        if note_format then
-            ratio_w, ratio_h = 0.9, 0.8
-        else
-            ratio_w, ratio_h = 0.8, 0.4
-        end
-        local textviewer
-        textviewer = TextViewer:new{
-            title = _("Note"),
-            show_menu = note_format ~= nil,
-            text = bookmark_note,
-            text_format = note_format,
-            width = math.floor(math.min(self.screen_w, self.screen_h) * ratio_w),
-            height = math.floor(math.max(self.screen_w, self.screen_h) * ratio_h),
-            anchor = function()
-                return self:_getDialogAnchor(textviewer, index)
-            end,
-            buttons_table = {
-                {
-                    {
-                        text = _("Delete note"),
-                        callback = function()
-                            UIManager:close(textviewer)
-                            local annotation = self.ui.annotation.annotations[index]
-                            annotation.note = nil
-                            self.ui:handleEvent(Event:new("AnnotationsModified",
-                                    { annotation, nb_highlights_added = 1, nb_notes_added = -1 }))
-                            self:writePdfAnnotation("content", annotation, "")
-                            if self.view.highlight.note_mark then -- refresh note marker
-                                UIManager:setDirty(self.dialog, "ui")
-                            end
-                        end,
-                    },
-                    {
-                        text = _("Edit note"),
-                        callback = function()
-                            UIManager:close(textviewer)
-                            self:editNote(index)
-                        end,
-                    },
-                },
-                {
-                    {
-                        text = _("Delete highlight"),
-                        callback = function()
-                            UIManager:close(textviewer)
-                            self:deleteHighlight(index)
-                        end,
-                    },
-                    {
-                        text = _("Highlight menu"),
-                        callback = function()
-                            UIManager:close(textviewer)
-                            self:showHighlightDialog(index)
-                        end,
-                    },
-                },
-            },
-        }
-        UIManager:show(textviewer)
-    else
-        self:showHighlightDialog(index)
-    end
+    local note = anno.note and anno.note ~= "" and anno.note or nil
+    Picker.show{
+        title = _("Clipping"),
+        text = note,
+        options = {
+            { text = note and _("Edit note") or _("Add note"), icon = "note", tap = function()
+                self:editNote(index)
+            end },
+            { text = _("Delete"), icon = "trash", tap = function()
+                Picker.confirm(_("Delete this clipping?"), nil, _("Delete"), function()
+                    self:deleteHighlight(index)
+                end, "trash")
+            end },
+        },
+    }
 end
 
 function ReaderHighlight:showHighlightDialog(index)
