@@ -30,7 +30,7 @@ local Sheet = WidgetContainer:extend{ veil = false }
 function Sheet:paintTo(bb, x, y)
     local top = math.max(self.dimen.h - self[1]:getSize().h, 0)
     if self.veil then
-        Kit.dim(bb, x, y, self.dimen.w, top, 4)
+        Kit.dim(bb, x, y, self.dimen.w, top)
     elseif top > 0 then
         Kit.divider(bb, x, y + top - Kit.px(1), self.dimen.w)
     end

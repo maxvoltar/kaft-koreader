@@ -111,7 +111,7 @@ function ControlPanel:draw(bb)
     local top = px(50)
     self.panel_h = top + rows * px(48) + tile_h + pad
     bb:paintRect(0, 0, self.w, self.panel_h, Kit.PAPER)
-    Kit.dim(bb, 0, self.panel_h, self.w, self.h - self.panel_h, 8)
+    Kit.dim(bb, 0, self.panel_h, self.w, self.h - self.panel_h)
     self:hit(0, 0, self.w, self.panel_h, function() end)
     self:drawStatusRow(bb)
 

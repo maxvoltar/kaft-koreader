@@ -87,7 +87,7 @@ function ReaderMenu:draw(bb)
     end
     if not (view and view.live) then
         local ui = self.ui
-        Kit.dim(bb, 0, 0, self.w, self.h, 4)
+        Kit.dim(bb, 0, 0, self.w, self.h)
         bb:paintRect(0, 0, self.w, px(Panel.HEADER_H), Kit.PAPER)
         self:hit(0, 0, self.w, px(Panel.HEADER_H), function() end)
         self:drawStatusRow(bb)
