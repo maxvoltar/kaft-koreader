@@ -101,9 +101,14 @@ function Options.sleepScreen()
                     tap = function() choosePicture(page) end })
             end
         end
-        if now == "cover" or now == "document_cover" then
+        if now == "cover" then
             table.insert(rows, choice(page, _("Picture size"),
-                { { _("Fill the screen"), true }, { _("Show all of it"), false } },
+                { { _("Tiled"), "tiled" }, { _("Fill"), "fill" }, { _("Fit"), "fit" } },
+                G_reader_settings:readSetting("kaft_cover_size"),
+                function(size) G_reader_settings:saveSetting("kaft_cover_size", size) end))
+        elseif now == "document_cover" then
+            table.insert(rows, choice(page, _("Picture size"),
+                { { _("Fill"), true }, { _("Fit"), false } },
                 G_reader_settings:isTrue("screensaver_images_crop_to_fit"),
                 function(fill)
                     G_reader_settings:saveSetting("screensaver_images_crop_to_fit", fill)

@@ -52,7 +52,12 @@ if G_reader_settings:hasNot("screensaver_stretch_images") then
     G_reader_settings:makeFalse("screensaver_stretch_images")
 end
 if G_reader_settings:hasNot("screensaver_images_crop_to_fit") then
-    G_reader_settings:makeTrue("screensaver_images_crop_to_fit") -- Kaft: covers fill the screen
+    G_reader_settings:makeTrue("screensaver_images_crop_to_fit") -- Kaft: pictures fill the screen
+end
+if G_reader_settings:hasNot("kaft_cover_size") then
+    -- Kaft: book covers shared the setting above before they could tile. Fit was a choice; keep it.
+    G_reader_settings:saveSetting("kaft_cover_size",
+        G_reader_settings:isTrue("screensaver_images_crop_to_fit") and "tiled" or "fit")
 end
 if G_reader_settings:hasNot("screensaver_rotate_auto_for_best_fit") then
     G_reader_settings:makeFalse("screensaver_rotate_auto_for_best_fit")
@@ -438,6 +443,9 @@ function Screensaver:setup(event, event_message)
             -- Fallback to random images if this book cover is excluded
             self.screensaver_type = "random_image"
         end
+        if not is_document_cover and self.screensaver_type == "cover" then -- Kaft
+            self.cover_size = G_reader_settings:readSetting("kaft_cover_size")
+        end
     end
     if self.screensaver_type == "bookstatus" then
         if not (self.ui.document and self.ui.doc_settings:nilOrFalse("exclude_screensaver")) then
@@ -530,6 +538,16 @@ function Screensaver:show()
             crop_to_fit = G_reader_settings:isTrue("screensaver_images_crop_to_fit"),
             stretch_limit_percentage = G_reader_settings:readSetting("screensaver_stretch_limit_percentage"),
         }
+        if self.cover_size then -- Kaft: a book cover has its own size
+            widget_settings.scale_factor = 0
+            widget_settings.crop_to_fit = self.cover_size == "fill"
+            if self.cover_size == "tiled" then
+                local cover = self.image or RenderImage:renderImageFile(self.image_file, false)
+                if cover then
+                    self.image = require("ui/kaft/tiledcover").compose(cover, screen_w, screen_h)
+                end
+            end
+        end
         if self.image then
             widget_settings.image = self.image
             widget_settings.image_disposable = true
@@ -796,6 +814,7 @@ function Screensaver:cleanup()
     self.event_message = nil
     self.overlay_message = nil
     self.screensaver_background = nil
+    self.cover_size = nil
 
     self.image = nil
     self.image_file = nil
