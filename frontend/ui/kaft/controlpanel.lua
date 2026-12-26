@@ -150,9 +150,6 @@ function ControlPanel:draw(bb)
                 set(G_reader_settings:readSetting("kaft_last_warmth") or 50)
             end
         end)
-        if auto then
-            self:hit(pad, y, self.w - 2 * pad, px(40), function() self:warmthSettings() end)
-        end
         y = y + px(48)
     end
     for i, tile in ipairs(tiles) do

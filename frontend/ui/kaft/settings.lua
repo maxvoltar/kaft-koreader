@@ -23,7 +23,7 @@ local Settings = {}
 
 -- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
-    system = { "language", "time", "autosuspend" },
+    system = { "language", "time" },
     library = { "collections", "bookmark_browser" },
     connectivity = { "network_wifi", "network_restore" },
 }
@@ -44,18 +44,9 @@ local function level(title, tabs, ids, first, last)
 end
 
 local function batteryRow(page)
-    local names = { always = _("Always"), library = _("Hidden in reader"), never = _("Never") }
-    local now = G_reader_settings:readSetting("kaft_battery_percent") or "always"
-    return { text = _("Show battery %"), value = names[now], tap = function()
-        local options = {}
-        for _i, key in ipairs({ "always", "library", "never" }) do
-            table.insert(options, { text = names[key], current = key == now, tap = function()
-                G_reader_settings:saveSetting("kaft_battery_percent", key)
-                page:refresh()
-            end })
-        end
-        Picker.show{ title = _("Show battery %"), options = options }
-    end }
+    local names = { { _("Always"), "always" }, { _("Hidden in reader"), "library" }, { _("Never"), "never" } }
+    return Options.choice(page, _("Show battery %"), names, G_reader_settings:readSetting("kaft_battery_percent") or "always",
+        function(value) G_reader_settings:saveSetting("kaft_battery_percent", value) end)
 end
 
 local function pluginRows(fm)
@@ -68,8 +59,22 @@ local function pluginRows(fm)
     end
 end
 
+local function scaleRow(page)
+    local now = Scale.current()
+    local options = {}
+    for i, size in ipairs(Scale.SIZES) do options[i] = { size[1], size[1] } end
+    return Options.choice(page, _("Scale"), options, now, function(size)
+        if size == now then return end
+        G_reader_settings:saveSetting("kaft_scale", size)
+        UIManager:askForRestart(T(_("Scale set to %1. This will take effect after restarting."), size))
+    end)
+end
+
+-- In the order of CrossPoint's Display settings.
 local function displayRows(page, fm)
     local rows = {}
+    table.insert(rows, Options.warmthRow(page, fm))
+    table.insert(rows, scaleRow(page))
     if Device:hasBattery() then table.insert(rows, batteryRow(page)) end
     if Device:isKindle() and not Device:supportsScreensaver() then
         -- KOReader leaves out its sleep screen here: say so instead of showing nothing.
@@ -82,29 +87,8 @@ local function displayRows(page, fm)
     elseif Device:supportsScreensaver() then
         table.insert(rows, Options.sleepScreenRow(page))
     end
-    table.insert(rows, Options.warmthRow(page, fm))
+    append(rows, Menus.rows(page, Menus.pick(fm.menu.tab_item_table, { "autosuspend" })))
     if Device:hasEinkScreen() then table.insert(rows, Options.refreshRow(page)) end
-    return rows
-end
-
-local function scaleRow(page)
-    local now = Scale.current()
-    return { text = _("Scale"), value = now, tap = function()
-        local options = {}
-        for _i, size in ipairs(Scale.SIZES) do
-            table.insert(options, { text = size[1], current = size[1] == now, tap = function()
-                if size[1] == now then return end
-                G_reader_settings:saveSetting("kaft_scale", size[1])
-                page:refresh()
-                UIManager:askForRestart(T(_("Scale set to %1. This will take effect after restarting."), size[1]))
-            end })
-        end
-        Picker.show{ title = _("Scale"), options = options }
-    end }
-end
-
-local function sizeRows(page)
-    local rows = { scaleRow(page) }
     if Insets.supported() then
         table.insert(rows, { text = _("Screen offset"), value = ScreenOffset.summary(), tap = function()
             ScreenOffset.show(function() page:refresh() end)
@@ -141,17 +125,9 @@ end
 local function libraryRows(fm)
     return function(page)
         local grid = G_reader_settings:readSetting("kaft_library_view") == "grid"
-        local function set(view)
-            G_reader_settings:saveSetting("kaft_library_view", view)
-            page:refresh()
-        end
         local rows = {
-            { text = _("Show books as"), value = grid and _("Grid") or _("List"), tap = function()
-                Picker.show{ title = _("Show books as"), options = {
-                    { text = _("List"), current = not grid, tap = function() set("list") end },
-                    { text = _("Grid"), current = grid, tap = function() set("grid") end },
-                } }
-            end },
+            Options.choice(page, _("Show books as"), { { _("List"), "list" }, { _("Grid"), "grid" } },
+                grid and "grid" or "list", function(view) G_reader_settings:saveSetting("kaft_library_view", view) end),
             { text = _("Books folder"), value = Books.home():match("[^/]+$") or "/", tap = function()
                 require("ui/downloadmgr"):new{
                     title = _("Choose your books folder"),
@@ -205,7 +181,7 @@ function Settings.show(fm, on_close)
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
                     open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
                     open(page, "settings-display", _("Display"), function()
-                        return { title = _("Display"), rows = function(p) return append(displayRows(p, fm), sizeRows(p)) end }
+                        return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
                     end),
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }

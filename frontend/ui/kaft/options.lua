@@ -7,7 +7,7 @@ Each is a level for `Page`. What is not offered here keeps the value it has.
 
 local Device = require("device")
 local Event = require("ui/event")
-local Picker = require("ui/kaft/picker")
+local Page = require("ui/kaft/page")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 local _ = require("gettext")
@@ -22,25 +22,21 @@ local function find(options, value)
     end
 end
 
---- A row with its value; tapping it asks which of the options: { { text, value }, ... }
-local function choice(page, text, options, now, set)
+--- A row with its value; tapping it opens the list of options: { { text, value, desc }, ... }
+function Options.choice(page, text, options, now, set)
     return { text = text, value = find(options, now), tap = function()
-        local pills = {}
-        for i, o in ipairs(options) do
-            pills[i] = { text = o[1], current = o[2] == now, tap = function()
-                set(o[2])
-                page:refresh()
-            end }
-        end
-        Picker.show{ title = text, options = pills }
+        page:push(Page.choices(text, options, now, set))
     end }
 end
+local choice = Options.choice
 
 -- Sleep screen ----------------------------------------------------------------
 
 local function sleepTypes()
     local types = { { _("Book cover"), "cover" } }
-    if require("ui/kaft/sleepclock").isSupported() then table.insert(types, { _("Clock"), "clock" }) end
+    if require("ui/kaft/sleepclock").isSupported() then
+        table.insert(types, { _("Clock"), "clock", _("Uses a little more battery") })
+    end
     table.insert(types, { _("Your own picture"), "document_cover" })
     table.insert(types, { _("Leave the page as it is"), "disable" })
     return types
@@ -73,40 +69,30 @@ end
 
 function Options.sleepScreen()
     return { title = _("Sleep screen"), rows = function(page)
-        local rows = {}
         local now = G_reader_settings:readSetting("screensaver_type")
         local picture = G_reader_settings:readSetting("screensaver_document_cover")
-        for _i, o in ipairs(sleepTypes()) do
-            local value = o[2]
-            table.insert(rows, { text = o[1], radio = value == now,
-                desc = value == "clock" and _("Uses a little more battery") or nil, tap = function()
-                if value == "document_cover" and not picture then return choosePicture(page) end
-                G_reader_settings:saveSetting("screensaver_type", value)
-                if value ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end
+        local rows = { choice(page, _("Show"), sleepTypes(), now, function(value)
+            if value == "document_cover" and not picture then return choosePicture(page) end
+            G_reader_settings:saveSetting("screensaver_type", value)
+            if value ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end
+        end) }
+        if now == "clock" then
+            table.insert(rows, choice(page, _("Clock style"), { { _("Light"), false }, { _("Dark"), true } },
+                G_reader_settings:isTrue("kaft_clock_dark"),
+                function(dark) G_reader_settings:saveSetting("kaft_clock_dark", dark) end))
+            local cover = G_reader_settings:nilOrTrue("kaft_clock_cover")
+            table.insert(rows, { text = _("Book cover in the digits"), toggle = cover, tap = function()
+                G_reader_settings:saveSetting("kaft_clock_cover", not cover)
                 page:refresh()
             end })
-            if value == now and value == "clock" then
-                local cover = G_reader_settings:nilOrTrue("kaft_clock_cover")
-                table.insert(rows, { text = _("Book cover in the digits"), child = true, toggle = cover, tap = function()
-                    G_reader_settings:saveSetting("kaft_clock_cover", not cover)
-                    page:refresh()
-                end })
-                local style = choice(page, _("Clock style"), { { _("Light"), false }, { _("Dark"), true } },
-                    G_reader_settings:isTrue("kaft_clock_dark"),
-                    function(dark) G_reader_settings:saveSetting("kaft_clock_dark", dark) end)
-                style.child = true
-                table.insert(rows, style)
-            elseif value == now and value == "document_cover" then
-                table.insert(rows, { text = _("Choose picture"), child = true, value = picture and baseName(picture),
-                    tap = function() choosePicture(page) end })
-            end
-        end
-        if now == "cover" then
+        elseif now == "cover" then
             table.insert(rows, choice(page, _("Picture size"),
                 { { _("Tiled"), "tiled" }, { _("Fill"), "fill" }, { _("Fit"), "fit" } },
                 G_reader_settings:readSetting("kaft_cover_size"),
                 function(size) G_reader_settings:saveSetting("kaft_cover_size", size) end))
         elseif now == "document_cover" then
+            table.insert(rows, { text = _("Choose picture"), value = picture and baseName(picture),
+                tap = function() choosePicture(page) end })
             table.insert(rows, choice(page, _("Picture size"),
                 { { _("Fill"), true }, { _("Fit"), false } },
                 G_reader_settings:isTrue("screensaver_images_crop_to_fit"),
@@ -129,29 +115,19 @@ local function refreshText(rate)
 end
 
 function Options.refreshRow(page)
-    return { text = _("Refresh frequency"), value = refreshText((UIManager:getRefreshRate())),
-        tap = function() page:push(Options.refresh()) end }
-end
-
-function Options.refresh()
-    return { title = _("Refresh frequency"), rows = function(page)
-        local now = UIManager:getRefreshRate()
-        local rates, known = { 1, 5, 10, 15, 30 }, now == 0
-        for _i, rate in ipairs(rates) do known = known or rate == now end
-        if not known then -- set before, or KOReader's own default
-            table.insert(rates, now)
-            table.sort(rates)
-        end
-        table.insert(rates, 0)
-        local rows = {}
-        for i, rate in ipairs(rates) do
-            rows[i] = { text = refreshText(rate), radio = rate == now, tap = function()
-                UIManager:broadcastEvent(Event:new("SetBothRefreshRates", rate))
-                page:refresh()
-            end }
-        end
-        return rows
-    end }
+    local now = (UIManager:getRefreshRate())
+    local rates, known = { 1, 5, 10, 15, 30 }, now == 0
+    for _i, rate in ipairs(rates) do known = known or rate == now end
+    if not known then -- set before, or KOReader's own default
+        table.insert(rates, now)
+        table.sort(rates)
+    end
+    table.insert(rates, 0)
+    local options = {}
+    for i, rate in ipairs(rates) do options[i] = { refreshText(rate), rate } end
+    return choice(page, _("Refresh frequency"), options, now, function(rate)
+        UIManager:broadcastEvent(Event:new("SetBothRefreshRates", rate))
+    end)
 end
 
 -- Auto warmth -----------------------------------------------------------------
@@ -215,31 +191,32 @@ end
 
 function Options.warmthRow(page, ui)
     if not ui.autowarmth then return end
-    return { text = Options.warmthTitle(), value = ui.autowarmth.activate ~= 0 and _("On") or _("Off"),
+    local value = _("Off")
+    if ui.autowarmth.activate ~= 0 then
+        local s = readSchedule(ui.autowarmth)
+        if Device:hasNaturalLight() then -- when it gets warmer, and how warm the light is now
+            value = T("%1 – %2, %3%", hourText(s.start), hourText(s.peak), Device:getPowerDevice():frontlightWarmth() or 0)
+        else
+            value = T("%1 – %2", hourText(s.peak), hourText(s.reset))
+        end
+    end
+    return { text = Options.warmthTitle(), value = value,
         tap = function() page:push(Options.warmth(ui)) end }
 end
 
 function Options.warmth(ui)
     local plugin = ui.autowarmth
-    -- A list of whole hours; a time set before that is in between stays in it.
-    local function hours(text, now, first, last, set)
-        return { title = text, rows = function(page)
-            local times, known = {}, false
-            for h = first, last do
-                if now > h - 1 and now < h then table.insert(times, now) known = true end
-                table.insert(times, h)
-                known = known or now == h
-            end
-            if not known then table.insert(times, now) end
-            local rows = {}
-            for i, h in ipairs(times) do
-                rows[i] = { text = hourText(h), radio = h == now, tap = function()
-                    set(h)
-                    page:back()
-                end }
-            end
-            return rows
-        end }
+    -- Whole hours; a time set before that is in between stays in the list.
+    local function hours(now, first, last)
+        local options, known = {}, false
+        local function add(h) table.insert(options, { hourText(h), h }) end
+        for h = first, last do
+            if now > h - 1 and now < h then add(now) known = true end
+            add(h)
+            known = known or now == h
+        end
+        if not known then add(now) end
+        return options
     end
     return { title = Options.warmthTitle(), rows = function(page)
         local s = readSchedule(plugin)
@@ -250,16 +227,12 @@ function Options.warmth(ui)
             page:refresh()
         end
         local function time(text, now, first, last, set)
-            return { text = text, value = hourText(now), disabled = not on, tap = function()
-                local sub = hours(text, now, math.ceil(first), math.floor(last), function(h)
-                    set(h)
-                    writeSchedule(plugin, s)
-                end)
-                for i, row in ipairs(sub.rows(page)) do
-                    if row.radio then sub.start_at = i end
-                end
-                page:push(sub)
-            end }
+            local row = choice(page, text, hours(now, math.ceil(first), math.floor(last)), now, function(h)
+                set(h)
+                writeSchedule(plugin, s)
+            end)
+            row.disabled = not on
+            return row
         end
         local function slider(text, key)
             return { kind = "slider", min = 0, max = 100, step = 5, value = s[key], label = text,

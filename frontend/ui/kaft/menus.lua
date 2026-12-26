@@ -80,7 +80,9 @@ local function row(page, item, item_table, on_close)
         local callback = item.callback_func and item.callback_func() or item.callback
         if not callback then return end
         callback(menu)
-        if item.checked or item.checked_func then
+        if item.radio then -- chosen: back to the setting it belongs to
+            if not page.closed then page:back() end
+        elseif item.checked or item.checked_func then
             if not (item.check_callback_updates_menu or item.check_callback_closes_menu) then menu.updateItems() end
         elseif not item.keep_menu_open then
             menu.closeMenu()

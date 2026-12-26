@@ -9,7 +9,6 @@ local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
 local BookList = require("ui/widget/booklist")
-local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
 local T = require("ffi/util").template
 local _ = require("gettext")
@@ -20,7 +19,6 @@ local BookSheet = {}
 function BookSheet.details(file)
     local info = Books.info(file, true)
     local raw = info.raw or {}
-    local folder, name = util.splitFilePathName(file)
     local state = BookList.getBookInfo(file)
     local rows = {}
     local function add(label, value)
@@ -31,14 +29,13 @@ function BookSheet.details(file)
     local status = BookList.getBookStatus(file)
     add(_("Status"), status == "complete" and _("Finished") or status == "new" and _("Unread")
         or T(_("Reading (%1%)"), math.floor((state.percent_finished or 0) * 100 + 0.5)))
-    if raw.series then
-        add(_("Series"), raw.series .. (raw.series_index and " #" .. tonumber(raw.series_index) or ""))
-    end
+    add(_("File name"), (file:match("[^/]+$")))
     add(_("Language"), raw.language)
-    add(_("Pages"), state.pages or raw.pages)
-    add(_("File name"), name)
-    add(_("Folder"), folder)
-    add(_("Size"), util.getFriendlySize(lfs.attributes(file, "size") or 0))
+    local series, number = Books.series(file)
+    add(_("Series"), series)
+    if series and number then
+        table.insert(rows, { text = _("Book in series"), child = true, value = tostring(number) })
+    end
     if raw.description and raw.description ~= "" then
         table.insert(rows, { text = _("Description"), desc = util.htmlToPlainTextIfHtml(raw.description) })
     end

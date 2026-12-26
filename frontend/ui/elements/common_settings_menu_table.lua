@@ -71,12 +71,32 @@ if Device:canAssociateFileExtensions() then
     }
 end
 
+local function clockFormat(text, twelve)
+    return {
+        text = text,
+        radio = true,
+        checked_func = function()
+            return G_reader_settings:isTrue("twelve_hour_clock") == twelve
+        end,
+        callback = function()
+            G_reader_settings:saveSetting("twelve_hour_clock", twelve)
+            UIManager:broadcastEvent(Event:new("TimeFormatChanged"))
+        end,
+    }
+end
+
 -- This affects the topmenu, we want to be able to access it even if !Device:setDateTime()
 common_settings.time = {
-    text = _("Time and date"),
+    text = _("Clock"),
     sub_item_table = {
         {
             kaft_keep = true, -- shown in Kaft's short menus
+            text_func = function()
+                return T("%1: %2", _("Clock format"), G_reader_settings:isTrue("twelve_hour_clock") and _("12-hour") or _("24-hour"))
+            end,
+            sub_item_table = { clockFormat(_("24-hour"), false), clockFormat(_("12-hour"), true) },
+        },
+        {
             text = _("12-hour clock"),
             keep_menu_open = true,
             checked_func = function()
@@ -192,24 +212,25 @@ if Device:setDateTime() then
             text_func = function()
                 return T("%1: %2", field.label, field.text(os.date("*t")[field.key]))
             end,
-            keep_menu_open = true,
-            callback = function(touchmenu_instance)
-                local now = os.date("*t")
-                local options = {}
-                for _j, v in ipairs(field.choices(now)) do
-                    table.insert(options, { text = field.text(v), current = v == now[field.key], tap = function()
-                        -- A fresh reading, so the minutes spent in the list are not lost.
-                        local t = os.date("*t")
-                        t[field.key] = v
-                        -- A shorter month keeps its last day (31 March to February gives the 28th or 29th).
-                        t.day = math.min(t.day, daysIn(t.year, t.month))
-                        if not Device:setDateTime(t.year, t.month, t.day, t.hour, t.min, 0) then
-                            UIManager:show(InfoMessage:new{ text = _("Could not set the clock") })
-                        end
-                        if touchmenu_instance then touchmenu_instance:updateItems() end
-                    end })
+            sub_item_table_func = function()
+                local items = {}
+                for _j, v in ipairs(field.choices(os.date("*t"))) do
+                    table.insert(items, {
+                        text = field.text(v),
+                        radio = true,
+                        checked_func = function() return os.date("*t")[field.key] == v end,
+                        callback = function()
+                            local t = os.date("*t")
+                            t[field.key] = v
+                            -- A shorter month keeps its last day (31 March to February gives the 28th or 29th).
+                            t.day = math.min(t.day, daysIn(t.year, t.month))
+                            if not Device:setDateTime(t.year, t.month, t.day, t.hour, t.min, 0) then
+                                UIManager:show(InfoMessage:new{ text = _("Could not set the clock") })
+                            end
+                        end,
+                    })
                 end
-                require("ui/kaft/picker").show{ title = field.label, options = options }
+                return items
             end,
         })
     end

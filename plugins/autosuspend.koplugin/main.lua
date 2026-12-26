@@ -560,9 +560,7 @@ function AutoSuspend:addToMainMenu(menu_items)
         text_func = function()
             return T(_("Time to sleep: %1"), minutesText(self.auto_suspend_timeout_seconds))
         end,
-        keep_menu_open = true,
-        callback = function(touchmenu_instance)
-            local Picker = require("ui/kaft/picker")
+        sub_item_table_func = function()
             local saved = self.auto_suspend_timeout_seconds or -1
             local choices = { 60, 2*60, 5*60, 10*60, 15*60, 20*60, 30*60 }
             if saved > 0 then
@@ -574,21 +572,24 @@ function AutoSuspend:addToMainMenu(menu_items)
                 end
             end
             table.insert(choices, -1)
-            local options = {}
-            for _i, seconds in ipairs(choices) do
-                table.insert(options, {
+            local items = {}
+            for i, seconds in ipairs(choices) do
+                items[i] = {
                     text = minutesText(seconds),
-                    current = seconds == saved or (seconds < 0 and saved <= 0),
-                    tap = function()
+                    radio = true,
+                    checked_func = function()
+                        local now = self.auto_suspend_timeout_seconds or -1
+                        return seconds == now or (seconds < 0 and now <= 0)
+                    end,
+                    callback = function()
                         self.auto_suspend_timeout_seconds = seconds
                         G_reader_settings:saveSetting("auto_suspend_timeout_seconds", seconds)
                         self:_unschedule()
                         self:_start()
-                        if touchmenu_instance then touchmenu_instance:updateItems() end
                     end,
-                })
+                }
             end
-            Picker.show{ title = _("Time to sleep"), options = options }
+            return items
         end,
     }
     if Device:canPowerOff() then
