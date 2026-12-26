@@ -32,7 +32,7 @@ function Sheet:paintTo(bb, x, y)
     if self.veil then
         Kit.dim(bb, x, y, self.dimen.w, top, 4)
     elseif top > 0 then
-        bb:paintRect(x, y + top - 1, self.dimen.w, 1, Kit.DIVIDER)
+        Kit.divider(bb, x, y + top - Kit.px(1), self.dimen.w)
     end
     self[1]:paintTo(bb, x, y + top)
 end

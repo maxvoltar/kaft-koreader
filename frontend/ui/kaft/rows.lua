@@ -298,6 +298,11 @@ function Rows.paginate(rows, w, room)
     return split(rows, w, high)
 end
 
+--- Whether row i has a line under it: not the last one (of the page, up to `last`), nor one above a button.
+function Rows.divided(rows, i, last)
+    return i < (last or #rows) and rows[i + 1].kind ~= "button"
+end
+
 --- Draws as many rows as fit from `first`; the last one is cut off at the bottom.
 -- Returns the number of rows fully shown.
 function Rows.scrolled(panel, bb, rows, first, top, bottom)
@@ -311,7 +316,7 @@ function Rows.scrolled(panel, bb, rows, first, top, bottom)
                 strip:fill(Kit.PAPER)
                 local hits = panel.hits
                 panel.hits = {}
-                Rows.draw(panel, strip, rows[i], 0)
+                Rows.draw(panel, strip, rows[i], 0, { divider = Rows.divided(rows, i) })
                 for _, r in ipairs(panel.hits) do
                     if r.y < bottom - y then
                         r.h = math.min(r.h, bottom - y - r.y)
@@ -325,7 +330,7 @@ function Rows.scrolled(panel, bb, rows, first, top, bottom)
             end
             break
         end
-        Rows.draw(panel, bb, rows[i], y)
+        Rows.draw(panel, bb, rows[i], y, { divider = Rows.divided(rows, i) })
         y = y + h
         shown = shown + 1
     end
