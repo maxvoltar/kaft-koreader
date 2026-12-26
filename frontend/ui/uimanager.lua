@@ -22,6 +22,10 @@ if REAGL and G_reader_settings:hasNot("refresh_on_pages_with_images") then
     G_reader_settings:makeFalse("refresh_on_pages_with_images")
 end
 
+-- Kaft: on these readers a page turn ("partial") redraws every letter and cleans the white around it, while a menu
+-- refresh ("ui") drives only the pixels that changed.
+local PAGE_TURN_CLEANS = REAGL or Device:isKobo()
+
 -- used to temporarily stop screen refreshes and repaint during fast unwinding events
 local NOP = function() return end
 local SUSPEND_REPAINTS_FUNCTIONS_TO_NOP = { "setDirty", "_refresh", "_repaint" }
@@ -399,12 +403,26 @@ function UIManager:close(widget, refreshtype, refreshregion, refreshdither)
         for i = start_idx, #self._window_stack do
             self:setDirty(self._window_stack[i].widget)
         end
+        if self:_uncoversPage(widget) then
+            -- Kaft: with a menu refresh, the text that was dimmed stays heavier than the text that was under the sheet.
+            refreshtype, refreshregion = "partial", nil
+            self:avoidFlashOnNextRepaint() -- not a page turn: it doesn't count towards the full refresh
+        end
         self:_refresh(refreshtype, refreshregion, refreshdither)
     end
     if widget._restored_input_gestures then
         logger.dbg("Widget is gone, disabling gesture handling again")
         self:setIgnoreTouchInput(true)
     end
+end
+
+--- Kaft: whether closing this menu or sheet leaves the book's page with nothing over it.
+function UIManager:_uncoversPage(widget)
+    if not PAGE_TURN_CLEANS or not (widget.dims_page or widget.kaft_veil) then return false end
+    for w in self:topdown_widgets_iter() do
+        if not w.toast and not w.invisible then return w.name == "ReaderUI" end
+    end
+    return false
 end
 
 --- Shift the execution times of all scheduled tasks.
