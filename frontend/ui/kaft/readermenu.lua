@@ -25,6 +25,7 @@ local StatusBar = require("ui/kaft/statusbar")
 local TapTargets = require("ui/kaft/taptargets")
 local UIManager = require("ui/uimanager")
 local util = require("util")
+local Math = require("optmath")
 local T = require("ffi/util").template
 local _ = require("gettext")
 local Screen = Device.screen
@@ -498,6 +499,29 @@ function ReaderMenu:goToPercent()
     self:push(view)
 end
 
+-- One tap asks the server, then the reader picks which place to keep.
+function ReaderMenu:syncProgress()
+    local sync = self.ui.kosync
+    local function account() self:showItems(_("Progress sync"), { "progress_sync/*" }) end
+    if not sync:isSignedIn() then return account() end
+    self:close()
+    sync:compareProgress(function(remote, percentage)
+        local here = T(_("This device: %1%"), Math.round(percentage * 100))
+        local options = {
+            { text = _("Upload local progress"), tap = function() sync:onKOSyncPushProgress() end },
+            { text = _("Account and sync settings"), tap = account },
+        }
+        if remote then
+            table.insert(options, 1, { text = _("Apply remote progress"), tap = function()
+                self.ui.link:addCurrentLocationToStack()
+                sync:syncToProgress(remote.progress)
+            end })
+            here = T("%1: %2%", remote.device or _("Other device"), Math.round(remote.percentage * 100)) .. "\n" .. here
+        end
+        Picker.show{ title = remote and _("Sync progress") or _("No remote progress found"), text = here, options = options }
+    end)
+end
+
 function ReaderMenu:navigation()
     local ui = self.ui
     self:push{ title = _("Navigation"), rows = function()
@@ -515,19 +539,7 @@ function ReaderMenu:navigation()
         end
         if ui.kosync then
             table.insert(rows, { kind = "button", icon = "refresh", text = _("Sync progress"), tap = function()
-                Picker.show{ title = _("Sync progress"), options = {
-                    { text = _("Get progress from another device"), tap = function()
-                        self:close()
-                        ui.kosync:onKOSyncPullProgress()
-                    end },
-                    { text = _("Send progress from this device"), tap = function()
-                        self:close()
-                        ui.kosync:onKOSyncPushProgress()
-                    end },
-                    { text = _("Account and sync settings"), tap = function()
-                        self:showItems(_("Progress sync"), { "progress_sync/*" })
-                    end },
-                } }
+                self:syncProgress()
             end })
         end
         return rows

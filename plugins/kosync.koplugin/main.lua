@@ -947,6 +947,31 @@ function KOSync:getProgress(ensure_networking, interactive)
     self.pull_timestamp = now
 end
 
+-- Asks the server where the other devices are, and changes nothing.
+-- callback(remote, percentage): remote is nil when the server has no progress for this book.
+function KOSync:compareProgress(callback)
+    if not self:isSignedIn() then return promptLogin() end
+    if NetworkMgr:willRerunWhenOnline(function() self:compareProgress(callback) end) then return end
+    local client = require("KOSyncClient"):new{
+        custom_url = self.settings.custom_server,
+        service_spec = self.path .. "/api.json"
+    }
+    local ok, err = pcall(client.get_progress, client, self.settings.username, self.settings.userkey,
+        self:getDocumentDigest(), function(success, body)
+            if not self.ui.document then return end -- the book was closed meanwhile
+            if not success or not body then return showSyncError() end
+            callback(body.percentage and body or nil, self:getLastPercent())
+        end)
+    if not ok then
+        logger.dbg("KOSync: compare failed:", err)
+        showSyncError()
+    end
+end
+
+function KOSync:isSignedIn()
+    return self.settings.username ~= nil and self.settings.userkey ~= nil
+end
+
 function KOSync:_onCloseDocument()
     logger.dbg("KOSync: onCloseDocument")
     -- NOTE: Because everything is terrible, on Android, opening the system settings to enable WiFi means we lose focus,
