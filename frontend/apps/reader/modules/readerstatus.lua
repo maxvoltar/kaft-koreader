@@ -57,31 +57,9 @@ function ReaderStatus:onEndOfBook()
     local settings = G_reader_settings:readSetting("end_document_action") or "pop-up"
     local top_widget = UIManager:getTopmostVisibleWidget() or {}
     if settings == "pop-up" and top_widget.name ~= "end_document" then
-        -- Kaft: a sheet at the bottom, closed by tapping the page.
-        local finished = self.ui.doc_settings:readSetting("summary").status == "complete"
-        local options = {
-            { text = finished and _("Mark as reading") or _("Mark as finished"), tap = function()
-                self:markBook()
-            end },
-            { text = _("Back to the library"), tap = function()
-                -- Ditto
-                UIManager:nextTick(function()
-                    self:openFileBrowser()
-                end)
-            end },
-            { text = _("Open next file"), disabled = not next_file_enabled, tap = function()
-                self:onOpenNextOrPreviousFileInFolder()
-            end },
-            { text = _("Go to beginning"), tap = function() self.ui.gotopage:onGoToBeginning() end },
-            { text = _("Book status"), tap = function() self:onShowBookStatus() end },
-            { text = _("Remove from device"), icon = "trash", tap = function() self:deleteFile() end },
-        }
-        require("ui/kaft/picker").show{
-            name = "end_document",
-            title = _("You've reached the end"),
-            subtitle = self.ui.doc_props.display_title,
-            options = options,
-        }
+        -- Kaft: a screen of its own, with the next books. Reaching it finishes the book.
+        self:markBook(true)
+        require("ui/kaft/endofbook").show(self.ui)
     elseif settings == "book_status" then
         self:onShowBookStatus()
     elseif settings == "next_file" then

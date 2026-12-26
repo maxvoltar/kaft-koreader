@@ -341,6 +341,29 @@ function Books.load()
     return shelves
 end
 
+--- The books after this one in its folder, by file name: at most `count`, without hidden ones.
+function Books.nextInFolder(file, count)
+    file = ffiUtil.realpath(file) or file
+    local dir, current = file:match("^(.*)/([^/]+)$")
+    local names, hidden = {}, Hidden.all()
+    local ok, iter, state = pcall(lfs.dir, dir)
+    if not ok then return {} end
+    for name in iter, state do
+        local path = dir .. "/" .. name
+        if name:sub(1, 1) ~= "." and Books.isBook(name) and not hidden[path] and natural(current, name)
+            and lfs.attributes(path, "mode") == "file" then
+            table.insert(names, name)
+        end
+    end
+    table.sort(names, natural)
+    local books = {}
+    for i = 1, math.min(count, #names) do
+        local path = dir .. "/" .. names[i]
+        books[i] = { file = path, title = Books.info(path).title }
+    end
+    return books
+end
+
 --- Hidden books that are on the device, by title.
 function Books.hidden()
     local books = {}
