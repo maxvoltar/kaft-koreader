@@ -31,6 +31,11 @@ function ControlPanel:drawLight(bb, y, slider, icon, on, toggle)
     self:hit(x, y, box, box, toggle)
 end
 
+-- Under a Wi-Fi message or list the panel is not on the screen; it is painted when that closes.
+function ControlPanel:redraw(...)
+    if not self.covered then Panel.redraw(self, ...) end
+end
+
 function ControlPanel:changed()
     self:redraw("ui", Geom:new{ x = 0, y = 0, w = self.w, h = self.panel_h })
 end

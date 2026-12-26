@@ -1376,12 +1376,21 @@ function UIManager:_repaint()
 
     -- Kaft: overlays never stack. The menus and sheets under one that hides them (the control panel) are not
     -- painted until it closes.
-    local hidden_below = 0
+    -- That one is not painted either while something it opened (a Wi-Fi message or list) is over it.
+    local hidden_below, pop_up_above = 0, false
     for i = #self._window_stack, 1, -1 do
-        if self._window_stack[i].widget.hides_overlays then
-            hidden_below = i
+        local widget = self._window_stack[i].widget
+        if widget.hides_overlays then
+            hidden_below = pop_up_above and i + 1 or i
+            if (widget.covered or false) ~= pop_up_above then
+                widget.covered = pop_up_above
+                -- It comes or goes with the pop-up: everything is painted again and shown in the same refresh.
+                self._dirty[self._window_stack[start_idx].widget] = true
+                self:_refresh("ui")
+            end
             break
         end
+        if not (widget.toast or widget.invisible or widget.covers_fullscreen) then pop_up_above = true end
     end
 
     -- Show IDs of covered widgets when debugging
