@@ -78,7 +78,8 @@ function Options.sleepScreen()
         local picture = G_reader_settings:readSetting("screensaver_document_cover")
         for _i, o in ipairs(sleepTypes()) do
             local value = o[2]
-            table.insert(rows, { text = o[1], radio = value == now, tap = function()
+            table.insert(rows, { text = o[1], radio = value == now,
+                desc = value == "clock" and _("Uses a little more battery") or nil, tap = function()
                 if value == "document_cover" and not picture then return choosePicture(page) end
                 G_reader_settings:saveSetting("screensaver_type", value)
                 if value ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end

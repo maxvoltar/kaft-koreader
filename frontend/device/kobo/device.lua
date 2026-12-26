@@ -1558,6 +1558,12 @@ function Kobo:_doSuspend()
     end
     --]]
 
+    -- Kaft: the sleep clock wakes the device at the next minute.
+    local SleepClock = require("ui/kaft/sleepclock")
+    local clock_in = SleepClock.wakeIn(1)
+    if clock_in then self.wakeup_mgr:addTask(clock_in, SleepClock.woke) end
+    local clock_at = clock_in and os.time() + clock_in
+
     logger.dbg("Kobo suspend: asking for a suspend to RAM . . .")
     local suspend_time = time.boottime_or_realtime_coarse()
 
@@ -1586,6 +1592,20 @@ function Kobo:_doSuspend()
         ffiUtil.writeToSysfs("0", "/sys/power/state-extended")
         if G_reader_settings:isTrue("pm_debug_entry_failure") then
             self:toggleChargingLED(true)
+        end
+    end
+
+    -- Kaft: woken by the clock's alarm, redraw it and go straight back to sleep.
+    -- A power key press in the meantime resumes as usual: Kobo:resume() cancels that suspend.
+    if clock_in then
+        self.wakeup_mgr:removeTasks(nil, SleepClock.woke)
+        if SleepClock.running and os.time() >= clock_at - 2 then
+            logger.info("Kobo suspend: woken by the sleep clock")
+            self.unexpected_wakeup_count = 0
+            SleepClock.woke()
+            UIManager:waitForVSync()
+            UIManager:scheduleIn(1, self.suspend, self)
+            return
         end
     end
 

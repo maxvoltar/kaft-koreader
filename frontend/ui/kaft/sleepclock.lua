@@ -2,7 +2,7 @@
 A clock that fills the sleep screen: hours above minutes, plain or cut out of the book's cover.
 
 The device wakes up every minute to redraw what changed. While it is awake a timer does that;
-the Kindle asks `wakeIn` for its alarm right before it falls asleep, and calls `woke` after it.
+the Kindle and Kobo ask `wakeIn` for their alarm right before they fall asleep, and call `woke` after it.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
@@ -27,9 +27,10 @@ local SleepClock = Widget:extend{
 -- The design: 32 around and between the digits on a screen 556 wide
 local MARGIN = 32 / 556
 
---- Which devices wake up for the clock.
+--- Which devices wake up for the clock: those that can set a wake alarm (Kindle, Kobo).
 function SleepClock.isSupported()
-    return Device:isKindle() or Device:isEmulator()
+    if Device:isEmulator() then return true end
+    return (Device:isKindle() or Device:isKobo()) and Device.wakeup_mgr ~= nil
 end
 
 function SleepClock:init()
