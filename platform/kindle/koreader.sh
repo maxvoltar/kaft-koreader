@@ -360,12 +360,6 @@ if pidof reader.lua >/dev/null 2>&1; then
     killall -TERM reader.lua
 fi
 
-# Resume volumd, if need be
-if [ "${VOLUMD_STOPPED}" = "yes" ]; then
-    logmsg "Resuming volumd . . ."
-    killall -CONT volumd
-fi
-
 # Resume cvm (only if we stopped it)
 if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "sysv" ]; then
     logmsg "Resuming cvm . . ."
@@ -445,5 +439,13 @@ fi
 
 # Wipe the clones on exit
 rm -f /var/tmp/koreader.sh /var/tmp/fbink
+
+# Kaft: resume volumd last, from outside /mnt/us. With a USB cable in, it starts USB drive mode
+# right away, and that waits for /mnt/us to be free while the Kindle's home screen comes back.
+if [ "${VOLUMD_STOPPED}" = "yes" ]; then
+    cd / || true
+    logmsg "Resuming volumd . . ."
+    killall -CONT volumd
+fi
 
 exit ${RETURN_VALUE}
