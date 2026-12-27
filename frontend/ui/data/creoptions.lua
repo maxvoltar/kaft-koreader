@@ -564,6 +564,15 @@ Note that your selected font size is not affected by this setting.]]),
                     }
                 },
             },
+            {   -- ReaderFont
+                -- Kaft: only shown in the reader menu's Font sheet.
+                show = false,
+                name = "focus_reading",
+                default_value = 0,
+                values = { 0, 1 }, -- (not shown)
+                event = "SetFocusReading",
+                name_text = _("Focus reading"),
+            },
         }
     },
     {

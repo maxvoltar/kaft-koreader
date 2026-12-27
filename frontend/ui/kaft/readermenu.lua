@@ -593,6 +593,10 @@ function ReaderMenu:font()
                 self:pushSegments(_("Font weight"), WEIGHTS, function() return self:config("font_base_weight") or 0 end,
                     function(v) self:set("font_base_weight", v, "SetFontBaseWeight") end)
             end },
+            { text = _("Focus reading"), toggle = self:config("focus_reading") == 1,
+                desc = _("Shows the first part of each word in bold to guide your eyes."), tap = function()
+                    self:set("focus_reading", self:config("focus_reading") == 1 and 0 or 1, "SetFocusReading")
+                end },
         }
     end }
 end

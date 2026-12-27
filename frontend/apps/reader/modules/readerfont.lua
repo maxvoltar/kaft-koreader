@@ -174,6 +174,7 @@ function ReaderFont:onReadSettings(config)
     self.ui.document:setWordSpacing(self.configurable.word_spacing)
     self.ui.document:setWordExpansion(self.configurable.word_expansion)
     self.ui.document:setCJKWidthScaling(self.configurable.cjk_width_scaling)
+    self.ui.document:setFocusReading(self.configurable.focus_reading == 1)
     self.ui.document:setInterlineSpacePercent(self.configurable.line_spacing)
     self.ui.document:setGammaIndex(self.configurable.font_gamma)
 
@@ -289,6 +290,13 @@ function ReaderFont:onSetCJKWidthScaling(value)
     self.ui.document:setCJKWidthScaling(value)
     self.ui:handleEvent(Event:new("UpdatePos"))
     Notification:notify(T(_("CJK width scaling set to: %1%."), value))
+    return true
+end
+
+function ReaderFont:onSetFocusReading(value)
+    self.configurable.focus_reading = value
+    self.ui.document:setFocusReading(value == 1)
+    self.ui:handleEvent(Event:new("UpdatePos"))
     return true
 end
 

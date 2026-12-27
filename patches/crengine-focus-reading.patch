@@ -1,0 +1,426 @@
+diff --git a/crengine/include/lvdocviewprops.h b/crengine/include/lvdocviewprops.h
+index 4a3ac8c68d3d2a78822f6eea36d1be6ad5a21b65..452deb4fcb426482f410fe6c4a0943cd5bb7d90e 100644
+--- a/crengine/include/lvdocviewprops.h
++++ b/crengine/include/lvdocviewprops.h
+@@ -87,6 +87,7 @@
+ #define PROP_FORMAT_MAX_ADDED_LETTER_SPACING_PERCENT "crengine.style.max.added.letter.spacing.percent"
+ // CJK char width expansion (% of nominal width)
+ #define PROP_FORMAT_CJK_WIDTH_SCALE_PERCENT          "crengine.style.cjk.width.scale.percent"
++#define PROP_FORMAT_FOCUS_READING                    "crengine.style.focus.reading.enabled"
+ 
+ #define PROP_FILE_PROPS_FONT_SIZE    "cr3.file.props.font.size"
+ 
+diff --git a/crengine/include/lvrend.h b/crengine/include/lvrend.h
+index e57d787bd110db00139c0cc506d02dbc981c0024..a735f5720b17694e6da6c0e27c35e9c179f4c455 100644
+--- a/crengine/include/lvrend.h
++++ b/crengine/include/lvrend.h
+@@ -159,7 +159,8 @@ bool isSameFontStyle( css_style_rec_t * style1, css_style_rec_t * style2 );
+ void freeFormatData( ldomNode * node );
+ 
+ /// returns best suitable font for style
+-LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int docFragmentIdx=DOC_FRAGMENT_IDX_UNKNOWN);
++/// weight: when non-zero, used instead of the style's font-weight
++LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int docFragmentIdx=DOC_FRAGMENT_IDX_UNKNOWN, int weight=0);
+ /// initializes format data for node
+ void initFormatData( ldomNode * node );
+ /// initializes rendering method for node
+diff --git a/crengine/include/lvtextfm.h b/crengine/include/lvtextfm.h
+index ea98578c387f086c1d19932ba55397af005ec60c..b29e47c3fb37dd5eb23267ec4544bc32d9717974 100644
+--- a/crengine/include/lvtextfm.h
++++ b/crengine/include/lvtextfm.h
+@@ -150,6 +150,10 @@ typedef struct
+     };
+ } src_text_fragment_t;
+ 
++// True for two fragments made from a single text node by focus reading: they differ only by
++// their font, and both point to the text owned by the first one.
++#define LTEXT_IS_SAME_TEXT(a, b) ( !(((a)->flags | (b)->flags) & LTEXT_SRC_IS_OBJECT) && (a)->t.text && (a)->t.text == (b)->t.text )
++
+ int getLTextExtraProperty( src_text_fragment_t * srcline, ltext_extra_t extra_property );
+ 
+ /** \brief Formatted word
+@@ -495,6 +499,12 @@ public:
+                         bool hanging_punctuation=false,
+                         BlockFloatFootprint * float_footprint = NULL );
+ 
++    /// have the last added text end earlier (its full copy is still there, for next ones to use)
++    void TruncateLastSourceLine( lUInt16 len )
++    {
++        m_pbuffer->srctext[m_pbuffer->srctextlen-1].t.len = len;
++    }
++
+     int GetSrcCount()
+     {
+         return m_pbuffer->srctextlen;
+diff --git a/crengine/include/lvtinydom.h b/crengine/include/lvtinydom.h
+index 05589013ad93aab9e95c4bf1b1aa7639a6ed17cd..1167688f801a4eaf7830e1e46d90b73fc723bfeb 100644
+--- a/crengine/include/lvtinydom.h
++++ b/crengine/include/lvtinydom.h
+@@ -570,6 +570,7 @@ protected:
+     int  _unusedSpaceThresholdPercent;
+     int  _maxAddedLetterSpacingPercent;
+     int  _cjkWidthScalePercent;
++    bool _focusReading;
+ 
+     lUInt32 _nodeStyleHash;
+     lUInt32 _nodeDisplayStyleHash;
+@@ -674,6 +675,17 @@ public:
+         return true;
+     }
+ 
++    bool getFocusReading() const {
++        return _focusReading;
++    }
++
++    bool setFocusReading(bool focusReading) {
++        if (focusReading == _focusReading)
++            return false;
++        _focusReading = focusReading;
++        return true;
++    }
++
+     int getCJKWidthScalePercent() {
+         return _cjkWidthScalePercent;
+     }
+diff --git a/crengine/src/lvdocview.cpp b/crengine/src/lvdocview.cpp
+index 39ae685f95171cd3053b88e1285f8d1d79312569..4e36b9dbffaba801910dfb9da9152cf44c9b1e3a 100644
+--- a/crengine/src/lvdocview.cpp
++++ b/crengine/src/lvdocview.cpp
+@@ -4983,6 +4983,7 @@ void LVDocView::createEmptyDocument() {
+     m_doc->setUnusedSpaceThresholdPercent(m_props->getIntDef(PROP_FORMAT_UNUSED_SPACE_THRESHOLD_PERCENT, DEF_UNUSED_SPACE_THRESHOLD_PERCENT));
+     m_doc->setMaxAddedLetterSpacingPercent(m_props->getIntDef(PROP_FORMAT_MAX_ADDED_LETTER_SPACING_PERCENT, DEF_MAX_ADDED_LETTER_SPACING_PERCENT));
+     m_doc->setCJKWidthScalePercent(m_props->getIntDef(PROP_FORMAT_CJK_WIDTH_SCALE_PERCENT, DEF_CJK_WIDTH_SCALE_PERCENT));
++    m_doc->setFocusReading(m_props->getBoolDef(PROP_FORMAT_FOCUS_READING, false));
+     m_doc->setHangingPunctiationEnabled(m_props->getBoolDef(PROP_FLOATING_PUNCTUATION, false));
+     m_doc->setRenderBlockRenderingFlags(m_props->getIntDef(PROP_RENDER_BLOCK_RENDERING_FLAGS, DEF_RENDER_BLOCK_RENDERING_FLAGS));
+     m_doc->setDOMVersionRequested(m_props->getIntDef(PROP_REQUESTED_DOM_VERSION, gDOMVersionCurrent));
+@@ -7223,6 +7224,11 @@ CRPropRef LVDocView::propsApply(CRPropRef props) {
+             if (m_doc) // not when noDefaultDocument=true
+                 if (getDocument()->setCJKWidthScalePercent(value))
+                     REQUEST_RENDER("propsApply CJK width scale percent")
++        } else if (name == PROP_FORMAT_FOCUS_READING) {
++            bool value = props->getBoolDef(PROP_FORMAT_FOCUS_READING, false);
++            if (m_doc) // not when noDefaultDocument=true
++                if (getDocument()->setFocusReading(value))
++                    REQUEST_RENDER("propsApply focus reading")
+         } else if (name == PROP_HIGHLIGHT_COMMENT_BOOKMARKS) {
+             int value = props->getIntDef(PROP_HIGHLIGHT_COMMENT_BOOKMARKS, highlight_mode_underline);
+             if (m_highlightBookmarks != value) {
+diff --git a/crengine/src/lvrend.cpp b/crengine/src/lvrend.cpp
+index 37380f30cbe5e5d54f73fd276b3ec980d8d7b691..75b3274a5fb0fde3af147a5cf71fa4159107d5d1 100644
+--- a/crengine/src/lvrend.cpp
++++ b/crengine/src/lvrend.cpp
+@@ -2407,7 +2407,7 @@ int LVRendGetBaseFontWeight()
+ /// have it looked up by walking up from node (see ldomNode::getDocFragmentIdx()).
+ /// This walk-up is meant as a fallback for callers that don't already know
+ /// the DocFragment they're working in.
+-LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int docFragmentIdx)
++LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int docFragmentIdx, int weight)
+ {
+     int sz;
+     if ( style->font_size.type == css_val_em || style->font_size.type == css_val_ex ||
+@@ -2427,7 +2427,9 @@ LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int
+     if ( sz > 340 )
+         sz = 340;
+     int fw;
+-    if (style->font_weight >= 1 && style->font_weight <= 1000)
++    if (weight > 0)
++        fw = weight;
++    else if (style->font_weight >= 1 && style->font_weight <= 1000)
+         fw = (int)style->font_weight;
+     else
+         fw = 400;
+@@ -2471,6 +2473,135 @@ LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId, int
+     return fnt;
+ }
+ 
++// Focus reading: the first part of each word is drawn in bold, to guide the eyes.
++
++// Letters, and what can stand between the letters of a word. Digits and punctuation stay regular.
++static bool isFocusWordChar( lChar32 c )
++{
++    if ( c < 0x80 )
++        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '\'';
++    if ( c <= 0xBF ) // Latin-1 signs, except soft hyphen, ordinal indicators and micro sign
++        return c == 0xAD || c == 0xAA || c == 0xB5 || c == 0xBA;
++    if ( c >= 0x2000 && c <= 0x2BFF ) // punctuation, currency, arrows, symbols... except quotes used as apostrophes
++        return c == 0x2018 || c == 0x2019;
++    if ( c >= 0x2E00 && c <= 0x2E7F ) // more punctuation
++        return false;
++    return c != 0xD7 && c != 0xF7 && c != 0x02D7 && c != 0xFE63 && c != 0xFF0D;
++}
++
++// Scripts whose words can't be cut in two weights: their letters join or combine when
++// shaped (Arabic, Indic and South-East Asian scripts...), or they don't space words (CJK).
++static bool isFocusUnsupportedChar( lChar32 c )
++{
++    return (c >= 0x0600 && c <= 0x109F) || (c >= 0x1780 && c <= 0x18AF) || (c >= 0x1900 && c <= 0x1CFF)
++        || (c >= 0x2E80 && c <= 0xA4CF) || (c >= 0xA800 && c <= 0xABFF && !(c >= 0xAB30 && c <= 0xAB6F))
++        || (c >= 0xAC00 && c <= 0xD7FF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFB50 && c <= 0xFDFF)
++        || (c >= 0xFE70 && c <= 0xFFEF) || c >= 0x10000;
++}
++
++// Not counted as letters, and kept with the letter before them
++static inline bool isFocusZeroWidthChar( lChar32 c )
++{
++    return c == 0xAD || (c >= 0x0300 && c <= 0x036F) || (c >= 0x0591 && c <= 0x05C7);
++}
++
++static inline bool isFocusSpace( lChar32 c )
++{
++    return c <= ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200B) || c == 0x202F;
++}
++
++#define MAX_FOCUS_PART_LEN 64
++
++// Fill 'bounds' with the [start, end[ of each part of 'txt' to show in bold
++static void getFocusBounds( const lString32 & txt, LVArray<int> & bounds )
++{
++    const lChar32 * s = txt.c_str();
++    const int len = txt.length();
++    int i = 0;
++    while ( i < len ) {
++        if ( isFocusSpace(s[i]) ) {
++            i++;
++            continue;
++        }
++        int end = i;
++        bool supported = true;
++        for ( ; end < len && !isFocusSpace(s[end]); end++ ) {
++            if ( isFocusUnsupportedChar(s[end]) )
++                supported = false;
++        }
++        while ( supported && i < end ) {
++            if ( !isFocusWordChar(s[i]) ) {
++                i++;
++                continue;
++            }
++            int start = i;
++            int letters = 0;
++            for ( ; i < end && isFocusWordChar(s[i]); i++ ) {
++                if ( !isFocusZeroWidthChar(s[i]) )
++                    letters++;
++            }
++            // 45% of the letters, rounded down, at least 1 and at most 9 (same as Kaft for CrossPoint)
++            int bold = letters * 45 / 100;
++            bold = bold < 1 ? 1 : bold > 9 ? 9 : bold;
++            int p = start;
++            while ( p < i && (bold > 0 || isFocusZeroWidthChar(s[p])) ) {
++                if ( !isFocusZeroWidthChar(s[p]) )
++                    bold--;
++                p++;
++            }
++            bounds.add(start);
++            bounds.add(p);
++        }
++        i = end;
++    }
++}
++
++// Update the cumulative 'widths' of 'len' chars measured in regular, for their bold parts.
++// 'start' is the position of 'txt' in the text node 'bounds' was made from.
++static void widenFocusBounds( const lChar32 * txt, int start, int len, lUInt16 * widths, const LVArray<int> & bounds,
++                              LVFont * font, TextLangCfg * lang_cfg, int letter_spacing )
++{
++    lUInt16 bold_widths[MAX_FOCUS_PART_LEN];
++    lUInt8 bold_flags[MAX_FOCUS_PART_LEN];
++    int added = 0;
++    int done = 0;
++    for ( int b=0; b < bounds.length(); b+=2 ) {
++        int from = bounds.get(b) - start;
++        int to = bounds.get(b+1) - start;
++        if ( from < 0 ) // first letter drawn apart, or part split over two chunks
++            from = 0;
++        if ( to > len )
++            to = len;
++        if ( from >= to )
++            continue;
++        if ( to - from > MAX_FOCUS_PART_LEN )
++            to = from + MAX_FOCUS_PART_LEN;
++        for ( ; done < from; done++ )
++            widths[done] += added;
++        int before = from > 0 ? widths[from-1] : 0; // (already includes what was added)
++        int regular = widths[to-1] + added - before;
++        if ( font->measureText(txt + from, to - from, bold_widths, bold_flags, 0x7FFF, '?', lang_cfg, letter_spacing, false) < to - from )
++            continue;
++        for ( ; done < to; done++ )
++            widths[done] = before + bold_widths[done - from];
++        added += bold_widths[to-from-1] - regular;
++    }
++    for ( ; done < len; done++ )
++        widths[done] += added;
++}
++
++// The bold font for the first part of the words of a text node child of 'parent'.
++// Null when these words should be left as they are.
++static LVFontRef getFocusFont( ldomNode * parent, const css_style_ref_t & style, const LVFontRef & font )
++{
++    if ( !parent->getDocument()->getFocusReading() || style->font_weight >= 600 ) // already bold
++        return LVFontRef();
++    LVFontRef bold = getFont(parent, style.get(), parent->getDocument()->getFontContextDocIndex(), DOC_FRAGMENT_IDX_UNKNOWN, 700);
++    if ( bold.get() == font.get() )
++        return LVFontRef();
++    return bold;
++}
++
+ inline lUInt32 getBackgroundColor(const css_style_ref_t style, lUInt32 parentBackgroundColor)
+ {
+         if ( style->background_color.type == css_val_color ) {
+@@ -4751,8 +4882,46 @@ void renderFinalBlock( ldomNode * enode, LFormattedText * txform, RenderRectAcce
+             // ignoring this single letter.
+ 
+             if ( txt.length() > 0 ) {
+-                txform->AddSourceLine( txt.c_str(), txt.length(), cl, bgcl, font.get(), lang_cfg, baseflags | tflags,
+-                    line_h, valign_dy, indent, enode, textOffset, letter_spacing );
++                LVFontRef focus_font;
++                LVArray<int> focus_bounds;
++                if ( !legacy_rendering && !(baseflags & LTEXT_MATH_TRANSFORM) ) {
++                    focus_font = getFocusFont(parent, style, font);
++                    if ( !focus_font.isNull() )
++                        getFocusBounds(txt, focus_bounds);
++                    // Fragments are indexed with 16 bits: leave alone the words of a huge paragraph
++                    if ( txform->GetSrcCount() + focus_bounds.length() > 0xF000 )
++                        focus_bounds.clear();
++                }
++                if ( focus_bounds.empty() || textOffset >= txt.length() ) {
++                    txform->AddSourceLine( txt.c_str(), txt.length(), cl, bgcl, font.get(), lang_cfg, baseflags | tflags,
++                        line_h, valign_dy, indent, enode, textOffset, letter_spacing );
++                }
++                else {
++                    // Add one fragment for each bold or regular part. They all use the copy of the
++                    // full text made by the first one, each with its own [t.offset, t.len[, so
++                    // offsets are still offsets in the text node.
++                    lUInt32 flags = baseflags | tflags;
++                    const lChar32 * text = txt.c_str();
++                    int nb = focus_bounds.length();
++                    int pos = textOffset;
++                    LVFontRef retained_font = focus_font; // no node owns it: have the first bold fragment keep it alive
++                    for ( int i=0; i<=nb; i++ ) {
++                        int end = i < nb ? focus_bounds[i] : txt.length();
++                        if ( end <= pos )
++                            continue;
++                        bool is_bold = i & 1;
++                        txform->AddSourceLine( text, txt.length(), cl, bgcl, is_bold ? focus_font.get() : font.get(), lang_cfg, flags,
++                            line_h, valign_dy, indent, enode, pos, letter_spacing,
++                            is_bold ? retained_font : LVFontRef() );
++                        if ( is_bold )
++                            retained_font.Clear();
++                        txform->TruncateLastSourceLine( end );
++                        text = txform->GetSrcInfo(txform->GetSrcCount()-1)->t.text;
++                        // What's next is not the start of a line, nor of a link
++                        flags &= ~(LTEXT_FLAG_OWNTEXT|LTEXT_FLAG_NEWLINE|LTEXT_SRC_IS_CLEAR_BOTH|LTEXT_IS_LINK);
++                        pos = end;
++                    }
++                }
+                 baseflags &= ~LTEXT_FLAG_NEWLINE & ~LTEXT_SRC_IS_CLEAR_BOTH; // clear newline flag
+                 // To show the lang tag for the lang used for this text node AFTER it:
+                 // lString32 lang_tag_txt = U"[" + (lang_cfg ? lang_cfg->getLangTag() : lString32("??")) + U"]";
+@@ -12368,6 +12537,13 @@ void getRenderedWidths(ldomNode * node, int &maxWidth, int &minWidth, int direct
+         lbCtx.lbpLang = lang_cfg->getLBProps();
+         lb_process_next_char(&lbCtx, (utf32_t)(*txt));
+         #endif
++        LVArray<int> focus_bounds;
++        LVFontRef focus_font;
++        if ( node->isEffectiveText() ) {
++            focus_font = getFocusFont(parent, parent_style, font);
++            if ( !focus_font.isNull() )
++                getFocusBounds(text, focus_bounds);
++        }
+         while (true) {
+             int chunk_len = len > MAX_TEXT_CHUNK_SIZE ? MAX_TEXT_CHUNK_SIZE : len;
+             int chars_measured = font->measureText(
+@@ -12380,6 +12556,8 @@ void getRenderedWidths(ldomNode * node, int &maxWidth, int &minWidth, int direct
+                     letter_spacing,
+                     false); // no hyphenation
+                     // todo: provide direction and hints
++            if ( !focus_bounds.empty() )
++                widenFocusBounds(txt + start, start, chars_measured, widths, focus_bounds, focus_font.get(), lang_cfg, letter_spacing);
+             #if (USE_LIBUNIBREAK==1)
+             for (int i=0; i<chars_measured; i++) {
+                 if (pre) {
+diff --git a/crengine/src/lvtextfm.cpp b/crengine/src/lvtextfm.cpp
+index f998014399bc2b1a4718fa789376f18bd5c314e1..05244afa7a55be1c74f8806cd772429f768f2ea9 100644
+--- a/crengine/src/lvtextfm.cpp
++++ b/crengine/src/lvtextfm.cpp
+@@ -2157,7 +2157,18 @@ public:
+                         if ( lastDirection < 0 )
+                             hints |= LFNT_HINT_DIRECTION_IS_RTL;
+                     }
+-                    int chars_measured = lastFont->measureText(
++                    // With focus reading, a word goes on in another weight: also measure its next
++                    // char, so our last char gets kerned with it (forget it if they would ligate).
++                    bool with_next = i < m_length && newSrc != lastSrc && lastDirection >= 0
++                                        && len < MAX_TEXT_CHUNK_SIZE && m_text[i-1] != ' '
++                                        && LTEXT_IS_SAME_TEXT(newSrc, lastSrc);
++                    if ( with_next ) {
++                        int n = lastFont->measureText(m_text + start, len+1, widths, flags, 0x7FFF, '?',
++                                            lastSrc->lang_cfg, lastLetterSpacing, false, hints);
++                        if ( n <= len || (flags[len] & LCHAR_IS_CLUSTER_TAIL) )
++                            with_next = false;
++                    }
++                    int chars_measured = with_next ? len : lastFont->measureText(
+                             m_text + start,
+                             len,
+                             widths, flags,
+@@ -2816,6 +2827,9 @@ public:
+             if ( prev_src->flags & LTEXT_FLAG_PREFORMATTED && src->flags & LTEXT_FLAG_PREFORMATTED ) {
+                 continue; // Don't touch anything if both are pre
+             }
++            if ( LTEXT_IS_SAME_TEXT(prev_src, src) ) {
++                continue; // Split by focus reading: kerned while measuring
++            }
+             LVFont * prev_font = (LVFont *) prev_src->t.font;
+             LVFont * font = (LVFont *) src->t.font;
+             if ( m_kerning_mode == KERNING_MODE_DISABLED ) {
+@@ -6652,7 +6666,8 @@ void LFormattedText::Draw( LVDrawBuf * buf, int x, int y, ldomMarkedRangeList *
+                     // same text node. We wrongly won't when one of these is in a sub <SPAN>
+                     // because we can't detect that rightly at this point anymore...
+                     text_decoration_back_gap = 0;
+-                    if (j > 0 && word->src_text_index == lastWordSrcIndex) {
++                    if (j > 0 && (word->src_text_index == lastWordSrcIndex
++                                    || LTEXT_IS_SAME_TEXT(srcline, &m_pbuffer->srctext[lastWordSrcIndex]))) {
+                         text_decoration_back_gap = word->x - lastWordEnd;
+                     }
+                     lUInt32 oldColor = buf->GetTextColor();
+diff --git a/crengine/src/lvtinydom.cpp b/crengine/src/lvtinydom.cpp
+index f6e9307733befbee1549e586d072d81d381f1243..acd44e2b58a98db1753677d85e312d1d43b8af79 100644
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -2435,6 +2435,7 @@ tinyNodeCollection::tinyNodeCollection()
+ , _unusedSpaceThresholdPercent(DEF_UNUSED_SPACE_THRESHOLD_PERCENT)
+ , _maxAddedLetterSpacingPercent(DEF_MAX_ADDED_LETTER_SPACING_PERCENT)
+ , _cjkWidthScalePercent(DEF_CJK_WIDTH_SCALE_PERCENT)
++, _focusReading(false)
+ , _nodeStyleHash(0)
+ , _nodeDisplayStyleHash(NODE_DISPLAY_STYLE_HASH_UNINITIALIZED)
+ , _nodeDisplayStyleHashInitial(NODE_DISPLAY_STYLE_HASH_UNINITIALIZED)
+@@ -2481,6 +2482,7 @@ tinyNodeCollection::tinyNodeCollection( tinyNodeCollection & v )
+ , _unusedSpaceThresholdPercent(DEF_UNUSED_SPACE_THRESHOLD_PERCENT)
+ , _maxAddedLetterSpacingPercent(DEF_MAX_ADDED_LETTER_SPACING_PERCENT)
+ , _cjkWidthScalePercent(DEF_CJK_WIDTH_SCALE_PERCENT)
++, _focusReading(false)
+ , _nodeStyleHash(0)
+ , _nodeDisplayStyleHash(NODE_DISPLAY_STYLE_HASH_UNINITIALIZED)
+ , _nodeDisplayStyleHashInitial(NODE_DISPLAY_STYLE_HASH_UNINITIALIZED)
+@@ -10804,6 +10806,12 @@ bool ldomXPointer::getRect(lvRect & rect, bool extended, bool adjusted, int * ct
+             if ( isObject && src->o.objflags & LTEXT_OBJECT_IS_FLOAT ) // skip floats
+                 continue;
+             bool is_first_line_clone = src->flags & LTEXT_IS_FIRST_LINE_CLONE;
++            if ( !isObject && offset >= src->t.len && i+1 < txtform->GetSrcCount()
++                    && LTEXT_IS_SAME_TEXT(src, txtform->GetSrcInfo(i+1))
++                    && ((ldomNode*)(src->object))->getEffectiveNode() == node ) {
++                // Focus reading has split this text node: offset is in a later fragment
++                continue;
++            }
+             if ( src->object && ((ldomNode*)(src->object))->getEffectiveNode() == node ) {
+                 /*
+                 printf(" if (%x==%x || %x==%x)\n", src->object, node , ((ldomNode*)(src->object))->getEffectiveNode(), node);
+@@ -18872,6 +18880,8 @@ lUInt32 tinyNodeCollection::calcStyleHash(bool already_rendered, lUInt32 force_n
+     res = res * 31 + _minSpaceCondensingPercent;
+     res = res * 31 + _unusedSpaceThresholdPercent;
+     res = res * 31 + _cjkWidthScalePercent;
++    if ( _focusReading ) // (not when off, so books rendered before this existed keep their cache)
++        res = res * 31 + 1237;
+ 
+     // _maxAddedLetterSpacingPercent does not need to be accounted, as, working
+     // only on a laid out line, it does not need a re-rendering, but just

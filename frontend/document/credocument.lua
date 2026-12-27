@@ -1366,6 +1366,11 @@ function CreDocument:setCJKWidthScaling(value)
     self._document:setIntProperty("crengine.style.cjk.width.scale.percent", value or 100)
 end
 
+function CreDocument:setFocusReading(enabled)
+    logger.dbg("CreDocument: set focus reading", enabled)
+    self._document:setIntProperty("crengine.style.focus.reading.enabled", enabled and 1 or 0)
+end
+
 function CreDocument:setStyleSheet(new_css_file, appended_css_content )
     logger.dbg("CreDocument: set style sheet:",
         new_css_file and new_css_file or "no file",

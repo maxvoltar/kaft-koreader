@@ -1,4 +1,4 @@
-PHONY = all android-ndk android-sdk base clean distclean doc fetchthirdparty re static-check update update-%
+PHONY = all android-ndk android-sdk base clean distclean doc fetchthirdparty patch-engine re static-check update update-%
 SOUND = $(INSTALL_DIR)/%
 
 # koreader-base directory
@@ -162,6 +162,12 @@ endif
 	$(SYMLINK) $(strip $(DATADIR_FILES)) $(INSTALL_DIR)/koreader/data/
 
 base: base-all
+
+# Kaft's changes to the book engine, before it is built.
+base-all: patch-engine
+
+patch-engine:
+	./tools/patch_engine.sh $(KOR_BASE)/thirdparty/kpvcrlib/crengine
 
 ifeq (,$(wildcard $(KOR_BASE)/Makefile $(KOR_BASE)/Makefile.defs))
 $(KOR_BASE)/Makefile $(KOR_BASE)/Makefile.defs: fetchthirdparty
