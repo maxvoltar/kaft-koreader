@@ -14,12 +14,13 @@ local PageQR = Panel:extend{
     name = "kaft_page_qr",
     covers_fullscreen = true,
     text = nil,
+    title = _("Page as QR"),
 }
 
 function PageQR:draw(bb)
     bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
     self:drawStatusRow(bb)
-    self:drawHeader(bb, { title = _("Page as QR"), left = { "chevron-left", function() self:back() end } })
+    self:drawHeader(bb, { title = self.title, left = { "chevron-left", function() self:back() end } })
     local top, side = px(Panel.HEADER_H), px(25)
     if self.text == "" then
         self:drawEmpty(bb, top, self.h, "empty-file", _("No text on this page"), _("Try another page."))
@@ -37,12 +38,12 @@ function PageQR:onSwiped(direction)
 end
 
 --- The code holds about 2900 bytes; a longer page is cut off at a whole letter.
-function PageQR.show(text)
+function PageQR.show(text, title)
     text = util.cleanupSelectedText(text or "")
     if #text > QRWidget.MAX_BYTES then
         text = util.fixUtf8(text:sub(1, QRWidget.MAX_BYTES - 3), "")
     end
-    UIManager:show(PageQR:new{ text = text }, "ui")
+    UIManager:show(PageQR:new{ text = text, title = title }, "ui")
 end
 
 return PageQR

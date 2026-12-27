@@ -5,7 +5,6 @@ Sheets that change how the page looks leave the page visible; the others dim it.
 The status bar's sheets fill the screen down to the status bar itself, which shows each change.
 ]]
 
-local BookSheet = require("ui/kaft/booksheet")
 local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Event = require("ui/event")
@@ -292,7 +291,6 @@ function ReaderMenu:tiles()
         table.insert(tiles, { icon = "type", text = _("Font"), sub = self:fontName(), tap = function() self:font() end })
         table.insert(tiles, { icon = "device", text = _("Spacing & layout"), tap = function() self:spacing() end })
     else
-        table.insert(tiles, { icon = "search", text = _("Search in book"), tap = function() self:search() end })
         table.insert(tiles, { icon = "device", text = _("Page layout"), tap = function() self:moreLayout() end })
     end
     table.insert(tiles, { icon = "advanced", text = _("Advanced settings"), tap = function() self:advanced() end })
@@ -300,7 +298,11 @@ function ReaderMenu:tiles()
         ui.bookmark:onToggleBookmark()
         self:close()
     end })
-    table.insert(tiles, { icon = "more", text = _("More actions"), tap = function() self:more() end })
+    if ui.rolling then
+        table.insert(tiles, { icon = "more", text = _("More actions"), tap = function() self:more() end })
+    else -- without More actions: its two tiles fill the last places
+        for _i, tile in ipairs(self:pageActions()) do table.insert(tiles, tile) end
+    end
     return tiles
 end
 
@@ -565,8 +567,16 @@ end
 
 local function points(v) return v .. "pt" end
 
+-- A style tweak, like the layout choices below.
+local LETTERS = { { "-2", "letter_spacing_-2" }, { "-1", "letter_spacing_-1" }, { "0", "" },
+                  { "+1", "letter_spacing_1" }, { "+2", "letter_spacing_2" } }
+local WORD_SPACINGS = {}
+for i = 1, 7 do WORD_SPACINGS[i] = { tostring(25 + 25 * i), 25 + 25 * i } end
+
 function ReaderMenu:font()
     local ui = self.ui
+    local function wordSpacing() return self:config("word_spacing")[1] .. "%" end
+    local function letterSpacing() return choiceText(LETTERS, self:tweak(LETTERS)) end
     self:push{ title = _("Font"), live = true, rows = function()
         local weight = self:config("font_base_weight") or 0
         return {
@@ -593,6 +603,17 @@ function ReaderMenu:font()
                 self:pushSegments(_("Font weight"), WEIGHTS, function() return self:config("font_base_weight") or 0 end,
                     function(v) self:set("font_base_weight", v, "SetFontBaseWeight") end)
             end },
+            { text = _("Word spacing"), value = wordSpacing(), tap = function()
+                self:pushSegments(_("Word spacing"), WORD_SPACINGS, function() return self:config("word_spacing")[1] end,
+                    function(v)
+                        local now = self:config("word_spacing")
+                        self:set("word_spacing", { v, math.min(now[2], v) }, "SetWordSpacing")
+                    end, { value = wordSpacing })
+            end },
+            { text = _("Letter spacing"), value = letterSpacing(), tap = function()
+                self:pushSegments(_("Letter spacing"), LETTERS, function() return self:tweak(LETTERS) end,
+                    function(id) self:setTweak(LETTERS, id) end, { value = letterSpacing })
+            end },
             { text = _("Focus reading"), toggle = self:config("focus_reading") == 1,
                 desc = _("Shows the first part of each word in bold to guide your eyes."), tap = function()
                     self:set("focus_reading", self:config("focus_reading") == 1 and 0 or 1, "SetFocusReading")
@@ -604,8 +625,6 @@ end
 -- Layout choices KOReader keeps as style tweaks: one of each set at a time.
 local ALIGN = { { _("Justify"), "text_align_most_justify" }, { _("Left"), "text_align_most_left" },
                 { _("Center"), "text_align_most_center" }, { _("Right"), "text_align_most_right" }, { _("Book's style"), "" } }
-local LETTERS = { { "-2", "letter_spacing_-2" }, { "-1", "letter_spacing_-1" }, { "0", "" },
-                  { "+1", "letter_spacing_1" }, { "+2", "letter_spacing_2" } }
 local INDENT = { { "0", "" }, { "1", "paragraph_indent_1" }, { "2", "paragraph_indent_2" }, { "3", "paragraph_indent_3" },
                  { "4", "paragraph_indent_4" }, { "5", "paragraph_indent_5" } }
 -- Every tweak a choice here takes the place of, with those from before these choices.
@@ -613,8 +632,6 @@ local INDENT_ALL = { { "", "paragraph_no_indent" }, { "", "paragraph_indent" }, 
 local PARAGRAPH_ALL = { { "", "paragraph_no_whitespace" }, { "", "paragraph_whitespace" }, { "", "paragraph_whitespace_half" } }
 local LINE_HEIGHTS = {}
 for i, more in ipairs({ 0, 10, 20, 30, 45, 60, 75 }) do LINE_HEIGHTS[i] = { tostring(more), 100 + more } end
-local WORD_SPACINGS = {}
-for i = 1, 7 do WORD_SPACINGS[i] = { tostring(25 + 25 * i), 25 + 25 * i } end
 
 function ReaderMenu:tweak(options)
     local tweaks = self.ui.styletweak
@@ -657,8 +674,6 @@ function ReaderMenu:spacing()
         local more = self:config("line_spacing") - 100
         return (more > 0 and "+" or "") .. more .. "%"
     end
-    local function wordSpacing() return self:config("word_spacing")[1] .. "%" end
-    local function letterSpacing() return choiceText(LETTERS, self:tweak(LETTERS)) end
     self:push{ title = _("Spacing & layout"), live = true, rows = function()
         local margins = self:config("h_page_margins")
         local indent, paragraphs = self:tweak(INDENT_ALL), self:tweak(PARAGRAPH_ALL)
@@ -674,17 +689,6 @@ function ReaderMenu:spacing()
             { text = _("Line height"), value = lineHeight(), tap = function()
                 self:pushSegments(_("Line height"), LINE_HEIGHTS, function() return self:config("line_spacing") end,
                     function(v) self:set("line_spacing", v, "SetLineSpace") end, { value = lineHeight })
-            end },
-            { text = _("Word spacing"), value = wordSpacing(), tap = function()
-                self:pushSegments(_("Word spacing"), WORD_SPACINGS, function() return self:config("word_spacing")[1] end,
-                    function(v)
-                        local now = self:config("word_spacing")
-                        self:set("word_spacing", { v, math.min(now[2], v) }, "SetWordSpacing")
-                    end, { value = wordSpacing })
-            end },
-            { text = _("Letter spacing"), value = letterSpacing(), tap = function()
-                self:pushSegments(_("Letter spacing"), LETTERS, function() return self:tweak(LETTERS) end,
-                    function(id) self:setTweak(LETTERS, id) end, { value = letterSpacing })
             end },
             { text = _("Extra paragraph spacing"), toggle = spaced, tap = function()
                 self:setTweak(PARAGRAPH_ALL, spaced and "" or "paragraph_whitespace_half")
@@ -879,11 +883,6 @@ function ReaderMenu:statusBar()
     end }
 end
 
-function ReaderMenu:search()
-    self:close()
-    self.ui.search:onShowFulltextSearchInput()
-end
-
 --- Saves the page as a picture, without the menu over it.
 function ReaderMenu:screenshot()
     local ui = self.ui
@@ -908,23 +907,24 @@ function ReaderMenu:pageText()
     return table.concat(words, " ")
 end
 
+--- The actions for the page of any kind of book.
+function ReaderMenu:pageActions()
+    return {
+        { icon = "screenshot", text = _("Take screenshot"), tap = function() self:screenshot() end },
+        { icon = "qr-code", text = _("Page as QR"), tap = function() PageQR.show(self:pageText()) end },
+    }
+end
+
 function ReaderMenu:more()
     local ui = self.ui
     self:push{ title = _("More actions"), rows = function()
-        local tiles = {
-            { icon = "screenshot", text = _("Take screenshot"), tap = function() self:screenshot() end },
-            { icon = "qr-code", text = _("Page as QR"), tap = function() PageQR.show(self:pageText()) end },
-            { icon = "info", text = _("Book details"), tap = function() BookSheet.details(ui.document.file) end },
-        }
-        if ui.rolling then
-            -- Lays the book out again from scratch; your place, bookmarks and settings stay.
-            table.insert(tiles, 3, { icon = "clear-cache", text = _("Clear cache"), tap = function()
-                self:close()
-                ui.document:invalidateCacheFile()
-                ui:reloadDocument(nil, true)
-            end })
-            table.insert(tiles, 4, { icon = "search", text = _("Search in book"), tap = function() self:search() end })
-        end
+        local tiles = self:pageActions()
+        -- Lays the book out again from scratch; your place, bookmarks and settings stay.
+        table.insert(tiles, { icon = "clear-cache", text = _("Clear cache"), tap = function()
+            self:close()
+            ui.document:invalidateCacheFile()
+            ui:reloadDocument(nil, true)
+        end })
         return { { kind = "tiles", tiles = tiles, cols = self.w > self.h and #tiles or 3 } }
     end }
 end

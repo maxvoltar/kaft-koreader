@@ -18,6 +18,7 @@ local Scale = require("ui/kaft/scale")
 local ScreenOffset = require("ui/kaft/screenoffset")
 local UIFont = require("ui/kaft/uifont")
 local UIManager = require("ui/uimanager")
+local Updates = require("ui/kaft/updates")
 local Version = require("version")
 local T = require("ffi/util").template
 local _ = require("gettext")
@@ -26,7 +27,6 @@ local Settings = {}
 
 -- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
 local GROUPS = {
-    system = { "language", "time" },
     connectivity = { "network_wifi", "network_restore" },
 }
 
@@ -98,6 +98,18 @@ local function uiFontLevel()
     end }
 end
 
+local function systemLevel(tabs)
+    return { title = _("System"), rows = function(page)
+        local rows = Menus.rows(page, Menus.pick(tabs, { "language" }))
+        table.insert(rows, Options.keyboardRow(page))
+        append(rows, Menus.rows(page, Menus.pick(tabs, { "time" })))
+        if Updates.isSupported() then
+            table.insert(rows, { text = _("Check for updates"), tap = Updates.show })
+        end
+        return rows
+    end }
+end
+
 -- In the order of CrossPoint's Display settings.
 local function displayRows(page, fm)
     local rows = {}
@@ -159,6 +171,10 @@ local function libraryRows(fm)
         return {
             Options.choice(page, _("Show books as"), { { _("List"), "list" }, { _("Grid"), "grid" } },
                 grid and "grid" or "list", function(view) G_reader_settings:saveSetting("kaft_library_view", view) end),
+            { text = _("Use book metadata"), toggle = Books.usesMetadata(), tap = function()
+                Books.setUsesMetadata(not Books.usesMetadata())
+                page:refresh()
+            end },
             { text = _("Books folder"), value = Books.home():match("[^/]+$") or "/", tap = function()
                 require("ui/downloadmgr"):new{
                     title = _("Choose your books folder"),
@@ -208,7 +224,7 @@ function Settings.show(fm, on_close)
                         require("ui/kaft/files").show(fm, page)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
-                    open(page, "advanced", _("System"), function() return level(_("System"), tabs, GROUPS.system) end),
+                    open(page, "advanced", _("System"), function() return systemLevel(tabs) end),
                     open(page, "settings-display", _("Display"), function()
                         return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
                     end),

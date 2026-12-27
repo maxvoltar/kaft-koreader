@@ -53,7 +53,7 @@ Kaft installs exactly like KOReader and goes in the same place. Follow KOReader'
 
 **On a Mac**, the app is not notarized by Apple, so macOS blocks it the first time. You can allow it under System Settings → Privacy & Security.
 
-To update, install a newer package over the old one. Don't use KOReader's own updates: they would replace Kaft.
+Settings > System > Check for updates tells you when there is a newer version. To update, install a newer package over the old one. Don't use KOReader's own updates: they would replace Kaft.
 
 ## Problems
 

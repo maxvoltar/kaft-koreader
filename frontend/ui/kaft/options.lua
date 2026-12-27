@@ -105,6 +105,60 @@ function Options.sleepScreen()
     end }
 end
 
+-- Keyboard layouts ------------------------------------------------------------
+
+local MAX_LAYOUTS = 4 -- the language key has room for four
+
+-- The layouts in use; until some are chosen, only the one the keyboard opens with.
+local function keyboardLayouts()
+    local VirtualKeyboard = require("ui/widget/virtualkeyboard")
+    local on = {}
+    for _i, lang in ipairs(G_reader_settings:readSetting("keyboard_layouts") or {}) do
+        if VirtualKeyboard.lang_to_keyboard_layout[lang] then table.insert(on, lang) end
+    end
+    if #on == 0 then
+        local lang = VirtualKeyboard:getKeyboardLayout()
+        on[1] = VirtualKeyboard.lang_to_keyboard_layout[lang] and lang or "en"
+    end
+    return on
+end
+
+function Options.keyboardRow(page)
+    local Language = require("ui/language")
+    local on = keyboardLayouts()
+    return { text = _("Keyboard layouts"), value = #on == 1 and Language:getLanguageName(on[1]) or T(_("%1 layouts"), #on),
+        tap = function() page:push(Options.keyboard()) end }
+end
+
+function Options.keyboard()
+    local Language = require("ui/language")
+    local util = require("util")
+    local langs = {}
+    for lang in pairs(require("ui/widget/virtualkeyboard").lang_to_keyboard_layout) do
+        table.insert(langs, { Language:getLanguageName(lang), lang })
+    end
+    table.sort(langs, function(a, b) return a[1] < b[1] end)
+    return { title = _("Keyboard layouts"), rows = function(page)
+        local on = keyboardLayouts()
+        local rows = {}
+        for _i, l in ipairs(langs) do
+            local at = util.arrayContains(on, l[2])
+            -- The last one stays on, and a fifth does not fit on the language key.
+            local fixed = at and #on == 1 or not at and #on >= MAX_LAYOUTS
+            table.insert(rows, { text = l[1], toggle = at and true or false, disabled = fixed, tap = function()
+                if fixed then return end
+                if at then table.remove(on, at) else table.insert(on, l[2]) end
+                G_reader_settings:saveSetting("keyboard_layouts", on)
+                if not util.arrayContains(on, G_reader_settings:readSetting("keyboard_layout")) then
+                    G_reader_settings:saveSetting("keyboard_layout", on[1])
+                end
+                page:refresh()
+            end })
+        end
+        return rows
+    end }
+end
+
 -- Refresh frequency -----------------------------------------------------------
 
 local function refreshText(rate)

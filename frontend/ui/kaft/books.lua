@@ -129,12 +129,22 @@ end
 
 local infos = {}
 
--- Title and author as Books.info has them.
+--- Whether the library shows the title and author a book gives itself, or only its file name.
+function Books.usesMetadata()
+    return G_reader_settings:nilOrTrue("kaft_book_metadata")
+end
+
+function Books.setUsesMetadata(on)
+    G_reader_settings:saveSetting("kaft_book_metadata", on)
+    infos = {}
+end
+
+-- Title and author as Books.info has them: the file name, unless book metadata is used and has them.
 local function titleOf(file, info)
     local _, name = util.splitFilePathName(file)
     local title = util.splitFileNameSuffix(name)
     local author
-    if info and not info.ignore_meta then
+    if info and not info.ignore_meta and Books.usesMetadata() then
         if info.title then title = info.title end
         if info.authors then author = info.authors:gsub("\n", ", ") end
     end
