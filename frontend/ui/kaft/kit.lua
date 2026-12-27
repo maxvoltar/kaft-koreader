@@ -335,14 +335,25 @@ function Kit.toggle(bb, x1, cy, on)
     Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, on and Kit.PAPER or Kit.INK)
 end
 
---- Progress bar. marks: chapter starts as fractions of the bar.
+--- Progress bar: black up to a straight edge, track gray after it.
+-- marks: chapter starts as fractions of the bar.
 function Kit.progress(bb, x, y, w, h, fraction, marks)
+    x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
     local r = h / 2 / px(1)
     Kit.plate(bb, x, y, w, h, r, Kit.TRACK)
     local fill = math.floor(w * math.min(math.max(fraction or 0, 0), 1))
     if fill > 0 then
         if fill < h then fill = h end
-        Kit.plate(bb, x, y, fill, h, r, Kit.STRONG, fill < w and "left" or nil)
+        -- Near 100% the fill runs into the track's round end and takes its shape.
+        local round = math.min(px(r), math.floor(w / 2), math.floor(h / 2))
+        local tip = math.max(fill - (w - round), 0)
+        Kit.plate(bb, x, y, fill - tip, h, r, Kit.INK, "left")
+        if tip > 0 then
+            local masks, tx = cornerCoverage(round).masks, x + w - round
+            bb:paintRect(tx, y + round, tip, h - 2 * round, Kit.INK)
+            bb:colorblitFrom(masks[2], tx, y, 0, 0, tip, round, Kit.INK)
+            bb:colorblitFrom(masks[4], tx, y + h - round, 0, 0, tip, round, Kit.INK)
+        end
     end
     if marks then
         -- No segment narrower than the bar is thick.
