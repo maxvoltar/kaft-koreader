@@ -5,6 +5,7 @@ Font module.
 local FontList = require("fontlist")
 local Freetype = require("ffi/freetype")
 local Screen = require("device").screen
+local VarFont = require("ui/kaft/varfont")
 local logger = require("logger")
 local util = require("util")
 
@@ -17,8 +18,9 @@ _bold_font_variant["NotoSerif-Regular.ttf"] = "NotoSerif-Bold.ttf"
 _bold_font_variant["NotoSerif-Italic.ttf"] = "NotoSerif-BoldItalic.ttf"
 
 -- Kaft's typeface for the whole interface. Scripts it lacks use the fallbacks below.
-local KAFT_REGULAR = "./resources/kaft/fonts/AlloRound-Medium.ttf"
-local KAFT_BOLD = "./resources/kaft/fonts/AlloRound-Bold.ttf"
+local KAFT_FONT = "./resources/kaft/fonts/book/AlloVariable.ttf"
+local KAFT_REGULAR = VarFont.name(KAFT_FONT, 500)
+local KAFT_BOLD = VarFont.name(KAFT_FONT, 700)
 _bold_font_variant[KAFT_REGULAR] = KAFT_BOLD
 
 -- Build the reverse mapping, so we can know a font is bold
@@ -32,6 +34,8 @@ local Font = {
     -- can complete them if needed.
     bold_font_variant = _bold_font_variant,
     regular_font_variant = _regular_font_variant,
+
+    KAFT_FONT = KAFT_FONT,
 
     -- Allow globally not promoting fonts to their bold variants
     -- (and use thinner and narrower synthesized bold instead).
@@ -314,7 +318,13 @@ function Font:getFace(font, size, faceindex)
         else
             builtin_font_location = FontList.fontdir.."/"..realname
         end
-        local ok, ftsize = pcall(Freetype.newFaceSize, builtin_font_location, size, faceindex)
+        local ok, ftsize
+        local path, weight = VarFont.split(builtin_font_location)
+        if weight then
+            ok, ftsize = pcall(VarFont.newFaceSize, path, weight, size, faceindex)
+        else
+            ok, ftsize = pcall(Freetype.newFaceSize, builtin_font_location, size, faceindex)
+        end
 
         -- Not all fonts are bundled on all platforms because they come with the system.
         -- In that case, search through all font folders for the requested font.

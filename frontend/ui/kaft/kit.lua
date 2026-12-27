@@ -11,12 +11,12 @@ local Font = require("ui/font")
 local RenderImage = require("ui/renderimage")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
+local VarFont = require("ui/kaft/varfont")
 local ffi = require("ffi")
 local Screen = Device.screen
 
 -- KOReader's unit is a little smaller than the design px reads on the X4.
 local SCALE = 1.2
-local FONT_DIR = "./resources/kaft/fonts/AlloRound-"
 local ICON_DIR = "resources/kaft/icons/"
 
 local function gray(level)
@@ -35,16 +35,17 @@ local Kit = {
     INK = gray(15),
 }
 
+-- Weight and size
 local STYLES = {
-    title = { "Bold", 18 },
-    heading = { "SemiBold", 16 },
-    label = { "SemiBold", 15 },
-    value = { "Medium", 15 },
-    tile = { "SemiBold", 14 },
-    body = { "Medium", 14 },
-    caption = { "SemiBold", 13 },
-    small = { "Medium", 12 },
-    key = { "Medium", 20 },
+    title = { 700, 18 },
+    heading = { 600, 16 },
+    label = { 600, 15 },
+    value = { 500, 15 },
+    tile = { 600, 14 },
+    body = { 500, 14 },
+    caption = { 600, 13 },
+    small = { 500, 12 },
+    key = { 500, 20 },
 }
 
 function Kit.px(n)
@@ -56,7 +57,7 @@ local px = Kit.px
 
 function Kit.face(style)
     local s = STYLES[style or "label"]
-    return Font:getFace(FONT_DIR .. s[1] .. ".ttf", s[2] * SCALE)
+    return Font:getFace(VarFont.name(Font.KAFT_FONT, s[1]), s[2] * SCALE)
 end
 
 function Kit.textWidth(str, style)
