@@ -14,15 +14,20 @@ describe("Font module", function()
         assert.are_not.equals(f.ftsize, nil)
     end)
     it("should open one variable font at every weight", function()
-        local widths = {}
-        for i, weight in ipairs({ 500, 600, 700 }) do
-            local f = Font:getFace("kaft" .. weight, 40)
-            widths[i] = f.ftsize:renderGlyph(("M"):byte()).ax
+        -- How much ink an M takes: heavier strokes take more.
+        local function ink(weight)
+            local bb = Font:getFace("kaft" .. weight, 40).ftsize:renderGlyph(("M"):byte()).bb
+            local sum = 0
+            for y = 0, bb:getHeight() - 1 do
+                for x = 0, bb:getWidth() - 1 do sum = sum + bb:getPixel(x, y).a end
+            end
+            return sum
         end
-        assert.is_true(widths[1] < widths[3])
-        -- Another size at another weight leaves the first one alone.
-        local again = Font:getFace("kaft500", 40)
-        assert.are.equal(widths[1], again.ftsize:renderGlyph(("M"):byte()).ax)
+        local medium, semibold, bold = ink(500), ink(600), ink(700)
+        assert.is_true(medium < semibold)
+        assert.is_true(semibold < bold)
+        -- Opening the other weights left the first one alone.
+        assert.are.equal(medium, ink(500))
     end)
     it("should use the bold of a variable font", function()
         local face, bold = Font:getAdjustedFace(Font:getFace("cfont", 18), true)
