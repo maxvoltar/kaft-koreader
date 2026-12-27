@@ -3,12 +3,14 @@ Full-screen Kaft list: header with a back arrow, rows that scroll on swipe.
 
 Levels are stacked inside one page: `push` opens a deeper one, Back returns.
 A level: { title, value, rows = function(page) return {...} end, right, empty = {icon, title, text}, footer, crumbs,
+  intro = {icon, title, text} (above the rows, which then sit at the bottom), on_button = function(page, key),
   reserve = function() return px end (room kept free at the bottom) }
 ]]
 
 local Panel = require("ui/kaft/panel")
 local Kit = require("ui/kaft/kit")
 local Rows = require("ui/kaft/rows")
+local UIManager = require("ui/uimanager")
 local px = Kit.px
 
 local Page = Panel:extend{
@@ -68,6 +70,29 @@ function Page.choices(title, options, now, set)
     end }
 end
 
+--- Draws the intro in the space above the rows. Returns where the rows start.
+-- Without room for all of it the icon goes first, then the words.
+function Page:drawIntro(bb, intro, rows, top, bottom)
+    local rows_y = bottom
+    for _i, row in ipairs(rows) do rows_y = rows_y - Rows.height(row, self.w) end
+    local icon, title, text = unpack(intro)
+    if rows_y - top < px(200) then icon = nil end
+    if rows_y - top < px(80) then return top end
+    self:drawEmpty(bb, top, rows_y, icon, title, text, 400)
+    Kit.divider(bb, 0, rows_y - px(1), self.w)
+    return rows_y
+end
+
+--- A button on the reader itself was pressed (ui/kaft/buttons.lua). Returns true if this screen used it.
+function Page:onReaderButton(key)
+    local level = self:current()
+    if not level.on_button then return end
+    UIManager:nextTick(function()
+        if not self.closed and self:current() == level then level.on_button(self, key) end
+    end)
+    return true
+end
+
 function Page:draw(bb)
     local level = self:current()
     if not level.built then
@@ -97,6 +122,7 @@ function Page:draw(bb)
         self:drawEmpty(bb, top, bottom, unpack(level.empty))
         return
     end
+    if level.intro then top = self:drawIntro(bb, level.intro, rows, top, bottom) end
     local last = Rows.lastFirst(rows, self.w, bottom - top)
     if level.start_at then -- open with this row in view
         level.first = math.max(1, level.start_at - 2)

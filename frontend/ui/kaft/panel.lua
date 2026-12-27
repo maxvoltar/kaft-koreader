@@ -391,17 +391,20 @@ function Panel:drawTileGrid(bb, tiles, top)
 end
 
 --- Large icon, title and explanation in the middle of an empty screen.
-function Panel:drawEmpty(bb, top, bottom, icon, title, text)
-    local size, w = px(96), math.min(self.w - px(64), px(300))
+-- width: the most room for the words, in design px.
+function Panel:drawEmpty(bb, top, bottom, icon, title, text, width)
+    local size, w = px(96), math.min(self.w - px(width and 32 or 64), px(width or 300))
     local text_h = Kit.paragraphHeight(text, w, { style = "body", align = "center" })
-    local h = (icon and size + px(16) or 0) + px(24 + 4) + text_h
+    local title_style = { style = "title", align = "center", line = 24, lines = 2 }
+    local title_h = Kit.paragraphHeight(title, w, title_style)
+    local h = (icon and size + px(16) or 0) + title_h + px(4) + text_h
     local y = top + math.floor((bottom - top - h) / 2)
     if icon then
         Kit.icon(bb, icon, (self.w - size) / 2, y, 96)
         y = y + size + px(16)
     end
-    Kit.text(bb, title, self.w / 2, y + px(12), { style = "title", align = "center", w = w })
-    Kit.paragraph(bb, text, math.floor((self.w - w) / 2), y + px(28), w,
+    Kit.paragraph(bb, title, math.floor((self.w - w) / 2), y, w, title_style)
+    Kit.paragraph(bb, text, math.floor((self.w - w) / 2), y + title_h + px(4), w,
         { style = "body", color = Kit.SECONDARY, align = "center" })
 end
 

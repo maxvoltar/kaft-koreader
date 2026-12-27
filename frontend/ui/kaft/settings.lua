@@ -4,6 +4,7 @@ Kaft's settings: the same groups as on CrossPoint, filled with KOReader's settin
 
 local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
+local Buttons = require("ui/kaft/buttons")
 local Device = require("device")
 local Event = require("ui/event")
 local Font = require("ui/font")
@@ -165,6 +166,13 @@ local function hiddenLevel(fm)
     }
 end
 
+-- Only on a reader with buttons, besides the power button.
+local function controlsRows(page)
+    return { { text = _("Button mapping"), value = T(_("%1 options"), #Buttons.list()), tap = function()
+        page:push(Buttons.level())
+    end } }
+end
+
 local function libraryRows(fm)
     return function(page)
         local grid = G_reader_settings:readSetting("kaft_library_view") == "grid"
@@ -219,7 +227,7 @@ function Settings.show(fm, on_close)
             end } },
             footer = T(_("Version %1"), (Version:getShortVersion())),
             rows = function(page)
-                return {
+                local rows = {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
                         require("ui/kaft/files").show(fm, page)
                     end },
@@ -235,6 +243,12 @@ function Settings.show(fm, on_close)
                         return level(_("Connectivity"), tabs, GROUPS.connectivity)
                     end),
                 }
+                if #Buttons.list() > 0 then -- after Display, as on CrossPoint
+                    table.insert(rows, 5, open(page, "settings-controls", _("Controls"), function()
+                        return { title = _("Controls"), rows = controlsRows }
+                    end))
+                end
+                return rows
             end,
         },
     }

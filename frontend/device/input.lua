@@ -830,6 +830,10 @@ function Input:handleKeyBoardEv(ev)
         keycode = self.rotation_map[rota][keycode]
     end
 
+    -- Kaft: Settings > Controls > Button mapping
+    keycode = require("ui/kaft/buttons").filter(keycode, ev.value)
+    if not keycode then return end
+
     if self.fake_event_set[keycode] then
         -- For events that pass a parameter in the input event's value field,
         -- we kludge it up a bit, because we *want* a broadcastEvent *and* an argument, but...
