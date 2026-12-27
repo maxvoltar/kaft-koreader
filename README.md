@@ -13,6 +13,7 @@ Expect rough edges, and back up your device first.
 
 - It has been used on one real device: a Kindle Paperwhite (12th generation).
 - The packages for other devices are built the same way, but nobody has tried them on those devices yet.
+  You can help: [how to test Kaft](doc/kaft/testing.md) has the steps for Kindle and Kobo, and the way back to KOReader.
 - Kaft needs a touchscreen. Readers with only buttons, such as the Kindle 4 and older, will not work.
 - Kaft's own screens are in English only.
 
@@ -47,7 +48,7 @@ Kaft installs exactly like KOReader and goes in the same place. Follow KOReader'
 [Linux](https://github.com/koreader/koreader/wiki/Installation-on-desktop-Linux) •
 [Mac](https://github.com/koreader/koreader/wiki/Installation-on-MacOS)
 
-**If you already have KOReader**, Kaft replaces it. Your settings and reading positions are kept, and some defaults change to Kaft's. Copy your `koreader` folder somewhere safe first, so you can go back.
+**If you already have KOReader**, Kaft replaces it. Your settings and reading positions are kept, and some defaults change to Kaft's. Copy your `koreader` folder somewhere safe first, so you can go back. On a Mac, hold Option while you drag the new folder over the old one and choose Merge. Replace removes your settings.
 
 **On Android**, remove KOReader before you install Kaft. Android does not accept two apps with the same id from different makers.
 

@@ -222,7 +222,7 @@ describe("Readerrolling module", function()
             local ReaderView = require("apps/reader/modules/readerview")
             local saved_handler = ReaderView.onPageUpdate
             ReaderView.onPageUpdate = function(this)
-                assert.are.same(6, this.ui.document:getPageCount())
+                assert.are.same(7, this.ui.document:getPageCount()) -- one more than in KOReader: Kaft starts with a larger line height
             end
             local test_book = "spec/front/unit/data/sample.txt"
             require("docsettings"):open(test_book):purge()
