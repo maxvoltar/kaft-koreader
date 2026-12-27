@@ -293,7 +293,7 @@ function ReaderMenu:tiles()
     else
         table.insert(tiles, { icon = "device", text = _("Page layout"), tap = function() self:moreLayout() end })
     end
-    table.insert(tiles, { icon = "advanced", text = _("Advanced settings"), tap = function() self:advanced() end })
+    table.insert(tiles, { icon = "settings", text = _("Advanced settings"), tap = function() self:advanced() end })
     table.insert(tiles, { icon = "bookmarks", text = marked and _("Remove bookmark") or _("Add bookmark"), tap = function()
         ui.bookmark:onToggleBookmark()
         self:close()
