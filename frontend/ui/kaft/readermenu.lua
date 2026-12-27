@@ -94,6 +94,7 @@ function ReaderMenu:draw(bb)
         self:drawHeader(bb, {
             title = ui.doc_props.display_title,
             center = true,
+            divider = false,
             left = { "home", function()
                 self:close()
                 ui:onHome()
@@ -129,7 +130,7 @@ end
 function ReaderMenu:drawRows(bb, view, rows, pages, pager, y, bottom)
     local span = pages[view.page]
     for i = span[1], span[2] do
-        y = y + Rows.draw(self, bb, rows[i], y, { divider = Rows.divided(rows, i, span[2]) })
+        y = y + Rows.draw(self, bb, rows[i], y, { divider = i < span[2] or pager > 0 })
     end
     if pager > 0 then self:drawViewPager(bb, bottom - px(48), view, #pages) end
 end

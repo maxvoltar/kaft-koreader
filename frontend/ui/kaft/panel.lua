@@ -232,8 +232,10 @@ function Panel:drawHeader(bb, opts)
     for i = #(opts.right or {}), 1, -1 do
         local item = opts.right[i]
         if item == "|" then
-            right = right - px(9)
-            bb:paintRect(right, cy - px(12), px(1), px(24), Kit.DIVIDER)
+            -- One screen px thicker than the other lines: this short one reads lighter.
+            local line = px(1) + 1
+            right = right - px(8) - line
+            bb:paintRect(right, cy - px(12), line, px(24), Kit.DIVIDER)
             right = right - px(8)
         elseif item.text then
             right = right - px(8)
