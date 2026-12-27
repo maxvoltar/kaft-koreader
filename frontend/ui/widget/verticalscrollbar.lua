@@ -1,8 +1,8 @@
-local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local Kit = require("ui/kaft/kit")
 local Size = require("ui/size")
 local Screen = require("device").screen
 
@@ -12,13 +12,6 @@ local VerticalScrollBar = InputContainer:extend{
     high = 1,
     width = Size.padding.default,
     height = Size.item.height_large,
-    bordersize = Size.border.thin,
-    bordercolor = Blitbuffer.COLOR_BLACK,
-    radius = 0,
-    rectcolor = Blitbuffer.COLOR_BLACK,
-    -- minimal height of the thumb/knob/grip (usually showing the current
-    -- view size and position relative to the whole scrollable height):
-    min_thumb_size = Size.line.thick,
     scroll_callback = nil,
     -- extra touchable width (for scrolling with pan) can be larger than
     -- the provided width (this is added on each side)
@@ -105,12 +98,9 @@ function VerticalScrollBar:paintTo(bb, x, y)
         w = self.width + 2 * self.extra_touch_on_side,
         h = self.height,
     }
-    bb:paintBorder(x, y, self.width, self.height,
-                   self.bordersize, self.bordercolor, self.radius)
-    bb:paintRect(x + self.bordersize, y + self.bordersize + self.low * self.height,
-                 self.width - 2 * self.bordersize,
-                 math.max((self.height - 2 * self.bordersize) * (self.high - self.low), self.min_thumb_size),
-                 self.rectcolor)
+    -- Kaft's scroll indicator, at the right of the strip kept free for it.
+    local size = self.high - self.low
+    Kit.scrollThumb(bb, x + self.width - Kit.px(4), y, self.height, size, size < 1 and self.low / (1 - size) or 0)
 end
 
 return VerticalScrollBar

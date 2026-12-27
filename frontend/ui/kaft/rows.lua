@@ -329,11 +329,9 @@ function Rows.scrolled(panel, bb, rows, first, top, bottom)
         y = y + h
         shown = shown + 1
     end
-    if shown < #rows then -- thin bar at the right: where you are in the list
-        local track = bottom - top
-        local bar = math.max(px(24), math.floor(track * shown / #rows))
-        local at = math.floor((track - bar) * (first - 1) / math.max(#rows - shown, 1))
-        bb:paintRect(panel.w - px(3), top + math.min(at, track - bar), px(2), bar, Kit.TERTIARY)
+    if shown < #rows then
+        Kit.scrollThumb(bb, panel.w - px(4 + 4), top + px(4), bottom - top - 2 * px(4),
+            shown / #rows, (first - 1) / math.max(#rows - shown, 1))
     end
     return shown
 end

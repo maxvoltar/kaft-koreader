@@ -357,6 +357,14 @@ function Kit.progress(bb, x, y, w, h, fraction, marks)
     end
 end
 
+--- Where you are in a list: a rounded thumb, 4 wide, without a track.
+-- x, y, h: the strip it moves in; size: the part of the list on screen; at: 0 at the top, 1 at the end.
+function Kit.scrollThumb(bb, x, y, h, size, at)
+    local thumb = math.min(math.max(px(24), math.floor(h * size)), h)
+    y = y + math.floor((h - thumb) * math.min(math.max(at, 0), 1))
+    Kit.plate(bb, x, y, px(4), thumb, 2, Kit.STRONG)
+end
+
 function Kit.divider(bb, x, y, w)
     Kit.band(bb, x, y, w, px(1), Kit.DIVIDER)
 end
