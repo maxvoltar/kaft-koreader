@@ -72,7 +72,7 @@ function ControlPanel:drawTile(bb, x, y, w, h, tile)
     local lines = { { tile.text, "tile", ink } }
     local first, rest = tile.text:match("^(%S+)%s+(.+)$")
     if first and w < px(200) then lines = { { first, "tile", ink }, { rest, "tile", ink } } end
-    if tile.status then table.insert(lines, { tile.status, "status", soft }) end
+    if tile.status then table.insert(lines, { tile.status, "tile", soft }) end
     local line = px(18)
     local top = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
     Kit.plate(bb, x, y, w, h, 8, tile.on and Kit.INK or Kit.PLATE)

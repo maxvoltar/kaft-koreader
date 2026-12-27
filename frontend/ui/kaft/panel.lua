@@ -342,7 +342,7 @@ function Panel:drawCrumbs(bb, y, h, crumbs)
     end
 end
 
---- Plate with an icon, a label broken after its first word where that fits, and a small line.
+--- Plate with an icon, a label broken after its first word where that fits, and a gray line in the same weight.
 -- tile: icon, text, sub, tap
 function Panel:drawTile(bb, x, y, w, h, tile)
     local center, inner = x + w / 2, w - px(16)
@@ -362,7 +362,7 @@ function Panel:drawTile(bb, x, y, w, h, tile)
         ty = ty + line
     end
     if tile.sub then
-        Kit.text(bb, tile.sub, center, ty + px(8), { style = "body", color = Kit.SECONDARY, align = "center", w = inner })
+        Kit.text(bb, tile.sub, center, ty + px(8), { style = "tile", color = Kit.SECONDARY, align = "center", w = inner })
     end
     self:hit(x, y, w, h, tile.tap)
 end
