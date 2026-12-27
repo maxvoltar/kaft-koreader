@@ -162,6 +162,28 @@ local function batteryIcon(powerd)
 end
 Panel.batteryIcon = batteryIcon
 
+--- The Wi-Fi icon for a signal quality (0 to 100): the weaker the signal, the more of it is gray.
+-- The steps are about -60, -70 and -80 dBm, as in Kaft for CrossPoint.
+function Panel.wifiSignalIcon(quality)
+    return quality >= 66 and "wifi-100" or quality >= 50 and "wifi-66" or quality >= 30 and "wifi-33" or "wifi-00"
+end
+
+local signal_quality, signal_time
+
+-- Only looks at the signal when a status row is drawn anyway, and at most twice a minute.
+-- On without a network looks the same as off, because all gray is the weakest signal.
+local function wifiIcon()
+    if not NetworkMgr:isWifiOn() or not NetworkMgr:isConnected() then
+        signal_time = nil
+        return "wifi-off"
+    end
+    local now = os.time()
+    if not signal_time or math.abs(now - signal_time) >= 30 then
+        signal_quality, signal_time = NetworkMgr:getSignalQuality(), now
+    end
+    return signal_quality and Panel.wifiSignalIcon(signal_quality) or "wifi-100"
+end
+
 --- Battery, clock and Wi-Fi along the top.
 --- Whether the battery's percentage goes next to its icon: "always", "library" (not while reading) or "never".
 function Panel.showBatteryPercent(reading)
@@ -188,8 +210,7 @@ function Panel:drawStatusRow(bb)
         right = right - icon - px(8)
     end
     if Device:hasWifiToggle() then
-        local on = NetworkMgr:isWifiOn()
-        Kit.icon(bb, on and (NetworkMgr:isConnected() and "wifi-100" or "wifi-00") or "wifi-off", right, pad, 18)
+        Kit.icon(bb, wifiIcon(), right, pad, 18)
     end
 end
 

@@ -470,20 +470,25 @@ function Kindle:initNetworkManager(NetworkMgr)
         kindleSaveNetwork(setting)
     end
 
+    -- trick ui/widget/networksetting into displaying the correct signal strength icon
+    local qualities = {
+        [1] = 0,
+        [2] = 6,
+        [3] = 31,
+        [4] = 56,
+        [5] = 81
+    }
+
+    function NetworkMgr:getSignalQuality()
+        local profile = kindleGetCurrentProfile()
+        return profile and qualities[profile.signal]
+    end
+
     function NetworkMgr:getNetworkList()
         local scan_list, err = kindleScanThenGetResults()
         if not scan_list then
             return nil, err
         end
-
-         -- trick ui/widget/networksetting into displaying the correct signal strength icon
-        local qualities = {
-            [1] = 0,
-            [2] = 6,
-            [3] = 31,
-            [4] = 56,
-            [5] = 81
-        }
 
         local network_list = {}
         local saved_profiles = kindleGetSavedNetworks()

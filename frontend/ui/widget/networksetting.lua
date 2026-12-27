@@ -44,16 +44,17 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
-local IconWidget = require("ui/widget/iconwidget")
 local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
+local Kit = require("ui/kaft/kit")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local ListView = require("ui/widget/listview")
 local RightContainer = require("ui/widget/container/rightcontainer")
 local NetworkMgr = require("ui/network/manager")
 local OverlapGroup = require("ui/widget/overlapgroup")
+local Panel = require("ui/kaft/panel")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
@@ -102,10 +103,23 @@ end
 function MinimalPaginator:setProgress(progress) self.progress = progress end
 
 
+-- One of Kaft's icons, in its own grays.
+local KaftIcon = Widget:extend{
+    icon = nil,
+}
+
+function KaftIcon:getSize()
+    return Geom:new{ w = Kit.px(24), h = Kit.px(24) }
+end
+
+function KaftIcon:paintTo(bb, x, y)
+    Kit.icon(bb, self.icon, x, y, 24)
+end
+
+
 local NetworkItem = InputContainer:extend{
     dimen = nil,
     height = Screen:scaleBySize(44),
-    icon_size = Screen:scaleBySize(32),
     width = nil,
     info = nil,
     display_ssid = nil,
@@ -122,26 +136,6 @@ function NetworkItem:init()
     end
     self.display_ssid = util.fixUtf8(self.info.ssid, "�")
 
-    local wifi_icon
-    if string.find(self.info.flags, "WPA") then
-        wifi_icon = "wifi.secure.%d"
-    else
-        wifi_icon = "wifi.open.%d"
-    end
-    -- Based on NetworkManager's nmc_wifi_strength_bars
-    -- c.f., https://github.com/NetworkManager/NetworkManager/blob/2fa8ef9fb9c7fe0cc2d9523eed6c5a3749b05175/clients/common/nm-client-utils.c#L585-L612
-    if self.info.signal_quality > 80 then
-        wifi_icon = string.format(wifi_icon, 100)
-    elseif self.info.signal_quality > 55 then
-        wifi_icon = string.format(wifi_icon, 75)
-    elseif self.info.signal_quality > 30 then
-        wifi_icon = string.format(wifi_icon, 50)
-    elseif self.info.signal_quality > 5 then
-        wifi_icon = string.format(wifi_icon, 25)
-    else
-        wifi_icon = string.format(wifi_icon, 0)
-    end
-
     local horizontal_space = HorizontalSpan:new{width = Size.span.horizontal_default}
     self.content_container = OverlapGroup:new{
         dimen = self.dimen:copy(),
@@ -149,11 +143,7 @@ function NetworkItem:init()
             dimen = self.dimen:copy(),
             HorizontalGroup:new{
                 horizontal_space,
-                IconWidget:new{
-                    icon = wifi_icon,
-                    width = self.icon_size,
-                    height = self.icon_size,
-                },
+                KaftIcon:new{ icon = Panel.wifiSignalIcon(self.info.signal_quality) },
                 horizontal_space,
                 TextWidget:new{
                     text = self.display_ssid,
@@ -162,6 +152,8 @@ function NetworkItem:init()
             },
         }
     }
+    -- Right of the name: what a tap does, then a lock on networks that need a password.
+    local right_group = HorizontalGroup:new{}
     self.btn_disconnect = nil
     self.btn_edit_nw = nil
     if self.info.connected then
@@ -174,13 +166,8 @@ function NetworkItem:init()
             }
         }
 
-        table.insert(self.content_container, RightContainer:new{
-            dimen = self.dimen:copy(),
-            HorizontalGroup:new{
-                self.btn_disconnect,
-                horizontal_space,
-            }
-        })
+        table.insert(right_group, self.btn_disconnect)
+        table.insert(right_group, horizontal_space)
         self.setting_ui:setConnectedItem(self)
     elseif self.info.password then
         self.btn_edit_nw = FrameContainer:new{
@@ -192,12 +179,17 @@ function NetworkItem:init()
             }
         }
 
+        table.insert(right_group, self.btn_edit_nw)
+        table.insert(right_group, horizontal_space)
+    end
+    if string.find(self.info.flags, "WPA") then
+        table.insert(right_group, KaftIcon:new{ icon = "lock" })
+        table.insert(right_group, horizontal_space)
+    end
+    if #right_group > 0 then
         table.insert(self.content_container, RightContainer:new{
             dimen = self.dimen:copy(),
-            HorizontalGroup:new{
-                self.btn_edit_nw,
-                horizontal_space,
-            }
+            right_group,
         })
     end
 
@@ -309,8 +301,6 @@ function NetworkItem:onEditNetwork()
                     callback = function()
                         NetworkMgr:deleteNetwork(self.info)
                         self.info.password = nil
-                        -- remove edit button
-                        table.remove(self.content_container, 2)
                         UIManager:close(password_input)
                         self:refresh()
                     end,

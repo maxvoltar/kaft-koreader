@@ -191,6 +191,28 @@ function NetworkMgr:isConnected()
     end
 end
 function NetworkMgr:getNetworkInterfaceName() end
+--- Signal quality of the network we're connected to, as a percentage on the same scale as getNetworkList's signal_quality.
+-- Reads what the kernel already knows, so it's cheap. nil if that's not available.
+function NetworkMgr:getSignalQuality()
+    local interface = self:getNetworkInterfaceName()
+    local file = interface and io.open("/proc/net/wireless", "re")
+    if not file then return end
+    local dbm
+    for line in file:lines() do
+        -- e.g., " wlan0: 0000   54.  -56.  -256        0      0      0      0      0        0"
+        local name, level = line:match("^%s*([^:%s]+):%s*%S+%s+%S+%s+(-?%d+)")
+        if name == interface then
+            dbm = tonumber(level)
+            break
+        end
+    end
+    file:close()
+    if not dbm or dbm == 0 then return end
+    if dbm > 63 then dbm = dbm - 256 end -- some drivers report it as an unsigned byte
+    if dbm > 0 then return end
+    -- Same conversion as WpaClient's: -40 dBm or better is 100, -100 dBm or worse is 0.
+    return math.min(math.max((dbm + 100) * 100 / 60, 0), 100)
+end
 function NetworkMgr:getConfiguredNetworks() end -- From the *backend*, e.g., wpa_cli list_networks (as opposed to `getAllSavedNetworks`)
 function NetworkMgr:getNetworkList() end
 function NetworkMgr:getCurrentNetwork() end
