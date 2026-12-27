@@ -976,6 +976,26 @@ function ReaderDictionary:_genDownloadDictionariesMenu()
     return menu_items
 end
 
+--- Kaft: the installed dictionaries, as { name, file, on }.
+function ReaderDictionary:kaftDictionaries()
+    local list = {}
+    for _i, ifo in ipairs(available_ifos) do
+        table.insert(list, { name = ifo.name, file = ifo.file, on = not self.dicts_disabled[ifo.file] })
+    end
+    return list
+end
+
+--- Kaft: looks words up in this dictionary only; without a file in none.
+function ReaderDictionary:kaftUse(file)
+    local disabled = {}
+    for _i, ifo in ipairs(available_ifos) do
+        if ifo.file ~= file then disabled[ifo.file] = true end
+    end
+    self.dicts_disabled = disabled
+    G_reader_settings:saveSetting("dicts_disabled", disabled)
+    self:updateSdcvDictNamesOptions()
+end
+
 function ReaderDictionary:showDictionariesMenu(changed_callback)
     -- Work on local copy, save to settings only when SortWidget is closed with the accept button
     local dicts_disabled = util.tableDeepCopy(self.dicts_disabled)

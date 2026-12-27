@@ -82,7 +82,7 @@ function OPDS:addToMainMenu(menu_items)
         menu_items.opds = {
             text = _("OPDS catalog"),
             callback = function()
-                self:onShowOPDSCatalog()
+                require("ui/kaft/opds").show(self) -- Kaft's own list of servers
             end,
         }
     end
@@ -129,6 +129,19 @@ function OPDS:onShowOPDSCatalog()
     return true
 end
 
+-- Kaft: the browser reads the catalogs of a server for Kaft's own pages; it is never shown itself.
+function OPDS:kaftBrowser(server, page)
+    self:setupOPDSBrowser()
+    self.kaft_page = page
+    local browser = self.opds_browser
+    browser.root_catalog_title = server.title
+    browser.root_catalog_username = server.username
+    browser.root_catalog_password = server.password
+    browser.root_catalog_raw_names = server.raw_names
+    browser.root_catalog_download_dir = server.download_dir
+    return browser
+end
+
 function OPDS:onSyncAllOPDSCatalogs(is_force)
     self:setupOPDSBrowser()
     self.opds_browser.sync_force = is_force
@@ -156,6 +169,10 @@ function OPDS:openDownloadedFile(file)
     -- No need to have close_callback() navigate the file browser to the file, we're opening it
     self.last_downloaded_file = nil
     self.opds_browser.close_callback()
+    if self.kaft_page then
+        self.kaft_page:close()
+        self.kaft_page = nil
+    end
     if self.ui.document then
         self.ui:switchDocument(file)
     else

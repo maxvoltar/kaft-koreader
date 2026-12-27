@@ -12,7 +12,7 @@ local Fonts = require("ui/kaft/fonts")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
-local InputDialog = require("ui/widget/inputdialog")
+local Entry = require("ui/kaft/entry")
 local Notification = require("ui/widget/notification")
 local Page = require("ui/kaft/page")
 local PageQR = require("ui/kaft/pageqr")
@@ -21,6 +21,7 @@ local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local StatusBar = require("ui/kaft/statusbar")
+local Sync = require("ui/kaft/sync")
 local TapTargets = require("ui/kaft/taptargets")
 local UIManager = require("ui/uimanager")
 local util = require("util")
@@ -62,13 +63,13 @@ function ReaderMenu:onOutside() self:close() end
 function ReaderMenu:onSwiped(direction)
     local view = self.stack[#self.stack]
     local page = view and view.page
-    if view and view.full and direction == "east" then
+    if self:fills(view) and direction == "east" then
         self:back()
         return
     end
     if view and view.pages > 1 and direction == "north" then page = math.min(page + 1, view.pages)
     elseif view and view.pages > 1 and direction == "south" and page > 1 then page = page - 1
-    elseif direction == "south" and not (view and view.full) then
+    elseif direction == "south" and not self:fills(view) then
         self:close()
         return
     end
@@ -80,7 +81,7 @@ end
 
 function ReaderMenu:draw(bb)
     local view = self.stack[#self.stack]
-    if view and view.full then
+    if self:fills(view) then
         self:drawFull(bb, view)
         return
     end
@@ -141,15 +142,21 @@ function ReaderMenu:drawViewPager(bb, y, view, pages, right)
     end, right)
 end
 
+-- Whether a sheet takes the whole width and height: always, or only in landscape.
+function ReaderMenu:fills(view)
+    return view and (view.full or view.whole and self.w > self.h)
+end
+
 function ReaderMenu:drawFull(bb, view)
     local footer = self.ui.view.footer
-    local bottom = self.h - (self.ui.view.footer_visible and footer:getHeight() or 0)
+    local bottom = self.h - (self.ui.view.footer_visible and not view.whole and footer:getHeight() or 0)
+    self.sheet_region = Geom:new{ x = 0, y = 0, w = self.w, h = self.h }
     local rows, top = view.rows(), px(Panel.HEADER_H)
     local pages, pager = self:paginate(view, rows, bottom - top)
     bb:paintRect(0, 0, self.w, bottom, Kit.PAPER)
     self:hit(0, 0, self.w, self.h, function() end)
     self:drawStatusRow(bb)
-    self:drawHeader(bb, { title = view.title, left = { "chevron-left", function() self:back() end } })
+    self:drawHeader(bb, { title = view.title, value = view.whole and view.value(), left = { "chevron-left", function() self:back() end } })
     if #pages > 1 and pager == 0 then
         self:drawViewPager(bb, px(Panel.STATUS_H), view, #pages, self.w - px(8))
     end
@@ -274,7 +281,8 @@ end
 -- Content -------------------------------------------------------------------
 
 function ReaderMenu:progress()
-    return math.floor((self.ui.view.footer:getBookProgress() or 0) * 100 + 0.5)
+    -- Right after a rotation the footer still counts the old number of pages.
+    return math.min(100, math.floor((self.ui.view.footer:getBookProgress() or 0) * 100 + 0.5))
 end
 
 function ReaderMenu:fontName()
@@ -324,7 +332,7 @@ function ReaderMenu:chapters()
             for i, entry in ipairs(toc) do
                 rows[i] = {
                     text = entry.title, child = entry.depth and entry.depth > 1 or nil,
-                    value = i == current and _("You are here") or tostring(entry.page),
+                    value = i == current and _("You are here") or nil,
                     tap = function()
                         page:close()
                         self:close()
@@ -365,23 +373,12 @@ function ReaderMenu:place(item)
 end
 
 function ReaderMenu:renameBookmark(item, page)
-    local dialog
-    dialog = InputDialog:new{
-        title = _("Rename bookmark"),
-        input = item.note or self:excerpt(item) or "",
-        buttons = { {
-            { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
-            { text = _("Rename"), is_enter_default = true, callback = function()
-                local name = util.trim(dialog:getInputText())
-                UIManager:close(dialog)
-                item.note = name ~= "" and name or nil
-                self.ui:handleEvent(Event:new("AnnotationsModified", { item }))
-                page:refresh()
-            end },
-        } },
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
+    Entry.show{ title = _("Rename bookmark"), input = item.note or self:excerpt(item), on_done = function(name)
+        name = util.trim(name)
+        item.note = name ~= "" and name or nil
+        self.ui:handleEvent(Event:new("AnnotationsModified", { item }))
+        page:refresh()
+    end }
 end
 
 --- Full-screen list of bookmarks, or of clippings.
@@ -396,7 +393,6 @@ function ReaderMenu:annotations(clippings)
     end
     local function bookmarkSheet(item, index)
         Picker.show{ title = _("Bookmark"), options = {
-            { text = _("Open"), tap = function() open(item) end },
             { text = _("Rename"), tap = function() self:renameBookmark(item, page) end },
             { text = _("Delete"), icon = "trash", tap = function()
                 Picker.confirm(_("Delete this bookmark?"), nil, _("Delete"), function()
@@ -425,7 +421,10 @@ function ReaderMenu:annotations(clippings)
                             if #text > 240 then text = util.fixUtf8(text:sub(1, 240), "") .. "…" end
                             row.desc = text
                             row.hold = function()
-                                ui.highlight:showHighlightNoteOrDialog(i, function() page:refresh() end)
+                                Picker.confirm(_("Delete this clipping?"), nil, _("Delete"), function()
+                                    ui.highlight:deleteHighlight(i)
+                                    page:refresh()
+                                end, "trash")
                             end
                         else
                             row.icon = "bookmarks"
@@ -456,17 +455,8 @@ function ReaderMenu:jumpToPercent(percent)
     self:send(Event:new("GotoPercent", percent))
 end
 
---- Go to %: type the number. Where the keypad doesn't fit the sheet (small screens in landscape), a slider.
+--- Go to %: type the number. In landscape it takes the whole screen: the keypad at the bottom, the number above it.
 function ReaderMenu:goToPercent()
-    local head = px(8 + 40 + 8 + 1)
-    if head + Rows.height({ kind = "keypad" }, self.w) > Rows.sheetLimit() then
-        self:pushSlider(_("Go to %"), {
-            min = 0, max = 100, step = 1, get = function() return self:progress() end,
-            format = function(v) return v .. "%" end,
-            set = function(v) self:jumpToPercent(v) end,
-        })
-        return
-    end
     local digits, pressed = "", nil
     local view
     local function release()
@@ -496,8 +486,9 @@ function ReaderMenu:goToPercent()
         self:redraw("ui", self.sheet_region)
     end
     view = {
-        title = _("Go to %"), value = function() return self:progress() .. "%" end,
-        rows = function() return { { kind = "keypad", digits = digits, pressed = pressed, press = press } } end,
+        title = _("Go to %"), value = function() return self:progress() .. "%" end, whole = true,
+        rows = function() return { { kind = "keypad", digits = digits, pressed = pressed, press = press,
+            fill = self.w > self.h and self.h - px(Panel.HEADER_H) or nil } } end,
     }
     self:push(view)
 end
@@ -505,8 +496,7 @@ end
 -- One tap asks the server, then the reader picks which place to keep.
 function ReaderMenu:syncProgress()
     local sync = self.ui.kosync
-    local function account() self:showItems(_("Progress sync"), { "progress_sync/*" }) end
-    if not sync:isSignedIn() then return account() end
+    local function account() Sync.show(sync) end
     self:close()
     sync:compareProgress(function(remote, percentage)
         local here = T(_("This device: %1%"), Math.round(percentage * 100))
@@ -540,7 +530,7 @@ function ReaderMenu:navigation()
                 table.insert(rows, { text = list[1], value = tostring(n), tap = function() self:annotations(list[2]) end })
             end
         end
-        if ui.kosync then
+        if ui.kosync and ui.kosync:isSignedIn() then
             table.insert(rows, { kind = "button", icon = "refresh", text = _("Sync progress"), tap = function()
                 self:syncProgress()
             end })
@@ -549,7 +539,7 @@ function ReaderMenu:navigation()
     end }
 end
 
-local WEIGHTS = { { _("Light"), -1 }, { _("Normal"), 0 }, { _("Medium"), 0.5 }, { _("Semi-bold"), 1 }, { _("Bold"), 1.5 } }
+local WEIGHTS = { { "0", 0 }, { "+1", 0.5 }, { "+2", 1 }, { "+3", 1.5 } }
 
 -- The chosen font shows in every book, unless the book's own fonts are asked for.
 local OWN_FONT = { { "", "font_family_all_inherit" } }
@@ -570,12 +560,18 @@ local function points(v) return v .. "pt" end
 -- A style tweak, like the layout choices below.
 local LETTERS = { { "-2", "letter_spacing_-2" }, { "-1", "letter_spacing_-1" }, { "0", "" },
                   { "+1", "letter_spacing_1" }, { "+2", "letter_spacing_2" } }
+-- Word spacing is shown as -2 to +4, each step worth a quarter of a normal space.
+local WORD_STEP = 25
+local function wordLevel(percent)
+    local step = Math.round((percent - 100) / WORD_STEP)
+    return step > 0 and "+" .. step or tostring(step)
+end
 local WORD_SPACINGS = {}
-for i = 1, 7 do WORD_SPACINGS[i] = { tostring(25 + 25 * i), 25 + 25 * i } end
+for i = 1, 7 do WORD_SPACINGS[i] = { wordLevel(25 + 25 * i), 25 + 25 * i } end
 
 function ReaderMenu:font()
     local ui = self.ui
-    local function wordSpacing() return self:config("word_spacing")[1] .. "%" end
+    local function wordSpacing() return wordLevel(self:config("word_spacing")[1]) end
     local function letterSpacing() return choiceText(LETTERS, self:tweak(LETTERS)) end
     self:push{ title = _("Font"), live = true, rows = function()
         local weight = self:config("font_base_weight") or 0
@@ -625,13 +621,16 @@ end
 -- Layout choices KOReader keeps as style tweaks: one of each set at a time.
 local ALIGN = { { _("Justify"), "text_align_most_justify" }, { _("Left"), "text_align_most_left" },
                 { _("Center"), "text_align_most_center" }, { _("Right"), "text_align_most_right" }, { _("Book's style"), "" } }
-local INDENT = { { "0", "" }, { "1", "paragraph_indent_1" }, { "2", "paragraph_indent_2" }, { "3", "paragraph_indent_3" },
-                 { "4", "paragraph_indent_4" }, { "5", "paragraph_indent_5" } }
 -- Every tweak a choice here takes the place of, with those from before these choices.
-local INDENT_ALL = { { "", "paragraph_no_indent" }, { "", "paragraph_indent" }, unpack(INDENT, 2) }
+local INDENT_ALL = { { "", "paragraph_no_indent" }, { "", "paragraph_indent" }, { "", "paragraph_indent_1" },
+                     { "", "paragraph_indent_2" }, { "", "paragraph_indent_3" }, { "", "paragraph_indent_4" },
+                     { "", "paragraph_indent_5" } }
+-- Screen margin is shown as 1 to 8, each worth this much of KOReader's.
+local MARGIN_STEP = 5
+local function marginLevel(margin) return math.min(math.max(Math.round(margin / MARGIN_STEP), 1), 8) end
 local PARAGRAPH_ALL = { { "", "paragraph_no_whitespace" }, { "", "paragraph_whitespace" }, { "", "paragraph_whitespace_half" } }
 local LINE_HEIGHTS = {}
-for i, more in ipairs({ 0, 10, 20, 30, 45, 60, 75 }) do LINE_HEIGHTS[i] = { tostring(more), 100 + more } end
+for i, more in ipairs({ 0, 10, 20, 30, 45, 60, 75 }) do LINE_HEIGHTS[i] = { tostring(i), 100 + more } end -- shown as 1 to 7
 
 function ReaderMenu:tweak(options)
     local tweaks = self.ui.styletweak
@@ -671,12 +670,17 @@ function ReaderMenu:spacing()
         for _i, o in ipairs(rotations) do if o[2] == Screen:getRotationMode() then return o[3] end end
     end
     local function lineHeight()
-        local more = self:config("line_spacing") - 100
-        return (more > 0 and "+" or "") .. more .. "%"
+        local now, level, away = self:config("line_spacing"), nil, nil
+        for i, o in ipairs(LINE_HEIGHTS) do -- a height set before, in between these, counts as the nearest
+            local off = math.abs(o[2] - now)
+            if not away or off < away then level, away = i, off end
+        end
+        return tostring(level)
     end
     self:push{ title = _("Spacing & layout"), live = true, rows = function()
         local margins = self:config("h_page_margins")
         local indent, paragraphs = self:tweak(INDENT_ALL), self:tweak(PARAGRAPH_ALL)
+        local indented = indent ~= "paragraph_no_indent" -- untouched, a book indents its paragraphs by itself
         local spaced = paragraphs == "paragraph_whitespace" or paragraphs == "paragraph_whitespace_half"
         return {
             { text = _("Reading orientation"), value = rotation(), tap = function()
@@ -693,20 +697,19 @@ function ReaderMenu:spacing()
             { text = _("Extra paragraph spacing"), toggle = spaced, tap = function()
                 self:setTweak(PARAGRAPH_ALL, spaced and "" or "paragraph_whitespace_half")
             end },
-            { text = _("Paragraph indentation"), value = indent == "" and _("Off") or indent == "paragraph_no_indent" and _("None")
-                    or choiceText(INDENT, indent) or _("Indent"), tap = function()
-                self:pushSegments(_("Paragraph indentation"), INDENT, function() return self:tweak(INDENT_ALL) end,
-                    function(id) self:setTweak(INDENT_ALL, id) end)
+            { text = _("Paragraph indentation"), toggle = indented, tap = function()
+                self:setTweak(INDENT_ALL, indented and "paragraph_no_indent" or "paragraph_indent_5")
             end },
             { text = _("Alignment"), value = choiceText(ALIGN, self:tweak(ALIGN)), tap = function()
                 self:pushChoice(_("Text alignment"), ALIGN, function() return self:tweak(ALIGN) end,
                     function(id) self:setTweak(ALIGN, id) end)
             end },
-            { text = _("Screen margin"), value = tostring(margins[1]), tap = function()
+            { text = _("Screen margin"), value = tostring(marginLevel(margins[1])), tap = function()
                 self:pushSlider(_("Screen margin"), {
-                    min = 0, max = 100, step = 5, format = tostring,
-                    get = function() return self:config("h_page_margins")[1] end,
+                    min = 1, max = 8, step = 1, format = tostring,
+                    get = function() return marginLevel(self:config("h_page_margins")[1]) end,
                     set = function(v)
+                        v = v * MARGIN_STEP
                         self:send(
                             Event:new("ConfigChange", "h_page_margins", { v, v }),
                             Event:new("ConfigChange", "t_page_margin", v),
@@ -729,10 +732,6 @@ function ReaderMenu:tabs()
     local menu = self.ui.menu
     if not menu.tab_item_table then menu:setUpdateItemTable() end
     return menu.tab_item_table
-end
-
-function ReaderMenu:showItems(title, ids)
-    UIManager:show(Page:new{ level = Menus.level(title, Menus.pick(self:tabs(), ids), function() self:close() end) }, "ui")
 end
 
 local RATES = { { _("Off"), 0 }, { "1", 1 }, { "3", 3 }, { "6", 6 }, { "12", 12 } }
@@ -800,7 +799,40 @@ function ReaderMenu:advanced()
             end
         end
         table.insert(rows, { text = _("Dictionary"), tap = function()
-            self:showItems(_("Dictionary"), { "dictionary_settings/+" })
+            self:dictionary()
+        end })
+        return rows
+    end }
+end
+
+--- Which dictionary words are looked up in.
+function ReaderMenu:dictionary()
+    local dictionary = self.ui.dictionary
+    self:push{ title = _("Dictionary"), rows = function()
+        local list, any = dictionary:kaftDictionaries(), false
+        local rows = {}
+        for _i, dict in ipairs(list) do
+            any = any or dict.on
+            table.insert(rows, { text = dict.name, radio = dict.on, tap = function()
+                dictionary:kaftUse(dict.file)
+                self:redraw("ui")
+            end })
+        end
+        table.insert(rows, 1, { text = _("None"), radio = not any, tap = function()
+            dictionary:kaftUse(nil)
+            self:redraw("ui")
+        end })
+        local save = not dictionary.disable_lookup_history
+        table.insert(rows, { text = _("Save vocabulary lookups"), toggle = save, tap = function()
+            dictionary.disable_lookup_history = save
+            G_reader_settings:saveSetting("disable_lookup_history", save)
+            self:redraw("ui")
+        end })
+        table.insert(rows, { text = _("Download dictionaries"), tap = function()
+            UIManager:show(Page:new{
+                level = Menus.level(_("Download dictionaries"), dictionary:_genDownloadDictionariesMenu(), function() self:close() end),
+                on_close = function() self:redraw("ui") end,
+            }, "ui")
         end })
         return rows
     end }

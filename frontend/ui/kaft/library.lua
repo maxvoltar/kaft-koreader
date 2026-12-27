@@ -8,13 +8,15 @@ local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
+local Opds = require("ui/kaft/opds")
+local Options = require("ui/kaft/options")
+local Page = require("ui/kaft/page")
 local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 local _ = require("gettext")
-local Screen = Device.screen
 local px = Kit.px
 
 local TABS = { "reading", "unread", "finished" }
@@ -67,7 +69,14 @@ function Library:draw(bb)
     })
     local top, bottom = px(Panel.HEADER_H), self.h - px(BAND)
     if self.books.count == 0 then
-        self:drawEmpty(bb, top, bottom, nil, _("Welcome to Kaft"), _("Your books show up here. Tap + to add some."))
+        self:drawEmpty(bb, top, bottom - px(48), nil, _("Welcome to Kaft"), _("Your books show up here."))
+        -- "Tap (+) to add some.", the icon being the one in the header.
+        local before, after = _("Tap %1 to add some."):match("^(.-)%s*%%1%s*(.-)$")
+        local style, y = { style = "label" }, math.floor((top + bottom) / 2) + px(24)
+        local x = math.floor((self.w - Kit.textWidth(before, "label") - Kit.textWidth(after, "label") - px(18 + 12)) / 2)
+        x = x + Kit.text(bb, before, x, y, style) + px(6)
+        x = x + Kit.icon(bb, "add", x, y - px(9), 18) + px(6)
+        Kit.text(bb, after, x, y, style)
     elseif #shelf == 0 then
         local empty = ({
             reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
@@ -203,9 +212,7 @@ end
 
 -- Screens of 6 inches and up fit an extra book on every row.
 local function gridColumns(w, h)
-    local dpi = Device.display_dpi or Screen:getDPI()
-    local big = math.sqrt(w * w + h * h) / dpi >= 5.9 -- some 6" screens measure a little less
-    return (w > h and 5 or 3) + (big and 1 or 0)
+    return (w > h and 5 or 3) + (Panel.isLarge() and 1 or 0)
 end
 
 function Library:drawGrid(bb, shelf, top, bottom)
@@ -324,30 +331,35 @@ end
 
 --- Ways to get books onto the device that KOReader has here.
 function Library:showAdd()
-    local tabs = self.fm.menu.tab_item_table
-    if not tabs then
-        self.fm.menu:setUpdateItemTable()
-        tabs = self.fm.menu.tab_item_table
-    end
-    local options = {}
-    for _i, add in ipairs({ { "opds", _("OPDS catalog") }, { "calibre", _("Calibre") },
-                            { "mass_storage_actions", _("USB storage") } }) do
-        local item = Menus.pick(tabs, { add[1] })[1]
-        if item then
-            table.insert(options, { text = add[2], tap = function()
-                if item.sub_item_table or item.sub_item_table_func then
-                    UIManager:show(require("ui/kaft/page"):new{
-                        level = Menus.level(add[2], item),
-                        on_close = function() self:reload() end,
-                    }, "ui")
-                elseif item.callback then
-                    item.callback()
+    local fm = self.fm
+    if not fm.menu.tab_item_table then fm.menu:setUpdateItemTable() end
+    local function item(id) return Menus.pick(fm.menu.tab_item_table, { id })[1] end
+    UIManager:show(Page:new{
+        on_close = function() self:reload() end,
+        level = {
+            title = _("Add books"),
+            empty = { "empty-usb", _("Copy books from a computer"), _("Connect this device with a cable.") },
+            rows = function(page)
+                local rows = {}
+                local function add(icon, text, desc, tap)
+                    if tap then table.insert(rows, { icon = icon, color = Kit.SECONDARY, text = text, desc = desc, tap = tap }) end
                 end
-            end })
-        end
-    end
-    Picker.show{ title = _("Add books"),
-        text = #options == 0 and _("Copy books to this device from a computer.") or nil, options = options }
+                local calibre, usb = Options.calibreRow(page, item("calibre")), item("mass_storage_actions")
+                add("library", calibre and calibre.text, _("Use Calibre wireless device transfers"), calibre and calibre.tap)
+                add("cloud", _("OPDS browser"), _("Download books from your OPDS servers"), fm.opds and function()
+                    page:push(Opds.level(fm.opds))
+                end)
+                add("usb", _("USB storage"), _("Copy books from a computer with a cable"), usb and function()
+                    if usb.sub_item_table or usb.sub_item_table_func then
+                        page:push(Menus.level(_("USB storage"), usb))
+                    elseif usb.callback then
+                        usb.callback()
+                    end
+                end)
+                return rows
+            end,
+        },
+    }, "ui")
 end
 
 -- Home has nowhere to go back to.

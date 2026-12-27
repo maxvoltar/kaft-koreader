@@ -20,6 +20,12 @@ local KEYS = {
     "floating_punctuation", "text_lang_embedded_langs", "show_overlap_enable", "page_overlap_style", "highlight_drawer",
 }
 
+-- What someone who never read a book starts with, as in Kaft for CrossPoint.
+local FIRST = {
+    copt_line_spacing = 120, copt_word_spacing = { 100, 75 }, hyphenation = false,
+    style_tweaks = { paragraph_whitespace_half = true, paragraph_indent_5 = true }, style_tweaks_enabled = true,
+}
+
 local function collect(data)
     if data.copt_font_size == nil then return end -- never opened, or a PDF
     local set = {}
@@ -43,7 +49,12 @@ function Shared.apply(doc_settings)
     local set = G_reader_settings:readSetting(KEY)
     if not set then
         set = fromLastBook()
-        if not set then return end
+        if not set then
+            for key, value in pairs(util.tableDeepCopy(FIRST)) do
+                if doc_settings.data[key] == nil then doc_settings.data[key] = value end
+            end
+            return
+        end
         G_reader_settings:saveSetting(KEY, set)
     end
     set = util.tableDeepCopy(set)

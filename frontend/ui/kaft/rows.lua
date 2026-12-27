@@ -9,6 +9,7 @@ A row is a table:
   toggle (bool)                on/off switch at the right
   mark                         gray icon at the far right
   arrow (bool)                 triangle at the right: opens a folder
+  into                         function: a cell with a triangle at the right, apart from the rest of the row
   ink, caret (bool)            label gray (a placeholder), typing caret after the label
   disabled, tap, hold
   labels, caption              kind = "segments": labels or icons, and a line below
@@ -26,6 +27,7 @@ local Rows = {}
 
 local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
+local INTO = 57 -- width of the cell that goes into a folder
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
 local PRIMARY = { style = "body", color = Kit.INK, line = LINE } -- a note that is the content (a definition)
 local PART = 3 -- lines in one row of a definition, so a long one scrolls
@@ -46,7 +48,7 @@ function Rows.height(row, w)
     if row.kind == "segments" then return px(row.caption and 108 or 72) end
     if row.kind == "button" then return px(72) end
     if row.kind == "book" then return px(77) end
-    if row.kind == "keypad" then return px(FIELD_H) + px(KEYS_H) end
+    if row.kind == "keypad" then return row.fill or px(FIELD_H) + px(KEYS_H) end
     if row.kind == "tiles" then
         local lines = row.cols and math.ceil(#row.tiles / row.cols) or 1
         return px(98 * lines + 8 * (lines - 1) + 2 * PAD) + px(1)
@@ -106,10 +108,12 @@ function Rows.slider(panel, bb, x, y, w, s)
 end
 
 --- A number field with a caret over a 3 x 4 keypad.
--- s: digits (string), pressed (key drawn inverted), press(key); keys: "0".."9", "delete", "clear", "confirm"
+-- s: digits (string), pressed (key drawn inverted), fill (height, instead of its own), press(key); keys: "0".."9", "delete", "clear", "confirm"
 function Rows.keypad(panel, bb, y, w, s)
     local typed = s.digits ~= ""
-    local fx, fy, fw, fh = px(32), y + px(32), w - 2 * px(32), px(48)
+    local field_h = s.fill and s.fill - px(KEYS_H) or px(FIELD_H)
+    local fx, fw, fh = px(32), w - 2 * px(32), px(48)
+    local fy = y + math.floor((field_h - fh) / 2)
     local border, cy = px(2), fy + math.floor(px(48) / 2)
     Kit.plate(bb, fx, fy, fw, fh, 8, Kit.INK)
     Kit.plate(bb, fx + border, fy + border, fw - 2 * border, fh - 2 * border, 6, Kit.PAPER)
@@ -124,7 +128,7 @@ function Rows.keypad(panel, bb, y, w, s)
         panel:hit(cx, fy, box + px(4), fh, function() s.press("clear") end)
     end
 
-    local top, pad, gap, kh = y + px(FIELD_H), px(8), px(4), px(40)
+    local top, pad, gap, kh = y + field_h, px(8), px(4), px(40)
     Kit.band(bb, 0, top, w, px(KEYS_H), Kit.PLATE)
     local room = w - 2 * pad + gap
     for i, key in ipairs({ "1", "2", "3", "4", "5", "6", "7", "8", "9", "delete", "0", "confirm" }) do
@@ -217,7 +221,7 @@ function Rows.draw(panel, bb, row, y, opts)
         local tw = right - x
         if row.author and row.author ~= "" then
             Kit.text(bb, row.text, x, cy - px(10), { w = tw })
-            Kit.text(bb, row.author, x, cy + px(10), { style = "body", color = Kit.SECONDARY, w = tw })
+            Kit.text(bb, row.author, x, cy + px(10), { style = "body", w = tw })
         else
             Kit.text(bb, row.text, x, cy, { w = tw })
         end
@@ -243,6 +247,12 @@ function Rows.draw(panel, bb, row, y, opts)
             Kit.toggle(bb, right, line_cy, row.toggle)
             right = right - px(52)
         end
+        if row.into then
+            right = w - px(INTO)
+            Kit.icon(bb, "chevron-right", right + math.floor(px(INTO) / 2) - px(12), line_cy - px(12), 24, Kit.SECONDARY)
+            bb:paintRect(right, y, px(1), body, Kit.DIVIDER)
+            right = right - px(12)
+        end
         if row.arrow then
             Kit.icon(bb, "chevron-right", right - px(18), line_cy - px(9), 18, Kit.TERTIARY)
             right = right - px(30)
@@ -266,6 +276,7 @@ function Rows.draw(panel, bb, row, y, opts)
     if (row.tap and not row.disabled) or row.hold then
         panel:hit(0, y, w, h, not row.disabled and row.tap or function() end, { hold = row.hold })
     end
+    if row.into then panel:hit(w - px(INTO), y, px(INTO), h, row.into) end
     return h
 end
 

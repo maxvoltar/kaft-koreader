@@ -1,24 +1,46 @@
 local BD = require("ui/bidi")
+local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
 local Geom = require("ui/geometry")
-local IconWidget = require("ui/widget/iconwidget")
+local Kit = require("ui/kaft/kit")
 local RightContainer = require("ui/widget/container/rightcontainer")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
+local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Screen = Device.screen
+
+-- Kaft: a folded page corner (Figma 269:61534), drawn as on CrossPoint. The fold is filled with paper,
+-- so the text under it does not show.
+local Corner = Widget:extend{ size = nil }
+
+function Corner:getSize() return Geom:new{ w = self.size, h = self.size } end
+
+function Corner:paintTo(bb, x, y)
+    self.dimen = Geom:new{ x = x, y = y, w = self.size, h = self.size }
+    local unit = 32 / self.size -- design px per screen px
+    local mirrored = BD.mirroredUILayout()
+    for row = 0, self.size - 1 do
+        local v = (row + 0.5) * unit
+        for col = 0, self.size - 1 do
+            local u = (col + 0.5) * unit
+            local dx, dy = 4 - u, v - 28
+            local round = dx > 0 and dy > 0 and dx * dx + dy * dy or 0
+            if round <= 16 then -- inside the rounded outer corner
+                local paper = u >= 2 and v <= 30 and v >= u - 2 and round <= 4
+                bb:setPixel(mirrored and x + self.size - 1 - col or x + col, y + row,
+                    paper and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK)
+            end
+        end
+    end
+end
 
 local ReaderDogear = WidgetContainer:extend{}
 
 function ReaderDogear:init()
-    -- This image could be scaled for DPI (with scale_for_dpi=true, scale_factor=0.7),
-    -- but it's as good to scale it to a fraction (1/32) of the screen size.
-    -- For CreDocument, we should additionally take care of not exceeding margins
-    -- to not overwrite the book text.
-    -- For other documents, there is no easy way to know if valuable content
-    -- may be hidden by the icon (kopt's page_margin is quite obscure).
-    self.dogear_min_size = math.ceil(math.min(Screen:getWidth(), Screen:getHeight()) * (1/40))
-    self.dogear_max_size = math.ceil(math.min(Screen:getWidth(), Screen:getHeight()) * (1/32))
+    -- Kaft: one size, whatever the margins of the book.
+    self.dogear_min_size = Kit.px(32)
+    self.dogear_max_size = Kit.px(32)
     self.dogear_size = nil
     self.icon = nil
     self.dogear_y_offset = 0
@@ -36,13 +58,7 @@ function ReaderDogear:setupDogear(new_dogear_size)
         if self[1] then
             self[1]:free()
         end
-        self.icon = IconWidget:new{
-            icon = "dogear.alpha",
-            rotation_angle = BD.mirroredUILayout() and 90 or 0,
-            width = self.dogear_size,
-            height = self.dogear_size,
-            alpha = true, -- Keep the alpha layer intact
-        }
+        self.icon = Corner:new{ size = self.dogear_size }
         self.top_pad = VerticalSpan:new{width = self.dogear_y_offset}
         self.vgroup = VerticalGroup:new{
             self.top_pad,
@@ -118,7 +134,7 @@ function ReaderDogear:resetLayout()
 end
 
 function ReaderDogear:getRefreshRegion()
-    -- We can't use self.dimen because of the width/height quirks of Left/RightContainer, so use the IconWidget's...
+    -- We can't use self.dimen because of the width/height quirks of Left/RightContainer, so use the corner's...
     return self.icon.dimen
 end
 

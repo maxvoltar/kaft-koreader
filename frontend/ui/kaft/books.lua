@@ -351,7 +351,7 @@ function Books.load()
     return shelves
 end
 
---- The books after this one in its folder, by file name: at most `count`, without hidden ones.
+--- The unread books after this one in its folder, by file name: at most `count`, without hidden ones.
 function Books.nextInFolder(file, count)
     file = ffiUtil.realpath(file) or file
     local dir, current = file:match("^(.*)/([^/]+)$")
@@ -367,9 +367,13 @@ function Books.nextInFolder(file, count)
     end
     table.sort(names, natural)
     local books = {}
-    for i = 1, math.min(count, #names) do
-        local path = dir .. "/" .. names[i]
-        books[i] = { file = path, title = Books.info(path).title }
+    for _i, name in ipairs(names) do
+        if #books == count then break end
+        local path = dir .. "/" .. name
+        if BookList.getBookStatus(path) == "new" then
+            local info = Books.info(path)
+            table.insert(books, { file = path, title = info.title, author = info.author })
+        end
     end
     return books
 end

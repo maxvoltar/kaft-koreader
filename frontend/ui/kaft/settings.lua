@@ -5,6 +5,7 @@ Kaft's settings: the same groups as on CrossPoint, filled with KOReader's settin
 local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
 local Buttons = require("ui/kaft/buttons")
+local Chooser = require("ui/kaft/chooser")
 local Device = require("device")
 local Event = require("ui/event")
 local Font = require("ui/font")
@@ -17,33 +18,20 @@ local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local Scale = require("ui/kaft/scale")
 local ScreenOffset = require("ui/kaft/screenoffset")
+local Sync = require("ui/kaft/sync")
 local UIFont = require("ui/kaft/uifont")
 local UIManager = require("ui/uimanager")
 local Updates = require("ui/kaft/updates")
 local Version = require("version")
+local Wifi = require("ui/kaft/wifi")
 local T = require("ffi/util").template
 local _ = require("gettext")
 
 local Settings = {}
 
--- The settings Kaft offers. KOReader has many more: those keep working with the value they have.
-local GROUPS = {
-    connectivity = { "network_wifi", "network_restore" },
-}
-
 local function append(rows, more)
     for _i, r in ipairs(more) do table.insert(rows, r) end
     return rows
-end
-
-local function level(title, tabs, ids, first, last)
-    return {
-        title = title,
-        rows = function(page)
-            local rows = append(first and first(page) or {}, Menus.rows(page, Menus.pick(tabs, ids)))
-            return append(rows, last and last(page) or {})
-        end,
-    }
 end
 
 local function batteryRow(page)
@@ -54,7 +42,7 @@ end
 
 local function pluginRows(fm)
     return function(page)
-        local rows = {}
+        local rows = { { kind = "heading", text = _("Installed plugins") } }
         table.insert(rows, Options.statisticsRow(page, fm))
         table.insert(rows, Options.calibreRow(page, Menus.pick(fm.menu.tab_item_table, { "calibre" })[1]))
         table.insert(rows, Options.exportRow(page, fm))
@@ -73,7 +61,7 @@ local function scaleRow(page)
     end)
 end
 
--- The font of the interface, in the order of CrossPoint's screen. The size is Scale.
+-- The font of the interface, in the order of CrossPoint's screen. Size is only the text, Scale is everything.
 local function uiFontLevel()
     local function set(key, value)
         G_reader_settings:saveSetting(key, value)
@@ -81,6 +69,8 @@ local function uiFontLevel()
     end
     return { title = _("UI font"), rows = function(page)
         local now = UIFont.family() or Fonts.BUILTIN
+        local sizes = {}
+        for size = 75, 125, 5 do table.insert(sizes, { size .. "%", size }) end
         local weights = { { _("Normal"), 0 }, { "+1", 1 }, { "+2", 2 }, { "+3", 3 } }
         return {
             { text = _("Font family"), value = Fonts.name(now), tap = function()
@@ -92,6 +82,9 @@ local function uiFontLevel()
                     set("kaft_ui_font", face ~= Fonts.BUILTIN and face or nil)
                 end))
             end },
+            Options.choice(page, _("Size"), sizes, G_reader_settings:readSetting("kaft_ui_font_size") or 100, function(size)
+                set("kaft_ui_font_size", size)
+            end),
             Options.choice(page, _("Text weight"), weights, UIFont.extra(), function(extra)
                 set("kaft_ui_weight", extra)
             end),
@@ -100,15 +93,11 @@ local function uiFontLevel()
 end
 
 local function systemLevel(tabs)
-    return { title = _("System"), rows = function(page)
-        local rows = Menus.rows(page, Menus.pick(tabs, { "language" }))
-        table.insert(rows, Options.keyboardRow(page))
-        append(rows, Menus.rows(page, Menus.pick(tabs, { "time" })))
-        if Updates.isSupported() then
-            table.insert(rows, { text = _("Check for updates"), tap = Updates.show })
-        end
-        return rows
-    end }
+    return { title = _("System"),
+        button = Updates.isSupported() and { text = _("Check for updates"), tap = Updates.show } or nil,
+        rows = function(page)
+            return { Options.languageRow(page), Options.keyboardRow(page), Options.clockRow(page, Menus.pick(tabs, { "time/+" })) }
+        end }
 end
 
 -- In the order of CrossPoint's Display settings.
@@ -184,13 +173,11 @@ local function libraryRows(fm)
                 page:refresh()
             end },
             { text = _("Books folder"), value = Books.home():match("[^/]+$") or "/", tap = function()
-                require("ui/downloadmgr"):new{
-                    title = _("Choose your books folder"),
-                    onConfirm = function(path)
-                        G_reader_settings:saveSetting("home_dir", path)
-                        page:refresh()
-                    end,
-                }:chooseDir(Books.home())
+                -- Opens the folder it is in, so the one in use is in the list.
+                Chooser.show{ path = Books.home():match("^(.+)/[^/]+$") or "/", done = function(path)
+                    G_reader_settings:saveSetting("home_dir", path)
+                    page:refresh()
+                end }
             end },
             { text = _("Hidden books"), value = tostring(#Books.hidden()), tap = function()
                 page:push(hiddenLevel(fm))
@@ -232,6 +219,7 @@ function Settings.show(fm, on_close)
                         require("ui/kaft/files").show(fm, page)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
+                    open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),
                     open(page, "advanced", _("System"), function() return systemLevel(tabs) end),
                     open(page, "settings-display", _("Display"), function()
                         return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
@@ -239,12 +227,15 @@ function Settings.show(fm, on_close)
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }
                     end),
-                    open(page, "settings-wifi", _("Connectivity"), function()
-                        return level(_("Connectivity"), tabs, GROUPS.connectivity)
-                    end),
                 }
+                -- Only on a reader made to keep its Wi-Fi on; the others turn it on when something needs it.
+                if Device:hasWifiToggle() then
+                    table.insert(rows, 3, open(page, "settings-wifi", _("Wi-Fi"), function()
+                        return Wifi.level{ more = function(p) return Menus.rows(p, Menus.pick(tabs, { "network_restore" })) end }
+                    end))
+                end
                 if #Buttons.list() > 0 then -- after Display, as on CrossPoint
-                    table.insert(rows, 5, open(page, "settings-controls", _("Controls"), function()
+                    table.insert(rows, #rows, open(page, "settings-controls", _("Controls"), function()
                         return { title = _("Controls"), rows = controlsRows }
                     end))
                 end

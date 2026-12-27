@@ -49,17 +49,14 @@ local function choosePicture(page)
     if require("libs/libkoreader-lfs").attributes(folder, "mode") ~= "directory" then
         folder = require("ui/kaft/books").home()
     end
-    UIManager:show(require("ui/widget/pathchooser"):new{
-        select_directory = false,
-        path = folder,
-        file_filter = function(file) return DocumentRegistry:hasProvider(file) end,
-        onConfirm = function(file)
+    require("ui/kaft/chooser").show{ path = folder,
+        files = function(file) return DocumentRegistry:isImageFile(file) end,
+        done = function(file)
             G_reader_settings:saveSetting("screensaver_document_cover", file)
             G_reader_settings:saveSetting("screensaver_type", "document_cover")
             G_reader_settings:makeFalse("screensaver_show_message")
             page:refresh()
-        end,
-    })
+        end }
 end
 
 function Options.sleepScreenRow(page)
@@ -67,39 +64,53 @@ function Options.sleepScreenRow(page)
         tap = function() page:push(Options.sleepScreen()) end }
 end
 
+--- One page: what to show, with the options of the chosen one below it.
 function Options.sleepScreen()
     return { title = _("Sleep screen"), rows = function(page)
         local now = G_reader_settings:readSetting("screensaver_type")
         local picture = G_reader_settings:readSetting("screensaver_document_cover")
-        local rows = { choice(page, _("Show"), sleepTypes(), now, function(value)
-            if value == "document_cover" and not picture then return choosePicture(page) end
-            G_reader_settings:saveSetting("screensaver_type", value)
-            if value ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end
-        end) }
-        if now == "clock" then
-            table.insert(rows, choice(page, _("Clock style"), { { _("Light"), false }, { _("Dark"), true } },
-                G_reader_settings:isTrue("kaft_clock_dark"),
-                function(dark) G_reader_settings:saveSetting("kaft_clock_dark", dark) end))
-            local cover = G_reader_settings:nilOrTrue("kaft_clock_cover")
-            table.insert(rows, { text = _("Book cover in the digits"), toggle = cover, tap = function()
-                G_reader_settings:saveSetting("kaft_clock_cover", not cover)
+        local rows = {}
+        local function segments(options, value, set)
+            local labels, current = {}, nil
+            for i, o in ipairs(options) do
+                labels[i] = o[1]
+                if o[2] == value then current = i end
+            end
+            table.insert(rows, { kind = "segments", labels = labels, current = current, set = function(i)
+                if i == current then return end
+                set(options[i][2])
                 page:refresh()
             end })
-        elseif now == "cover" then
-            table.insert(rows, choice(page, _("Picture size"),
-                { { _("Tiled"), "tiled" }, { _("Fill"), "fill" }, { _("Fit"), "fit" } },
-                G_reader_settings:readSetting("kaft_cover_size"),
-                function(size) G_reader_settings:saveSetting("kaft_cover_size", size) end))
-        elseif now == "document_cover" then
-            table.insert(rows, { text = _("Choose picture"), value = picture and baseName(picture),
-                tap = function() choosePicture(page) end })
-            table.insert(rows, choice(page, _("Picture size"),
-                { { _("Fill"), true }, { _("Fit"), false } },
-                G_reader_settings:isTrue("screensaver_images_crop_to_fit"),
-                function(fill)
-                    G_reader_settings:saveSetting("screensaver_images_crop_to_fit", fill)
-                    if fill then G_reader_settings:makeFalse("screensaver_stretch_images") end
-                end))
+        end
+        for _i, o in ipairs(sleepTypes()) do
+            local kind = o[2]
+            table.insert(rows, { text = o[1], desc = o[3], radio = kind == now, tap = function()
+                if kind == "document_cover" and not picture then return choosePicture(page) end
+                G_reader_settings:saveSetting("screensaver_type", kind)
+                if kind ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end
+                page:refresh()
+            end })
+            if kind == now and kind == "cover" then
+                segments({ { _("Tiled"), "tiled" }, { _("Fill"), "fill" }, { _("Fit"), "fit" } },
+                    G_reader_settings:readSetting("kaft_cover_size"),
+                    function(size) G_reader_settings:saveSetting("kaft_cover_size", size) end)
+            elseif kind == now and kind == "clock" then
+                local cover = G_reader_settings:nilOrTrue("kaft_clock_cover")
+                table.insert(rows, { text = _("Book cover in the digits"), child = true, toggle = cover, tap = function()
+                    G_reader_settings:saveSetting("kaft_clock_cover", not cover)
+                    page:refresh()
+                end })
+                segments({ { _("Light"), false }, { _("Dark"), true } }, G_reader_settings:isTrue("kaft_clock_dark"),
+                    function(dark) G_reader_settings:saveSetting("kaft_clock_dark", dark) end)
+            elseif kind == now and kind == "document_cover" then
+                table.insert(rows, { text = _("Choose picture"), child = true, value = picture and baseName(picture),
+                    tap = function() choosePicture(page) end })
+                segments({ { _("Fill"), true }, { _("Fit"), false } }, G_reader_settings:isTrue("screensaver_images_crop_to_fit"),
+                    function(fill)
+                        G_reader_settings:saveSetting("screensaver_images_crop_to_fit", fill)
+                        if fill then G_reader_settings:makeFalse("screensaver_stretch_images") end
+                    end)
+            end
         end
         return rows
     end }
@@ -131,23 +142,23 @@ function Options.keyboardRow(page)
 end
 
 function Options.keyboard()
-    local Language = require("ui/language")
+    local Language, Languages = require("ui/language"), require("ui/kaft/languages")
     local util = require("util")
     local langs = {}
     for lang in pairs(require("ui/widget/virtualkeyboard").lang_to_keyboard_layout) do
-        table.insert(langs, { Language:getLanguageName(lang), lang })
+        table.insert(langs, lang)
     end
-    table.sort(langs, function(a, b) return a[1] < b[1] end)
+    Languages.sort(langs)
     return { title = _("Keyboard layouts"), rows = function(page)
         local on = keyboardLayouts()
         local rows = {}
-        for _i, l in ipairs(langs) do
-            local at = util.arrayContains(on, l[2])
+        for _i, lang in ipairs(langs) do
+            local at = util.arrayContains(on, lang)
             -- The last one stays on, and a fifth does not fit on the language key.
             local fixed = at and #on == 1 or not at and #on >= MAX_LAYOUTS
-            table.insert(rows, { text = l[1], toggle = at and true or false, disabled = fixed, tap = function()
+            table.insert(rows, { text = Language:getLanguageName(lang), value = Languages.beside(lang), toggle = at and true or false, disabled = fixed, tap = function()
                 if fixed then return end
-                if at then table.remove(on, at) else table.insert(on, l[2]) end
+                if at then table.remove(on, at) else table.insert(on, lang) end
                 G_reader_settings:saveSetting("keyboard_layouts", on)
                 if not util.arrayContains(on, G_reader_settings:readSetting("keyboard_layout")) then
                     G_reader_settings:saveSetting("keyboard_layout", on[1])
@@ -159,13 +170,65 @@ function Options.keyboard()
     end }
 end
 
+-- Language --------------------------------------------------------------------
+
+function Options.languageRow(page)
+    local Language = require("ui/language")
+    local now = G_reader_settings:readSetting("language") or "C"
+    return { text = _("Language"), value = Language:getLanguageName(now), tap = function()
+        local Languages = require("ui/kaft/languages")
+        local codes, options = {}, {}
+        for _i, item in ipairs(Language:getLangMenuTable().sub_item_table) do table.insert(codes, item.lang_locale) end
+        for i, code in ipairs(Languages.sort(codes)) do
+            options[i] = { Language:getLanguageName(code), code, value = Languages.beside(code) }
+        end
+        page:push(Page.choices(_("Language"), options, now, function(code)
+            if code ~= now then Language:changeLanguage(code) end
+        end))
+    end }
+end
+
+-- Clock -----------------------------------------------------------------------
+
+-- "27 December 2026"
+local function today()
+    local t = os.date("*t")
+    local month = os.date("%B") -- always English, as the names KOReader translates from
+    return string.format("%d %s %d", t.day, require("datetime").longMonthTranslation[month] or month, t.year)
+end
+
+--- time: KOReader's own rows for the time, of which Kaft shows the day, month, year, hour and minute.
+function Options.clockRow(page, time)
+    local fields = {}
+    for _i, item in ipairs(time) do
+        if item.sub_item_table_func then table.insert(fields, item) end
+    end
+    local function rows(p)
+        local list = { choice(p, _("Clock format"), { { _("24-hour"), false }, { _("12-hour"), true } },
+            G_reader_settings:isTrue("twelve_hour_clock"), function(twelve)
+                G_reader_settings:saveSetting("twelve_hour_clock", twelve)
+                UIManager:broadcastEvent(Event:new("TimeFormatChanged"))
+            end) }
+        if #fields > 0 then
+            table.insert(list, { text = _("Date and time"), value = today(), tap = function()
+                p:push(require("ui/kaft/menus").level(_("Date and time"), fields))
+            end })
+        end
+        return list
+    end
+    if #fields == 0 then return rows(page)[1] end
+    return { text = _("Clock"), value = T(_("%1 options"), 2), tap = function()
+        page:push{ title = _("Clock"), rows = rows }
+    end }
+end
+
 -- Refresh frequency -----------------------------------------------------------
 
 local function refreshText(rate)
     if rate == 0 then return _("Never") end
-    if rate == 1 then return _("Every page") end
+    if rate == 1 then return _("1 page") end
     if rate == -1 then return _("Every chapter") end
-    return T(_("Every %1 pages"), rate)
+    return T(_("%1 pages"), rate)
 end
 
 function Options.refreshRow(page)
@@ -199,6 +262,10 @@ local function hourText(hours)
     local at = os.time{ year = 2026, month = 1, day = 1, hour = math.floor(minutes / 60), min = minutes % 60 }
     return require("datetime").secondsToHour(at, G_reader_settings:isTrue("twelve_hour_clock"))
 end
+
+--- Warmth as Kaft shows it: 0 to 10, with a decimal for a level in between.
+local function warmthText(percent) return string.format("%g", percent / 10) end
+Options.warmthText = warmthText
 
 local function readSchedule(plugin)
     local t, w = plugin.scheduler_times, plugin.warmth
@@ -249,7 +316,7 @@ function Options.warmthRow(page, ui)
     if ui.autowarmth.activate ~= 0 then
         local s = readSchedule(ui.autowarmth)
         if Device:hasNaturalLight() then -- when it gets warmer, and how warm the light is now
-            value = T("%1 – %2, %3%", hourText(s.start), hourText(s.peak), Device:getPowerDevice():frontlightWarmth() or 0)
+            value = T("%1 – %2, %3", hourText(s.start), hourText(s.peak), warmthText(Device:getPowerDevice():frontlightWarmth() or 0))
         else
             value = T("%1 – %2", hourText(s.peak), hourText(s.reset))
         end
@@ -272,7 +339,20 @@ function Options.warmth(ui)
         if not known then add(now) end
         return options
     end
-    return { title = Options.warmthTitle(), rows = function(page)
+    -- 0 to 10; a level set before that is in between stays in the list.
+    local function levels(now)
+        local options = {}
+        for v = 0, 100, 10 do
+            if now > v - 10 and now < v then table.insert(options, { warmthText(now), now }) end
+            table.insert(options, { warmthText(v), v })
+        end
+        return options
+    end
+    -- At the top right: how warm the light is right now.
+    local function current()
+        return Device:hasNaturalLight() and warmthText(Device:getPowerDevice():frontlightWarmth() or 0) or nil
+    end
+    return { title = Options.warmthTitle(), value = current, rows = function(page)
         local s = readSchedule(plugin)
         local on = plugin.activate ~= 0
         local warm = Device:hasNaturalLight()
@@ -288,15 +368,15 @@ function Options.warmth(ui)
             row.disabled = not on
             return row
         end
-        local function slider(text, key)
-            return { kind = "slider", min = 0, max = 100, step = 5, value = s[key], label = text,
-                text = s[key] .. "%", disabled = not on, set = function(v, done)
-                    if v == s[key] and not done then return end
-                    s[key] = v
-                    if done then save() end
-                end }
+        local function warmth(text, key)
+            local row = choice(page, text, levels(s[key]), s[key], function(v)
+                s[key] = v
+                writeSchedule(plugin, s)
+            end)
+            row.disabled = not on
+            return row
         end
-        local rows = { { text = Options.warmthTitle(), toggle = on, tap = function()
+        local rows = { { text = warm and _("Enable auto warmth") or _("Enable auto night mode"), toggle = on, tap = function()
             plugin.activate = on and 0 or SCHEDULE
             G_reader_settings:saveSetting("autowarmth_activate", plugin.activate)
             if not on and not warm then s.night_mode = true end -- nothing else to do here
@@ -312,24 +392,25 @@ function Options.warmth(ui)
             end
         end } }
         if warm then
-            table.insert(rows, slider(_("Warmth by day"), "day"))
-            table.insert(rows, slider(_("Warmth at night"), "night"))
-            table.insert(rows, time(_("Starts to get warmer"), s.start, s.reset + 1, 23, function(h)
+            table.insert(rows, warmth(_("Default warmth level"), "day"))
+            table.insert(rows, time(_("Transition start time"), s.start, s.reset + 1, 23, function(h)
                 s.start = h
                 s.peak = math.max(s.peak, h)
             end))
         end
-        table.insert(rows, time(warm and _("Warmest from") or _("Turns on"), s.peak, warm and s.start or s.reset + 1, 24,
+        table.insert(rows, time(warm and _("Peak warmth level time") or _("Turns on"), s.peak, warm and s.start or s.reset + 1, 24,
             function(h)
                 s.peak = h
                 s.start = math.min(s.start, h)
             end))
-        table.insert(rows, time(warm and _("Back to day warmth") or _("Turns off"), s.reset, 0, s.start - 1, function(h)
+        if warm then table.insert(rows, warmth(_("Peak warmth level"), "night")) end
+        table.insert(rows, time(warm and _("Warmth reset time") or _("Turns off"), s.reset, 0, s.start - 1, function(h)
             s.dawn = math.max(0, h - (s.reset - s.dawn)) -- as gradual as it was
             s.reset = h
         end))
         if warm then
-            table.insert(rows, { text = _("Night mode at night"), toggle = s.night_mode, disabled = not on, tap = function()
+            table.insert(rows, { text = _("Night mode at night"), toggle = s.night_mode, disabled = not on,
+                desc = T(_("%1 to %2"), hourText(s.peak), hourText(s.reset)), tap = function()
                 s.night_mode = not s.night_mode
                 save()
             end })

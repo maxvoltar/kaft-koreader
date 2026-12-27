@@ -333,6 +333,7 @@ function Font:getFace(font, size, faceindex)
     if not size then size = self.sizemap[font] end
     -- original size before scaling by screen DPI
     local orig_size = size
+    if ui_fonts[font] then size = size * UIFont.scale() end -- Kaft: Settings > Display > UI font > Size
     size = Screen:scaleBySize(size)
 
     local realname = self.fontmap[font]

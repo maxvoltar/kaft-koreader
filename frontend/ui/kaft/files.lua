@@ -4,6 +4,7 @@ Browse files: folders and files as a Kaft list, with the path along the bottom.
 
 local Books = require("ui/kaft/books")
 local Device = require("device")
+local Entry = require("ui/kaft/entry")
 local Kit = require("ui/kaft/kit")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
@@ -15,10 +16,10 @@ local Files = {}
 
 local IMAGES = { png = true, jpg = true, jpeg = true, gif = true, svg = true, webp = true, bmp = true }
 
-local function extension(name) return name:match("^.+(%.[^.]+)$") end
+function Files.extension(name) return name:match("^.+(%.[^.]+)$") end
 
-local function icon(name)
-    local ext = (extension(name) or ""):sub(2):lower()
+function Files.icon(name)
+    local ext = (Files.extension(name) or ""):sub(2):lower()
     if Books.isBook(name) then return "file-book" end
     if IMAGES[ext] then return "file-image" end
     if ext == "ttf" or ext == "otf" then return "file-font" end
@@ -26,7 +27,7 @@ local function icon(name)
 end
 
 -- The folders from the device's storage down to this one.
-local function ancestors(path)
+function Files.ancestors(path)
     local root = Device.home_dir and ffiUtil.realpath(Device.home_dir)
     if not root or root == "/" or path ~= root and path:sub(1, #root + 1) ~= root .. "/" then root = "" end
     local list = { { text = Device:isKindle() and "Kindle" or _("Device"), path = root == "" and "/" or root } }
@@ -54,7 +55,7 @@ local function go(page, fm, path, parent)
 end
 
 -- Long press on a file or folder. A file goes at once, a folder asks first: the owner's choice.
-local function actions(page, fm, item, open)
+local function actions(page, fm, item)
     local name = item.path:match("[^/]+$")
     local function delete()
         if fm:deleteFile(item.path, item.is_file) then
@@ -63,26 +64,29 @@ local function actions(page, fm, item, open)
         end
     end
     Picker.show{ title = name, options = {
-        { text = _("Open"), tap = open },
-        { text = _("Delete"), tap = item.is_file and delete or function()
-            Picker.show{ title = _("Delete folder"), subtitle = name, text = _("Everything inside will be deleted"),
-                options = { { text = _("Delete"), tap = delete } } }
-        end },
         { text = _("Rename"), tap = function()
-            fm:showRenameFileDialog(item.path, item.is_file, function() page:refresh() end)
+            Entry.show{ title = item.is_file and _("Rename file") or _("Rename folder"), input = name, on_done = function(new)
+                if new == "" then return false end
+                fm:renameFile(item.path, new, item.is_file, function() page:refresh() end)
+            end }
+        end },
+        { text = _("Delete"), icon = "trash", tap = item.is_file and delete or function()
+            Picker.show{ title = _("Delete folder"), subtitle = name, text = _("Everything inside will be deleted"),
+                options = { { text = _("Delete"), icon = "trash", tap = delete } } }
         end },
     } }
 end
 
 level = function(fm, path, parent)
     path = ffiUtil.realpath(path) or path
+    local trail = Files.ancestors(path)
     return {
         path = path,
-        title = _("Browse files"),
+        title = trail[#trail].text,
         empty = { "empty-file", _("No files found"), _("Books you copy to this folder show up here.") },
         crumbs = function(page)
             local crumbs = {}
-            for _i, folder in ipairs(ancestors(path)) do
+            for _i, folder in ipairs(trail) do
                 table.insert(crumbs, { text = folder.text, tap = function()
                     if folder.path ~= path then go(page, fm, folder.path, parent) end
                 end })
@@ -94,22 +98,22 @@ level = function(fm, path, parent)
             for _i, item in ipairs((fm.file_chooser:genItemTableFromPath(path))) do
                 local name = item.path and item.path:match("[^/]+$")
                 if item.is_file then
-                    local ext = extension(name)
+                    local ext = Files.extension(name)
                     local function open()
                         page:close()
                         if parent then parent:close() end
                         require("ui/kaft/library").open(fm, item.path)
                     end
                     table.insert(rows, {
-                        icon = icon(name), color = Kit.SECONDARY,
+                        icon = Files.icon(name), color = Kit.SECONDARY,
                         text = ext and name:sub(1, -#ext - 1) or name, value = ext,
-                        tap = open, hold = function() actions(page, fm, item, open) end,
+                        tap = open, hold = function() actions(page, fm, item) end,
                     })
                 elseif not item.is_go_up and name then
                     local function open() page:push(level(fm, item.path, parent)) end
                     table.insert(rows, {
                         icon = "file-folder", color = Kit.SECONDARY, text = name, arrow = true,
-                        tap = open, hold = function() actions(page, fm, item, open) end,
+                        tap = open, hold = function() actions(page, fm, item) end,
                     })
                 end
             end

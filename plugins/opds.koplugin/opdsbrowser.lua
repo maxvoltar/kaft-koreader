@@ -1443,10 +1443,7 @@ function OPDSBrowser:showDownloadDialog(item, item_path_func,
 end
 
 function OPDSBrowser:getFileName(item)
-    local filename = item.title
-    if item.author then
-        filename = item.author .. " - " .. filename
-    end
+    local filename = require("ui/kaft/opds").fileName(item.title, item.author)
     local filename_orig = filename
     if self.root_catalog_raw_names then
         filename = nil

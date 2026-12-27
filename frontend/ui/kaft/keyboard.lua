@@ -309,7 +309,6 @@ function Keyboard.drawClear(bb, box)
     local size, icon = px(CLEAR_BOX), px(24)
     local x = box.x + box.w - px(CLEAR_PAD) - size
     local y = box.y + math.floor((box.h - size) / 2)
-    Kit.plate(bb, x, y, size, size, RADIUS, Kit.PLATE)
     Kit.icon(bb, "clear", x + math.floor((size - icon) / 2), y + math.floor((size - icon) / 2), 24, Kit.INK)
     return x
 end

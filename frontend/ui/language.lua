@@ -105,6 +105,7 @@ end
 function Language:genLanguageSubItem(lang_locale)
     return {
         text = self:getLanguageName(lang_locale),
+        lang_locale = lang_locale,
         checked_func = function()
             -- Kaft: no saved language means English, so mark it.
             return (G_reader_settings:readSetting("language") or "C") == lang_locale

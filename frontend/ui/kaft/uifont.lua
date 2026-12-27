@@ -18,6 +18,11 @@ function UIFont.extra()
     return G_reader_settings:readSetting("kaft_ui_weight") or 0
 end
 
+--- Text size, as a part of the designed one.
+function UIFont.scale()
+    return (G_reader_settings:readSetting("kaft_ui_font_size") or 100) / 100
+end
+
 local found = {}
 
 -- The upright files of a font: { { path, index, min, max }, ... }

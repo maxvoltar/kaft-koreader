@@ -97,6 +97,9 @@ function WpaSupplicant:authenticateNetwork(network)
         wcli:removeNetwork(nw_id)
         return false, T("An error occurred while selecting network: %1.", err)
     end
+    if network.hidden then -- Kaft: typed in by hand, so ask for it by name
+        wcli:setNetwork(nw_id, "scan_ssid", "1")
+    end
     -- if password is empty it’s an open AP
     if network.password and #network.password == 0 then -- Open AP
         reply, err = wcli:setNetwork(nw_id, "key_mgmt", "NONE")

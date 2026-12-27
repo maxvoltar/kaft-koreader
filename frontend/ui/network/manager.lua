@@ -1272,10 +1272,7 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
         --       Tearing down Wi-Fi completely when tapping "disconnect" would feel a bit harsh, though...
         if interactive then
             -- We don't want to display the AP list for non-interactive callers (e.g., beforeWifiAction framework)...
-            UIManager:show(require("ui/widget/networksetting"):new{
-                network_list = network_list,
-                connect_callback = complete_callback,
-            })
+            require("ui/kaft/wifi").show(network_list, complete_callback) -- Kaft's own page
         else
             -- Let enableWifi tear it all down when we're non-interactive
             success = false
@@ -1283,9 +1280,7 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
     elseif self.wifi_toggle_long_press then
         -- Success, but we asked for the list, show it w/o any callbacks.
         -- (We *could* potentially setup a pair of callbacks that just send Network* events, but it's probably not worth it).
-        UIManager:show(require("ui/widget/networksetting"):new{
-            network_list = network_list,
-        })
+        require("ui/kaft/wifi").show(network_list)
     end
 
     self.wifi_toggle_long_press = nil

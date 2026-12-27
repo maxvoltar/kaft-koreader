@@ -14,6 +14,8 @@ local NetworkMgr = require("ui/network/manager")
 local StatusLine = require("ui/kaft/statusline")
 local UIManager = require("ui/uimanager")
 local datetime = require("datetime")
+local T = require("ffi/util").template
+local _ = require("gettext")
 local Screen = Device.screen
 local px = Kit.px
 
@@ -284,11 +286,11 @@ function Panel:drawSegments(bb, x, y, w, labels, current, fn)
     end
 end
 
---- "chevron, N of M, chevron", centred, or ending at `right`. Returns its left side.
+--- "Page N of M" with a chevron at both ends of the width, or a short "N of M" ending at `right`. Returns its left side.
 function Panel:drawPager(bb, y, page, pages, go, right)
     local box, cy = px(40), y + px(20)
-    local label = string.format("%d of %d", page, pages)
-    local half = math.floor(Kit.textWidth(label, "tile") / 2) + px(4)
+    local label = right and string.format("%d of %d", page, pages) or T(_("Page %1 of %2"), page, pages)
+    local half = right and math.floor(Kit.textWidth(label, "tile") / 2) + px(4) or math.floor(self.w / 2) - px(8) - box
     local mid = right and right - half - box or math.floor(self.w / 2)
     Kit.text(bb, label, mid, cy, { style = "tile", align = "center" })
     for side, icon in pairs({ [-1] = "chevron-left", [1] = "chevron-right" }) do
@@ -342,13 +344,22 @@ function Panel:drawCrumbs(bb, y, h, crumbs)
     end
 end
 
---- Plate with an icon, a label broken after its first word where that fits, and a gray line in the same weight.
+-- Readers of 6 inches and up.
+function Panel.isLarge()
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    local dpi = Device.display_dpi or Screen:getDPI()
+    return math.sqrt(w * w + h * h) / dpi >= 5.9 -- some 6" screens measure a little less
+end
+
+--- Plate with an icon, a label and a gray line in the same weight. Two lines at most: the label only breaks
+-- after its first word when there is no gray line, and stays on one line on a large reader where it fits.
 -- tile: icon, text, sub, tap
 function Panel:drawTile(bb, x, y, w, h, tile)
     local center, inner = x + w / 2, w - px(16)
     local lines = { tile.text }
     local first, rest = tile.text:match("^(%S+)%s+(.+)$")
-    if first and Kit.textWidth(first, "tile") <= inner and Kit.textWidth(rest, "tile") <= inner then
+    local whole = Panel.isLarge() and Kit.textWidth(tile.text, "tile") <= inner
+    if first and not tile.sub and not whole and Kit.textWidth(first, "tile") <= inner and Kit.textWidth(rest, "tile") <= inner then
         lines = { first, rest }
     end
     local line = px(18)

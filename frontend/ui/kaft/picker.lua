@@ -3,6 +3,7 @@ Bottom sheet with a question and one pill per choice.
 
 Tapping outside, swiping down or Back closes it: there is no Cancel.
 options: { text, icon, current, disabled, tap }
+The first choice is black, unless one is marked as current or it is the only one.
 ]]
 
 local Kit = require("ui/kaft/kit")
@@ -26,6 +27,7 @@ function Picker:setup()
     for i, option in ipairs(self.options) do
         if option.current then self.want = i end
     end
+    self.lead = not self.want and #self.options > 1 and 1 or self.want
 end
 
 function Picker:draw(bb)
@@ -82,8 +84,9 @@ function Picker:draw(bb)
 
     for i = (self.page - 1) * per + 1, math.min(self.page * per, #self.options) do
         local o = self.options[i]
-        local ink = o.disabled and Kit.TERTIARY or o.current and Kit.PAPER or Kit.INK
-        Kit.plate(bb, pad, y, w, pill, 8, o.current and Kit.INK or Kit.PLATE)
+        local dark = i == self.lead and not o.disabled
+        local ink = o.disabled and Kit.TERTIARY or dark and Kit.PAPER or Kit.INK
+        Kit.plate(bb, pad, y, w, pill, 8, dark and Kit.INK or Kit.PLATE)
         local icon_w = o.icon and px(26) or 0
         local tw = math.min(Kit.textWidth(o.text, "label"), w - px(24) - icon_w)
         local x = math.floor((self.w - tw - icon_w) / 2)

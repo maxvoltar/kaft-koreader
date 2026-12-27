@@ -373,7 +373,7 @@ end
 function Kit.scrollThumb(bb, x, y, h, size, at)
     local thumb = math.min(math.max(px(24), math.floor(h * size)), h)
     y = y + math.floor((h - thumb) * math.min(math.max(at, 0), 1))
-    Kit.plate(bb, x, y, px(4), thumb, 2, Kit.STRONG)
+    Kit.plate(bb, x, y, px(4), thumb, 2, Kit.INK)
 end
 
 function Kit.divider(bb, x, y, w)

@@ -3,19 +3,52 @@ What a long press on a book offers, and the book's details.
 ]]
 
 local Books = require("ui/kaft/books")
+local Entry = require("ui/kaft/entry")
 local Hidden = require("ui/kaft/hidden")
-local InputDialog = require("ui/widget/inputdialog")
+local Languages = require("ui/kaft/languages")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
 local BookList = require("ui/widget/booklist")
+local logger = require("logger")
 local util = require("util")
 local T = require("ffi/util").template
 local _ = require("gettext")
 
 local BookSheet = {}
 
---- Details of a book as a full-screen list.
+-- The ISBN out of what a book says about itself: one identifier per line, "ISBN:978..." or only the number.
+local function isbnIn(identifiers)
+    for line in (identifiers or ""):gmatch("[^\n]+") do
+        local digits = line:gsub("^.*:", ""):gsub("[%s-]", "")
+        if digits:match("^97[89]%d%d%d%d%d%d%d%d%d%d$") or line:lower():find("isbn") and digits:match("^%d%d%d%d%d%d%d%d%d[%dXx]$") then
+            return digits
+        end
+    end
+end
+
+-- What only the book itself knows: its ISBN and, when asked for, its chapters.
+local function readBook(file, chapters)
+    local DocumentRegistry = require("document/documentregistry")
+    local provider = DocumentRegistry:getProvider(file)
+    local doc = provider and DocumentRegistry:openDocument(file, provider)
+    if not doc then return {} end
+    local found = {}
+    local ok, err = pcall(function()
+        local loaded = not doc.loadDocument or doc:loadDocument(chapters and true or false)
+        if not loaded then return end
+        found.isbn = isbnIn(doc:getProps().identifiers)
+        if chapters then
+            if doc.render then doc:render() end -- the engine finds the chapters while it lays the book out
+            found.chapters = doc:getToc() or {}
+        end
+    end)
+    if not ok then logger.warn("Kaft: could not read the book:", err) end
+    doc:close()
+    return found
+end
+
+--- Details of a book: what is known about it, and its chapters.
 function BookSheet.details(file)
     local info = Books.info(file, true)
     local raw = info.raw or {}
@@ -30,36 +63,50 @@ function BookSheet.details(file)
     add(_("Status"), status == "complete" and _("Finished") or status == "new" and _("Unread")
         or T(_("Reading (%1%)"), math.floor((state.percent_finished or 0) * 100 + 0.5)))
     add(_("File name"), (file:match("[^/]+$")))
-    add(_("Language"), raw.language)
+    add(_("Language"), raw.language and (Languages.english(raw.language) or raw.language))
     local series, number = Books.series(file)
     add(_("Series"), series)
     if series and number then
         table.insert(rows, { text = _("Book in series"), child = true, value = tostring(number) })
     end
+    add(_("ISBN"), readBook(file).isbn)
     if raw.description and raw.description ~= "" then
         table.insert(rows, { text = _("Description"), desc = util.htmlToPlainTextIfHtml(raw.description) })
     end
-    UIManager:show(Page:new{ level = { title = _("Book details"), rows = function() return rows end } }, "ui")
+    local tab, chapters = 1, nil
+    local page, level
+    level = {
+        title = _("Book details"),
+        tabs = { labels = { _("Information"), _("Chapters") }, current = function() return tab end, set = function(i)
+            tab, level.first = i, 1
+            if i == 2 and not chapters then
+                local Notification = require("ui/widget/notification")
+                local note = Notification:new{ text = _("Reading the chapters"), working = true, timeout = false }
+                UIManager:show(note)
+                UIManager:forceRePaint()
+                chapters = {}
+                for _i, entry in ipairs(readBook(file, true).chapters or {}) do
+                    table.insert(chapters, { text = entry.title, child = entry.depth and entry.depth > 1 or nil })
+                end
+                UIManager:close(note)
+            end
+            page:refresh()
+        end },
+        empty = { "empty-list", _("No chapters"), _("This book has no table of contents.") },
+        rows = function() return tab == 1 and rows or chapters end,
+    }
+    page = Page:new{ level = level }
+    UIManager:show(page, "ui")
 end
 
 --- Asks for the name of a new series and puts the book in it.
 function BookSheet.newSeries(file, changed)
-    local dialog
-    dialog = InputDialog:new{
-        title = _("New series"),
-        buttons = { {
-            { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
-            { text = _("Add"), is_enter_default = true, callback = function()
-                local name = util.trim(dialog:getInputText())
-                if name == "" then return end
-                UIManager:close(dialog)
-                Books.setSeries(file, name, 1)
-                changed()
-            end },
-        } },
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
+    Entry.show{ title = _("New series"), on_done = function(name)
+        name = util.trim(name)
+        if name == "" then return false end
+        Books.setSeries(file, name, 1)
+        changed()
+    end }
 end
 
 --- Lets the book join a series on the device, as its last book, or a new one.
@@ -104,11 +151,6 @@ function BookSheet.show(fm, file, changed)
         end
         mark(_("Mark as finished"), "complete")
         mark(_("Mark as unread"), "new")
-        local hidden = Hidden.is(file)
-        table.insert(options, { text = hidden and _("Show in library") or _("Hide from library"), tap = function()
-            Hidden.set(file, not hidden)
-            changed()
-        end })
         if Books.series(file) then
             table.insert(options, { text = _("Remove from series"), tap = function()
                 Books.setSeries(file, nil)
@@ -117,6 +159,11 @@ function BookSheet.show(fm, file, changed)
         else
             table.insert(options, { text = _("Add to series"), tap = function() BookSheet.addToSeries(file, changed) end })
         end
+        local hidden = Hidden.is(file)
+        table.insert(options, { text = hidden and _("Show in library") or _("Hide from library"), tap = function()
+            Hidden.set(file, not hidden)
+            changed()
+        end })
         table.insert(options, { text = _("Book details"), tap = function() BookSheet.details(file) end })
     end
     table.insert(options, { text = _("Remove from device"), icon = "trash", tap = function()

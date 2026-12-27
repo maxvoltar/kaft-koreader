@@ -21,7 +21,7 @@ local _ = require("gettext")
 
 local KOSync = WidgetContainer:extend{
     name = "kosync",
-    is_doc_only = true,
+    is_doc_only = false, -- Kaft: its settings are also in the library
     title = _("Register/login to KOReader server"),
     settings_file = DataStorage:getSettingsDir() .. "/kosync.lua",
     updated = nil,
@@ -104,7 +104,7 @@ function KOSync:init()
         logger.warn("KOSync: Automatic sync has been disabled because wifi_enable_action is *not* turn_on")
     end
 
-    self.ui.menu:registerToMainMenu(self)
+    if self.ui.document then self.ui.menu:registerToMainMenu(self) end
 end
 
 function KOSync:getSyncPeriod()
@@ -983,18 +983,22 @@ function KOSync:_onCloseDocument()
     if NetworkMgr:isOnline() then
         self:updateProgress(false, false)
     else
-        local doc_digest = self:getDocumentDigest()
-        if doc_digest then
-            local KOSyncQueue = require("KOSyncQueue")
-            KOSyncQueue:push({
-                document = doc_digest,
-                metadata = self:getMetadata(),
-                progress = self:getLastProgress(),
-                percentage = self:getLastPercent(),
-                device = self.settings.kosync_hostname or Device.model,
-                device_id = self.device_id,
-            })
-        end
+        self:queueProgress()
+    end
+end
+
+function KOSync:queueProgress()
+    local doc_digest = self:getDocumentDigest()
+    if doc_digest then
+        local KOSyncQueue = require("KOSyncQueue")
+        KOSyncQueue:push({
+            document = doc_digest,
+            metadata = self:getMetadata(),
+            progress = self:getLastProgress(),
+            percentage = self:getLastPercent(),
+            device = self.settings.kosync_hostname or Device.model,
+            device_id = self.device_id,
+        })
     end
 end
 
@@ -1126,6 +1130,20 @@ function KOSync:onKOSyncToggleAutoSync(toggle, from_menu)
     return true
 end
 
+-- Kaft, "Sync on sleep": sends the place in the book, or keeps it for when there is Wi-Fi again.
+function KOSync:_onSleep()
+    if not self:isSignedIn() then return end
+    if NetworkMgr:isOnline() or G_reader_settings:readSetting("wifi_enable_action") == "turn_on" then
+        self:_onSuspend()
+    else
+        self:queueProgress()
+    end
+end
+
+function KOSync:_onConnectedAfterSleep()
+    UIManager:scheduleIn(0.5, function() self:drainQueue() end)
+end
+
 function KOSync:registerEvents()
     if self.settings.auto_sync then
         self.onCloseDocument = self._onCloseDocument
@@ -1138,8 +1156,9 @@ function KOSync:registerEvents()
         self.onCloseDocument = nil
         self.onPageUpdate = nil
         self.onResume = nil
-        self.onSuspend = nil
-        self.onNetworkConnected = nil
+        local on_sleep = self.settings.kaft_sync_on_sleep
+        self.onSuspend = on_sleep and self._onSleep or nil
+        self.onNetworkConnected = on_sleep and self._onConnectedAfterSleep or nil
         self.onNetworkDisconnecting = nil
     end
 end

@@ -2,8 +2,9 @@
 Full-screen Kaft list: header with a back arrow, rows that scroll on swipe.
 
 Levels are stacked inside one page: `push` opens a deeper one, Back returns.
-A level: { title, value, rows = function(page) return {...} end, right, empty = {icon, title, text}, footer, crumbs,
+A level: { title, value (or a function), rows = function(page) return {...} end, right, empty = {icon, title, text}, footer, crumbs,
   intro = {icon, title, text} (above the rows, which then sit at the bottom), on_button = function(page, key),
+  tabs = { labels, current (function), set } (a switch that stays above the rows), button = { text, tap } (stays below them),
   reserve = function() return px end (room kept free at the bottom) }
 ]]
 
@@ -12,6 +13,7 @@ local Kit = require("ui/kaft/kit")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local px = Kit.px
+local TABS_H, BUTTON_H = 57, 72
 
 local Page = Panel:extend{
     name = "kaft_page",
@@ -109,14 +111,29 @@ function Page:draw(bb)
     end
     bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
     self:drawStatusRow(bb)
+    local value = level.value
+    if type(value) == "function" then value = value() end
     self:drawHeader(bb, {
         title = level.title,
-        value = level.value,
+        value = value,
         left = { "chevron-left", function() self:back() end },
         right = level.right,
     })
     local top, bottom = px(Panel.HEADER_H), self.h - (level.footer and px(40) or level.crumbs and px(57) or 0)
     bottom = bottom - (level.reserve and level.reserve() or 0) -- a keyboard over the bottom
+    if level.tabs then
+        local tabs = level.tabs
+        self:drawSegments(bb, px(16), top + px(8), self.w - px(32), tabs.labels, tabs.current(), function(i)
+            if i ~= tabs.current() then tabs.set(i) end
+        end)
+        top = top + px(TABS_H)
+        Kit.divider(bb, 0, top - px(1), self.w)
+    end
+    if level.button then
+        bottom = bottom - px(BUTTON_H)
+        Rows.draw(self, bb, { kind = "button", text = level.button.text, tap = level.button.tap }, bottom)
+        Kit.divider(bb, 0, bottom, self.w)
+    end
     if level.crumbs then self:drawCrumbs(bb, bottom, self.h - bottom, level.crumbs(self)) end
     if #rows == 0 and level.empty then
         self:drawEmpty(bb, top, bottom, unpack(level.empty))

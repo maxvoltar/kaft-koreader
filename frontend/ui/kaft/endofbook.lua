@@ -1,5 +1,5 @@
 --[[--
-What shows after the last page: the book is finished, and the next books in its folder.
+What shows after the last page: the book is finished, and the next unread books in its folder.
 ]]
 
 local Books = require("ui/kaft/books")
@@ -43,7 +43,7 @@ function EndOfBook:draw(bb)
     local top, bottom = px(Panel.STATUS_H), band
     if upright and #self.next > 0 then
         local w = math.floor((self.w - (COVERS + 1) * pad) / COVERS)
-        local text_h = gap + px(40) + pad
+        local text_h = gap + px(40) + pad -- title and author
         local h = math.min(math.floor(w * 1.5), band - top - text_h - px(MESSAGE_H))
         local cw = math.min(w, math.floor(h / 1.5))
         bottom = band - h - text_h
@@ -51,6 +51,7 @@ function EndOfBook:draw(bb)
             local x = pad + (i - 1) * (w + pad)
             Books.drawCover(bb, book.file, x + math.floor((w - cw) / 2), bottom, cw, h, 4)
             Kit.text(bb, book.title, x + w / 2, bottom + h + px(18), { style = "label", align = "center", w = w })
+            Kit.text(bb, book.author, x + w / 2, bottom + h + px(38), { style = "value", align = "center", w = w })
             self:hit(x, bottom, w, h + gap + px(40), function() self:open(book.file) end)
         end
     end

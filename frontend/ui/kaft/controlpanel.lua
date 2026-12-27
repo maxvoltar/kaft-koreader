@@ -22,6 +22,28 @@ local ControlPanel = Panel:extend{
     hides_overlays = true, -- a menu or sheet it opens over is back when it closes, see UIManager:_repaint
 }
 
+-- Small steps where the light is low, larger ones where the eye no longer sees the difference.
+local BRIGHTNESS = { 0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100 }
+
+-- The steps this light can show: a Kindle has 24 levels, others 100.
+local function brightnessSteps(min, max)
+    local steps = {}
+    for _i, percent in ipairs(BRIGHTNESS) do
+        local level = min + math.floor((max - min) * percent / 100 + 0.5)
+        if percent > 0 then level = math.max(level, min + 1) end
+        if #steps == 0 or level > steps[#steps].level then table.insert(steps, { percent = percent, level = level }) end
+    end
+    return steps
+end
+
+local function nearestStep(steps, level)
+    local best = 1
+    for i, step in ipairs(steps) do
+        if math.abs(step.level - level) < math.abs(steps[best].level - level) then best = i end
+    end
+    return best
+end
+
 function ControlPanel:drawLight(bb, y, slider, icon, on, toggle)
     local pad, box, gap = px(16), px(40), px(8)
     Rows.slider(self, bb, pad, y, self.w - 2 * pad - box - gap, slider)
@@ -65,13 +87,14 @@ function ControlPanel:toggleWifi()
     end
 end
 
---- Icon, the label broken after its first word and a status line, centred. Off: icon and status in gray.
+--- Icon, the label, broken after its first word on a small reader, and a status line, centred. Off: icon and status in gray.
 function ControlPanel:drawTile(bb, x, y, w, h, tile)
     local ink = tile.on and Kit.PAPER or Kit.INK
     local soft = tile.on and Kit.PAPER or Kit.SECONDARY
     local lines = { { tile.text, "tile", ink } }
     local first, rest = tile.text:match("^(%S+)%s+(.+)$")
-    if first and w < px(200) then lines = { { first, "tile", ink }, { rest, "tile", ink } } end
+    local whole = w >= px(200) or Panel.isLarge() and Kit.textWidth(tile.text, "tile") <= w - px(16)
+    if first and not whole then lines = { { first, "tile", ink }, { rest, "tile", ink } } end
     if tile.status then table.insert(lines, { tile.status, "tile", soft }) end
     local line = px(18)
     local top = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
@@ -119,14 +142,13 @@ function ControlPanel:draw(bb)
     if Device:hasFrontlight() then
         local on = powerd:isFrontlightOn()
         local min, max = powerd.fl_min, powerd.fl_max
-        local value = on and powerd:frontlightIntensity() or min
+        local steps = brightnessSteps(min, max)
+        local now = nearestStep(steps, on and powerd:frontlightIntensity() or min)
         self:drawLight(bb, y, {
-            min = min, max = max, value = value, label = _("Brightness"),
-            text = math.floor((value - min) / (max - min) * 100 + 0.5) .. "%",
-            step = math.max(1, math.floor((max - min) / 20)),
-            set = function(v)
-                if v == value then return end
-                powerd:setIntensity(v)
+            min = 1, max = #steps, value = now, label = _("Brightness"), text = steps[now].percent .. "%",
+            set = function(i)
+                if i == now then return end
+                powerd:setIntensity(steps[i].level)
                 self:changed()
             end,
         }, "light", on, function()
@@ -146,8 +168,8 @@ function ControlPanel:draw(bb)
         local auto = (G_reader_settings:readSetting("autowarmth_activate") or 0) ~= 0
             and G_reader_settings:nilOrTrue("autowarmth_control_warmth")
         self:drawLight(bb, y, {
-            min = 0, max = 100, value = warmth, label = auto and _("Auto warmth") or _("Warmth"),
-            text = warmth .. "%", step = 5, set = set, disabled = auto,
+            min = 0, max = 100, value = warmth, step = 10, label = auto and _("Auto warmth") or _("Warmth"),
+            text = Options.warmthText(warmth), set = set, disabled = auto,
         }, auto and "auto-warmth" or "warmth", warmth > 0 and not auto, auto and function() self:warmthSettings() end or function()
             if warmth > 0 then
                 G_reader_settings:saveSetting("kaft_last_warmth", warmth)
