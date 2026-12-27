@@ -6,6 +6,8 @@ local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
 local Device = require("device")
 local Event = require("ui/event")
+local Font = require("ui/font")
+local Fonts = require("ui/kaft/fonts")
 local Insets = require("ui/kaft/insets")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
@@ -14,6 +16,7 @@ local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local Scale = require("ui/kaft/scale")
 local ScreenOffset = require("ui/kaft/screenoffset")
+local UIFont = require("ui/kaft/uifont")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
 local T = require("ffi/util").template
@@ -69,11 +72,40 @@ local function scaleRow(page)
     end)
 end
 
+-- The font of the interface, in the order of CrossPoint's screen. The size is Scale.
+local function uiFontLevel()
+    local function set(key, value)
+        G_reader_settings:saveSetting(key, value)
+        Font:applyUIFont()
+    end
+    return { title = _("UI font"), rows = function(page)
+        local now = UIFont.family() or Fonts.BUILTIN
+        local weights = { { _("Normal"), 0 }, { "+1", 1 }, { "+2", 2 }, { "+3", 3 } }
+        return {
+            { text = _("Font family"), value = Fonts.name(now), tap = function()
+                local options = {}
+                for _i, face in ipairs(Fonts.list()) do
+                    if UIFont.has(face) then table.insert(options, Fonts.option(face)) end
+                end
+                page:push(Page.choices(_("Font family"), options, now, function(face)
+                    set("kaft_ui_font", face ~= Fonts.BUILTIN and face or nil)
+                end))
+            end },
+            Options.choice(page, _("Text weight"), weights, UIFont.extra(), function(extra)
+                set("kaft_ui_weight", extra)
+            end),
+        }
+    end }
+end
+
 -- In the order of CrossPoint's Display settings.
 local function displayRows(page, fm)
     local rows = {}
     table.insert(rows, Options.warmthRow(page, fm))
     table.insert(rows, scaleRow(page))
+    table.insert(rows, { text = _("UI font"), value = Fonts.name(UIFont.family() or Fonts.BUILTIN), tap = function()
+        page:push(uiFontLevel())
+    end })
     if Device:hasBattery() then table.insert(rows, batteryRow(page)) end
     if Device:isKindle() and not Device:supportsScreensaver() then
         -- KOReader leaves out its sleep screen here: say so instead of showing nothing.

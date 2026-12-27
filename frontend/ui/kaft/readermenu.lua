@@ -573,9 +573,7 @@ function ReaderMenu:font()
             { text = _("Font family"), value = self:fontName(), tap = function()
                 local options = {}
                 for _i, face in ipairs(Fonts.list()) do
-                    table.insert(options, { Fonts.name(face), face,
-                        mark = face == Fonts.BUILTIN and "logo" or nil,
-                        value = Fonts.isVariable(face) and _("Variable") or nil })
+                    table.insert(options, Fonts.option(face))
                 end
                 self:pushChoice(_("Font family"), options,
                     function() return not self:publisherFonts() and ui.font.font_face or nil end,

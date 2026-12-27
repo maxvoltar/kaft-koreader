@@ -54,12 +54,12 @@ function Page:onSetDimensions()
 end
 
 --- The one screen for a setting with a few values: a list to choose from. A tap sets the value and goes back.
--- options: { { text, value, desc }, ... }; set(value)
+-- options: { { text, value, desc, mark = icon, value = tag at the right }, ... }; set(value)
 function Page.choices(title, options, now, set)
     return { title = title, rows = function(page)
         local rows = {}
         for i, o in ipairs(options) do
-            rows[i] = { text = o[1], desc = o[3], radio = o[2] == now, tap = function()
+            rows[i] = { text = o[1], desc = o[3], value = o.value, mark = o.mark, radio = o[2] == now, tap = function()
                 set(o[2])
                 if not page.closed then page:back() end
             end }

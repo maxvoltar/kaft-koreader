@@ -5,6 +5,7 @@ Font module.
 local FontList = require("fontlist")
 local Freetype = require("ffi/freetype")
 local Screen = require("device").screen
+local UIFont = require("ui/kaft/uifont")
 local VarFont = require("ui/kaft/varfont")
 local logger = require("logger")
 local util = require("util")
@@ -17,11 +18,9 @@ _bold_font_variant["NotoSansArabicUI-Regular.ttf"] = "NotoSansArabicUI-Bold.ttf"
 _bold_font_variant["NotoSerif-Regular.ttf"] = "NotoSerif-Bold.ttf"
 _bold_font_variant["NotoSerif-Italic.ttf"] = "NotoSerif-BoldItalic.ttf"
 
--- Kaft's typeface for the whole interface. Scripts it lacks use the fallbacks below.
-local KAFT_FONT = "./resources/kaft/fonts/book/AlloVariable.ttf"
-local KAFT_REGULAR = VarFont.name(KAFT_FONT, 500)
-local KAFT_BOLD = VarFont.name(KAFT_FONT, 700)
-_bold_font_variant[KAFT_REGULAR] = KAFT_BOLD
+-- The font of the whole interface, Allo or the one chosen in Settings: Font:applyUIFont() fills these
+-- in. Letters it lacks come from Allo, then from the fallbacks below.
+local KAFT_REGULAR, KAFT_SEMIBOLD, KAFT_BOLD = "kaft500", "kaft600", "kaft700"
 
 -- Build the reverse mapping, so we can know a font is bold
 local _regular_font_variant = {}
@@ -34,8 +33,6 @@ local Font = {
     -- can complete them if needed.
     bold_font_variant = _bold_font_variant,
     regular_font_variant = _regular_font_variant,
-
-    KAFT_FONT = KAFT_FONT,
 
     -- Allow globally not promoting fonts to their bold variants
     -- (and use thinner and narrower synthesized bold instead).
@@ -145,6 +142,53 @@ if G_reader_settings and G_reader_settings:has("font_ui_fallbacks") then
     logger.dbg("updated Font.fallbacks:", Font.fallbacks)
 end
 
+local ui_fonts = {} -- fontmap's names for the font of the interface: its weights in the design
+for name, font in pairs(Font.fontmap) do
+    ui_fonts[name] = tonumber(font:match("^kaft(%d+)$"))
+end
+for _i, name in ipairs({ KAFT_REGULAR, KAFT_SEMIBOLD, KAFT_BOLD }) do
+    ui_fonts[name] = tonumber(name:match("%d+"))
+end
+
+local function setBoldVariant(regular, bold, on)
+    _bold_font_variant[regular] = on and bold or nil
+    _regular_font_variant[bold] = on and regular or nil
+end
+
+--- Uses the font and weight from Settings for the interface: at the start, and after they change.
+function Font:applyUIFont()
+    local before = self.ui_font
+    if before then
+        setBoldVariant(before.regular, before.bold)
+        setBoldVariant(before.allo, before.allo_bold)
+        if before.family then table.remove(self.fallbacks, 1) end
+    end
+    local now = {
+        family = UIFont.family(),
+        regular = UIFont.name(500), bold = UIFont.name(700),
+        allo = UIFont.allo(500), allo_bold = UIFont.allo(700),
+    }
+    self.ui_font = now
+    setBoldVariant(now.allo, now.allo_bold, true)
+    setBoldVariant(now.regular, now.bold, true)
+    if now.family then table.insert(self.fallbacks, 1, now.allo) end
+    for name, weight in pairs(ui_fonts) do self.fontmap[name] = UIFont.name(weight) end
+    if not before then return end
+
+    -- Text on screen keeps the faces it was made with. New text gets new ones, also in widgets
+    -- that keep a face for all their instances.
+    self.faces = {}
+    for _name, module in pairs(package.loaded) do
+        if type(module) == "table" then
+            for key, face in pairs(module) do
+                if type(face) == "table" and rawget(face, "ftsize") and ui_fonts[rawget(face, "orig_font")] then
+                    module[key] = self:getFace(face.orig_font, face.orig_size)
+                end
+            end
+        end
+    end
+end
+
 -- We don't ship a bold variant for some of our fallback fonts.
 -- Allow users themselves to drop a Noto Sans Bold variant of their most used fallbacks,
 -- and we will use them if present.
@@ -226,6 +270,7 @@ local _getFallbackFont = function(face_obj, num)
     local next_num = #face_obj.fallbacks + 1
     local cur_num = 0
     local realname = face_obj.realname
+    local weight = select(2, VarFont.split(realname))
     if face_obj.is_real_bold then
         -- Get the regular name, to skip it from Font.fallbacks
         realname = Font:getRegularVariantName(realname)
@@ -254,7 +299,13 @@ local _getFallbackFont = function(face_obj, num)
                     end
                 end
             end
-            local fb_face = Font:getFace(fontname, face_obj.orig_size)
+            local fb_name = fontname
+            if weight and fontname == Font.ui_font.allo then
+                fb_name = VarFont.name(UIFont.ALLO, weight)
+            elseif weight and UIFont.extra() > 0 and not VarFont.split(fontname):find("symbols", 1, true) then
+                fb_name = VarFont.name(fontname, 400 + UIFont.extra() * UIFont.STEP)
+            end
+            local fb_face = Font:getFace(fb_name, face_obj.orig_size)
             if fb_face ~= nil then -- valid font
                 cur_num = cur_num + 1
                 if cur_num == next_num then
@@ -312,30 +363,31 @@ function Font:getFace(font, size, faceindex)
         end
     else
         -- Build face size if not found
+        local path, weight, index = VarFont.split(realname)
+        local function open(file)
+            if weight then
+                return pcall(VarFont.newFaceSize, file, weight, size, index)
+            end
+            return pcall(Freetype.newFaceSize, file, size, faceindex)
+        end
         local builtin_font_location
-        if realname:match("^%./") or realname:match("^/") then
-            builtin_font_location = realname
+        if path:match("^%./") or path:match("^/") then
+            builtin_font_location = path
         else
-            builtin_font_location = FontList.fontdir.."/"..realname
+            builtin_font_location = FontList.fontdir.."/"..path
         end
-        local ok, ftsize
-        local path, weight = VarFont.split(builtin_font_location)
-        if weight then
-            ok, ftsize = pcall(VarFont.newFaceSize, path, weight, size, faceindex)
-        else
-            ok, ftsize = pcall(Freetype.newFaceSize, builtin_font_location, size, faceindex)
-        end
+        local ok, ftsize, grow = open(builtin_font_location)
 
         -- Not all fonts are bundled on all platforms because they come with the system.
         -- In that case, search through all font folders for the requested font.
         if not ok then
             local fonts = FontList:getFontList()
-            local escaped_realname = realname:gsub("[-]", "%%-")
+            local escaped_realname = path:gsub("[-]", "%%-")
 
             for _k, _v in ipairs(fonts) do
                 if _v:find(escaped_realname) then
                     logger.dbg("Found font:", realname, "in", _v)
-                    ok, ftsize = pcall(Freetype.newFaceSize, _v, size, faceindex)
+                    ok, ftsize, grow = open(_v)
 
                     if ok then break end
                 end
@@ -360,6 +412,7 @@ function Font:getFace(font, size, faceindex)
             ftsize = ftsize,
             hash = hash,
             is_real_bold = is_real_bold,
+            grow = grow, -- drawn heavier by this much, see ui/kaft/varfont
         }
         self.faces[hash] = face_obj
 
@@ -456,6 +509,7 @@ function Font:getAdjustedFace(face, bold)
         ftsize = face.ftsize,
         hash = face.hash,
         hb_features = face.hb_features,
+        grow = face.grow,
         is_real_bold = nil,
         wants_bold = bold, -- true or Font.FORCE_SYNTHETIZED_BOLD, used
                            -- to pick the appropriate fallback fonts
@@ -466,5 +520,7 @@ function Font:getAdjustedFace(face, bold)
     self.faces[hash] = face_obj
     return face_obj, bold
 end
+
+Font:applyUIFont()
 
 return Font

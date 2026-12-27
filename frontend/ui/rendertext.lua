@@ -309,6 +309,9 @@ function RenderText:getGlyphByIndex(face, glyphindex, bold, bolder)
             embolden_strength = embolden_strength * 1.5
         end
     end
+    if face.grow and face.grow > tonumber(embolden_strength or 0) then
+        embolden_strength = face.grow
+    end
     local rendered_glyph = face.ftsize:renderGlyphByIndex(glyphindex, embolden_strength)
     if not rendered_glyph then
         logger.warn("error rendering glyph (glyphindex=", glyphindex, ") for face", face)

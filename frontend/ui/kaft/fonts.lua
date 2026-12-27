@@ -2,6 +2,8 @@
 Fonts for books: Kaft's own, and which ones are variable.
 ]]
 
+local _ = require("gettext")
+
 local Fonts = {
     BUILTIN = "Allo Variable", -- in resources/kaft/fonts/book
 }
@@ -50,6 +52,12 @@ function Fonts.isVariable(face)
         variable[face] = path and hasAxes(path) or false
     end
     return variable[face]
+end
+
+--- A font in a list to choose from: { text, value, mark = icon, value = tag at the right }
+function Fonts.option(face)
+    return { Fonts.name(face), face, mark = face == Fonts.BUILTIN and "logo" or nil,
+        value = Fonts.isVariable(face) and _("Variable") or nil }
 end
 
 --- All fonts a book can use, Kaft's own first.

@@ -11,7 +11,6 @@ local Font = require("ui/font")
 local RenderImage = require("ui/renderimage")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
-local VarFont = require("ui/kaft/varfont")
 local ffi = require("ffi")
 local Screen = Device.screen
 
@@ -57,7 +56,7 @@ local px = Kit.px
 
 function Kit.face(style)
     local s = STYLES[style or "label"]
-    return Font:getFace(VarFont.name(Font.KAFT_FONT, s[1]), s[2] * SCALE)
+    return Font:getFace("kaft" .. s[1], s[2] * SCALE)
 end
 
 function Kit.textWidth(str, style)
