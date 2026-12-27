@@ -19,6 +19,7 @@ local px = Kit.px
 
 local TABS = { "reading", "unread", "finished" }
 local BAND = 72
+local MARGIN = 24 -- least room between the books and the header or the tabs
 
 local Library = Panel:extend{
     name = "kaft_library",
@@ -105,9 +106,7 @@ function Library:drawShelf(bb, shelf, top, bottom)
     local title_h = Kit.paragraphHeight(book.title, text_w, title_style)
     local byline = self:byline(book)
     local below = px(16 + 8 + 16 + 4 + 18) + title_h + (byline and px(24) or 0)
-    -- At least this much above the cover and below the text.
-    local margin = Device:isKindle() and 24 or 16
-    local ch = math.min(bottom - top - below - px(2 * margin), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
+    local ch = math.min(bottom - top - below - px(2 * MARGIN), math.floor(math.min(self.w, self.h) * Books.FRONT_COVER * 1.5))
     local cw = math.floor(ch * 183 / 275)
     local x = math.floor((self.w - cw) / 2)
     local y = top + math.floor((bottom - top - ch - below) / 2)
@@ -220,11 +219,11 @@ function Library:drawGrid(bb, shelf, top, bottom)
     end
     local cell = ch + px(8 + 20 + 20 + (third and 20 or 0)) + pad
     local total = math.ceil(#shelf / cols)
-    local fit = math.max(1, math.floor((bottom - top) / cell))
+    local fit = math.max(1, math.floor((bottom - top - px(2 * MARGIN) + pad) / cell)) -- the last row has no gap under it
     self.last_first = math.max(1, total - fit + 1)
     self.first = math.min(self.first, self.last_first)
     self.shown, self.row_h, self.columns = fit, cell, cols
-    local y = top + pad
+    local y = top + px(MARGIN)
     for line = self.first, total do
         if y >= bottom then break end
         for c = 1, cols do
