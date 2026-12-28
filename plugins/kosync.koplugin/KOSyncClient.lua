@@ -1,11 +1,19 @@
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local socketutil = require("socketutil")
+local _ = require("gettext")
 
 -- Push/Pull
 local PROGRESS_TIMEOUTS = { 2,  5 }
 -- Login/Register
 local AUTH_TIMEOUTS     = { 5, 10 }
+
+-- What went wrong, for the reader: no answer at all, or an answer that makes no sense.
+local function failure(what, res)
+    logger.warn("KOSyncClient:", what, "failed:", tostring(res))
+    local answered = type(res) == "table" and res.response
+    return { message = answered and _("The sync server has a problem") or _("The sync server doesn't answer") }
+end
 
 local KOSyncClient = {
     service_spec = nil,
@@ -77,8 +85,7 @@ function KOSyncClient:register(username, password)
     if ok then
         return res.status == 201, res.body
     else
-        logger.dbg("KOSyncClient:register failure:", res)
-        return false, res.body
+        return false, failure("register", res)
     end
 end
 
@@ -96,10 +103,10 @@ function KOSyncClient:authorize(username, password)
     end)
     socketutil:reset_timeout()
     if ok then
+        if res.status == 401 then return false, { message = _("Check username and password") } end
         return res.status == 200, res.body
     else
-        logger.dbg("KOSyncClient:authorize failure:", res)
-        return false, res.body
+        return false, failure("authorize", res)
     end
 end
 

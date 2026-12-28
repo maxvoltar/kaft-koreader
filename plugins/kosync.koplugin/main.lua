@@ -591,13 +591,9 @@ function KOSync:doRegister(username, password, menu)
             menu:updateItems()
         end
         self.updated = true
-        UIManager:show(InfoMessage:new{
-            text = _("Registered to KOReader server."),
-        })
+        Notification:notify(_("Account made"), Notification.SOURCE_ALWAYS_SHOW)
     else
-        UIManager:show(InfoMessage:new{
-            text = body and body.message or _("Unknown server error"),
-        })
+        Notification:notify(body and body.message or _("Unknown server error"), Notification.SOURCE_ALWAYS_SHOW)
     end
     Device:setIgnoreInput(false)
 end
@@ -631,13 +627,9 @@ function KOSync:doLogin(username, password, menu)
         if menu then
             menu:updateItems()
         end
-        UIManager:show(InfoMessage:new{
-            text = _("Logged in to KOReader server."),
-        })
+        Notification:notify(_("Signed in"), Notification.SOURCE_ALWAYS_SHOW)
     else
-        UIManager:show(InfoMessage:new{
-            text = body and body.message or _("Unknown server error"),
-        })
+        Notification:notify(body and body.message or _("Unknown server error"), Notification.SOURCE_ALWAYS_SHOW)
     end
     Device:setIgnoreInput(false)
 end

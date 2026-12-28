@@ -147,12 +147,14 @@ function Panel:onSetDimensions()
     self:redraw("full")
 end
 
--- The cable went in or out: only the status row changes, so only that part is refreshed.
+-- The cable went in or out, or Wi-Fi came or went: only the status row changes, so only that part is refreshed.
 function Panel:onCharging()
     if not self.status_slot or Device.screen_saver_mode then return end -- no status row, or asleep
     self:redraw("ui", Geom:new{ x = 0, y = 0, w = self.w, h = px(Panel.STATUS_H) })
 end
 Panel.onNotCharging = Panel.onCharging
+Panel.onNetworkConnected = Panel.onCharging
+Panel.onNetworkDisconnected = Panel.onCharging
 
 -- Shared bands --------------------------------------------------------------
 

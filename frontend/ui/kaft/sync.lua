@@ -6,6 +6,7 @@ plugin: KOReader's progress sync (plugins/kosync.koplugin), in the library or in
 
 local Entry = require("ui/kaft/entry")
 local NetworkMgr = require("ui/network/manager")
+local Notification = require("ui/widget/notification")
 local Options = require("ui/kaft/options")
 local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
@@ -27,14 +28,18 @@ function Sync.level(plugin)
             plugin.updated = true
             page:refresh()
         end
-        local function account(fn)
+        local function account(fn, waiting)
             return function()
                 if username == "" or password == "" then
                     Picker.show{ title = _("No account yet"), text = _("Fill in a username and a password first."), options = {} }
                     return
                 end
                 NetworkMgr:runWhenOnline(function()
+                    local info = Notification:new{ text = waiting, working = true, timeout = false }
+                    UIManager:show(info)
+                    UIManager:forceRePaint()
                     fn(plugin, username, password, { updateItems = function() page:refresh() end })
+                    UIManager:close(info)
                 end)
             end
         end
@@ -80,8 +85,8 @@ function Sync.level(plugin)
                 changed()
             end })
         else
-            table.insert(rows, { text = _("Sign up"), tap = account(plugin.doRegister) })
-            table.insert(rows, { text = _("Sign in"), tap = account(plugin.doLogin) })
+            table.insert(rows, { text = _("Sign up"), tap = account(plugin.doRegister, _("Making your account")) })
+            table.insert(rows, { text = _("Sign in"), tap = account(plugin.doLogin, _("Signing in")) })
         end
         return rows
     end }
