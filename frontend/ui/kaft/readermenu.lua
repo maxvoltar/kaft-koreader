@@ -107,7 +107,7 @@ end
 
 function ReaderMenu:drawTiles(bb)
     local tiles = self:tiles()
-    self:drawTileGrid(bb, tiles, self.h - self:tileGridHeight(#tiles))
+    self:drawTileGrid(bb, tiles, self.h - self:tileGridHeight(tiles))
 end
 
 --- Splits the rows over pages no taller than limit; returns them with the pager's height.
@@ -471,14 +471,7 @@ function ReaderMenu:goToPercent()
             return
         end
         local before = digits
-        if key == "clear" then
-            digits = ""
-        elseif key == "delete" then
-            digits = digits:sub(1, -2)
-        else
-            local typed = digits == "0" and key or digits .. key
-            if tonumber(typed) <= 100 then digits = typed end
-        end
+        digits = Rows.typeDigit(digits, key, 100)
         if digits == before then return end
         UIManager:unschedule(release)
         pressed = key ~= "clear" and digits ~= "" and key or nil
@@ -957,7 +950,9 @@ function ReaderMenu:more()
             ui.document:invalidateCacheFile()
             ui:reloadDocument(nil, true)
         end })
-        return { { kind = "tiles", tiles = tiles, cols = self.w > self.h and #tiles or 3 } }
+        local cols = self.w > self.h and #tiles or 3
+        return { { kind = "tiles", tiles = tiles, cols = cols,
+            h = self:tileHeight(tiles, math.floor((self.w - px(32) - (cols - 1) * px(8)) / cols)) } }
     end }
 end
 

@@ -87,26 +87,6 @@ function ControlPanel:toggleWifi()
     end
 end
 
---- Icon, the label, broken after its first word on a small reader, and a status line, centred. Off: icon and status in gray.
-function ControlPanel:drawTile(bb, x, y, w, h, tile)
-    local ink = tile.on and Kit.PAPER or Kit.INK
-    local soft = tile.on and Kit.PAPER or Kit.SECONDARY
-    local lines = { { tile.text, "tile", ink } }
-    local first, rest = tile.text:match("^(%S+)%s+(.+)$")
-    local whole = w >= px(200) or Panel.isLarge() and Kit.textWidth(tile.text, "tile") <= w - px(16)
-    if first and not whole then lines = { { first, "tile", ink }, { rest, "tile", ink } } end
-    if tile.status then table.insert(lines, { tile.status, "tile", soft }) end
-    local line = px(18)
-    local top = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
-    Kit.plate(bb, x, y, w, h, 8, tile.on and Kit.INK or Kit.PLATE)
-    Kit.icon(bb, tile.icon, x + (w - px(24)) / 2, top, 24, soft)
-    for i, l in ipairs(lines) do
-        Kit.text(bb, l[1], x + w / 2, top + px(24 + 8) + math.floor((i - 0.5) * line),
-            { style = l[2], color = l[3], align = "center", w = w - px(16) })
-    end
-    self:hit(x, y, w, h, tile.tap)
-end
-
 function ControlPanel:draw(bb)
     local pad, gap = px(16), px(8)
     local powerd = Device:getPowerDevice()
@@ -125,12 +105,12 @@ function ControlPanel:draw(bb)
     if Device:hasWifiToggle() then
         local on = self:wifiOn()
         table.insert(tiles, { icon = on and "wifi-100" or "wifi-off", text = _("Wi-Fi"), on = on,
-            status = on and _("Enabled") or _("Disabled"), tap = function() self:toggleWifi() end })
+            sub = on and _("Enabled") or _("Disabled"), tap = function() self:toggleWifi() end })
     end
 
     local tile_w = math.floor((self.w - 2 * pad - (#tiles - 1) * gap) / #tiles)
-    -- As tall as the reader menu tiles: square on small screens, capped on large ones.
-    local _p, _g, _c, _w, tile_h = self:tileGrid(3) -- luacheck: ignore 211
+    -- As tall as the reader menu tiles, three next to each other.
+    local tile_h = self:tileHeight(tiles, math.min(tile_w, math.floor((self.w - 2 * pad - 2 * gap) / 3)))
     local top = px(50)
     self.panel_h = top + rows * px(48) + tile_h + pad
     bb:paintRect(0, 0, self.w, self.panel_h, Kit.PAPER)
@@ -182,6 +162,7 @@ function ControlPanel:draw(bb)
     end
     for i, tile in ipairs(tiles) do
         local x = pad + (i - 1) * (tile_w + gap)
+        tile.soft = true
         self:drawTile(bb, x, y, tile_w, tile_h, tile)
     end
 end

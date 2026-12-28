@@ -351,49 +351,79 @@ function Panel.isLarge()
     return math.sqrt(w * w + h * h) / dpi >= 5.9 -- some 6" screens measure a little less
 end
 
---- Plate with an icon, a label and a gray line in the same weight. Two lines at most: the label only breaks
--- after its first word when there is no gray line, and stays on one line on a large reader where it fits.
--- tile: icon, text, sub, tap
+-- The words of a tile, one entry per line: { text, sub }. On a large reader all on one line where that fits,
+-- the gray word behind the label. Otherwise two at most: the gray word goes below, or the label breaks after its first word.
+local function tileLines(tile, w)
+    local inner = w - px(16)
+    local text, sub = tile.text, tile.sub
+    local large, width = Panel.isLarge(), Kit.textWidth(text, "tile")
+    if sub then
+        if large and width + px(4) + Kit.textWidth(sub, "body") <= inner then return { { text, sub } } end
+        return { { text }, { nil, sub } }
+    end
+    if (large or w >= px(200)) and width <= inner then return { { text } } end
+    local first, rest = text:match("^(%S+)%s+(.+)$")
+    if first and Kit.textWidth(first, "tile") <= inner and Kit.textWidth(rest, "tile") <= inner then
+        return { { first }, { rest } }
+    end
+    return { { text } }
+end
+
+local function onOneLine(tiles, w)
+    for _i, tile in ipairs(tiles) do
+        if #tileLines(tile, w) > 1 then return false end
+    end
+    return true
+end
+
+--- Height of tiles next to each other: square on small readers, lower on a large one with all labels on one line.
+function Panel:tileHeight(tiles, w)
+    return Panel.isLarge() and onOneLine(tiles, w) and px(82) or math.min(w, px(98))
+end
+
+--- Plate with an icon and a label. tile: icon, text, sub (gray), on (inverted), soft (gray icon), tap
 function Panel:drawTile(bb, x, y, w, h, tile)
     local center, inner = x + w / 2, w - px(16)
-    local lines = { tile.text }
-    local first, rest = tile.text:match("^(%S+)%s+(.+)$")
-    local whole = Panel.isLarge() and Kit.textWidth(tile.text, "tile") <= inner
-    if first and not tile.sub and not whole and Kit.textWidth(first, "tile") <= inner and Kit.textWidth(rest, "tile") <= inner then
-        lines = { first, rest }
-    end
-    local line = px(18)
-    local block = px(24 + 6) + #lines * line + (tile.sub and px(17) or 0)
-    local ty = y + math.floor((h - block) / 2)
-    Kit.plate(bb, x, y, w, h, 8, Kit.PLATE)
-    Kit.icon(bb, tile.icon, center - px(12), ty, 24)
-    ty = ty + px(24 + 6)
-    for _i, text in ipairs(lines) do
-        Kit.text(bb, text, center, ty + line / 2, { style = "tile", align = "center", w = inner })
+    local ink = tile.on and Kit.PAPER or Kit.INK
+    local gray = tile.on and Kit.PAPER or Kit.SECONDARY
+    local lines, line = tileLines(tile, w), px(18)
+    local ty = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
+    Kit.plate(bb, x, y, w, h, 8, tile.on and Kit.INK or Kit.PLATE)
+    Kit.icon(bb, tile.icon, center - px(12), ty, 24, tile.soft and gray or ink)
+    ty = ty + px(24 + 8)
+    for _i, words in ipairs(lines) do
+        local text, sub = words[1], words[2]
+        if text and sub then
+            local tw = Kit.textWidth(text, "tile")
+            local left = math.floor(center - (tw + px(4) + Kit.textWidth(sub, "body")) / 2)
+            Kit.text(bb, text, left, ty + line / 2, { style = "tile", color = ink })
+            Kit.text(bb, sub, left + tw + px(4), ty + line / 2, { style = "body", color = gray })
+        else
+            Kit.text(bb, text or sub, center, ty + line / 2, { style = "tile", color = text and ink or gray, align = "center", w = inner })
+        end
         ty = ty + line
-    end
-    if tile.sub then
-        Kit.text(bb, tile.sub, center, ty + px(8), { style = "tile", color = Kit.SECONDARY, align = "center", w = inner })
     end
     self:hit(x, y, w, h, tile.tap)
 end
 
---- Tiles on a white band: three next to each other, or all of them when the screen is wide.
-function Panel:tileGrid(count)
+--- Tiles on a white band: three next to each other. A wide screen has all of them in one row, unless it is
+-- a large reader where the labels would no longer fit on one line.
+function Panel:tileGrid(tiles)
     local pad, gap = px(16), px(8)
-    local cols = self.w > self.h and count or 3
-    local w = math.floor((self.w - 2 * pad - (cols - 1) * gap) / cols)
-    return pad, gap, cols, w, math.min(w, px(98))
+    local function width(cols) return math.floor((self.w - 2 * pad - (cols - 1) * gap) / cols) end
+    local cols = self.w > self.h and #tiles or 3
+    if Panel.isLarge() and not onOneLine(tiles, width(cols)) then cols = 3 end
+    return pad, gap, cols, width(cols), self:tileHeight(tiles, width(cols))
 end
 
-function Panel:tileGridHeight(count)
-    local pad, gap, cols, _, h = self:tileGrid(count) -- luacheck: ignore 211
-    return 2 * pad + math.ceil(count / cols) * (h + gap) - gap
+function Panel:tileGridHeight(tiles)
+    local pad, gap, cols, _, h = self:tileGrid(tiles) -- luacheck: ignore 211
+    return 2 * pad + math.ceil(#tiles / cols) * (h + gap) - gap
 end
 
 function Panel:drawTileGrid(bb, tiles, top)
-    local pad, gap, cols, w, h = self:tileGrid(#tiles)
-    local height = self:tileGridHeight(#tiles)
+    local pad, gap, cols, w, h = self:tileGrid(tiles)
+    local height = self:tileGridHeight(tiles)
     bb:paintRect(0, top, self.w, height, Kit.PAPER)
     self:hit(0, top, self.w, height, function() end)
     for i, tile in ipairs(tiles) do

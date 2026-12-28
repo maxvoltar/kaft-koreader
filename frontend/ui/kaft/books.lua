@@ -139,7 +139,16 @@ function Books.setUsesMetadata(on)
     infos = {}
 end
 
+-- The title someone gave a book in Kaft, if any.
+local function givenTitle(file)
+    local DocSettings = require("docsettings")
+    local path = DocSettings:findCustomMetadataFile(file)
+    local custom = path and DocSettings.openSettingsFile(path):readSetting("custom_props")
+    return custom and custom.title
+end
+
 -- Title and author as Books.info has them: the file name, unless book metadata is used and has them.
+-- A title given in Kaft counts either way.
 local function titleOf(file, info)
     local _, name = util.splitFilePathName(file)
     local title = util.splitFileNameSuffix(name)
@@ -147,6 +156,8 @@ local function titleOf(file, info)
     if info and not info.ignore_meta and Books.usesMetadata() then
         if info.title then title = info.title end
         if info.authors then author = info.authors:gsub("\n", ", ") end
+    else
+        title = givenTitle(file) or title
     end
     return title, author
 end
@@ -613,9 +624,9 @@ function Books.seriesList()
     return list
 end
 
---- Puts a book in a series at a number, or takes it out (name nil).
+-- Changes what Kaft shows of a book, not the file: change(custom, original) edits the custom values.
 -- Kept as KOReader's own custom metadata, so Book information shows it too.
-function Books.setSeries(file, name, index)
+local function customize(file, change)
     local DocSettings = require("docsettings")
     local BookInfo = require("apps/filemanager/filemanagerbookinfo")
     local bim = bookInfoManager()
@@ -630,13 +641,7 @@ function Books.setSeries(file, name, index)
     end
     local original = settings:readSetting("doc_props") or {}
     local custom = settings:readSetting("custom_props", {})
-    if name then
-        custom.series, custom.series_index = name, index
-    elseif original.series or seriesInTitle(original.title) then
-        custom.series, custom.series_index = "", nil -- blank hides what the book says
-    else
-        custom.series, custom.series_index = nil, nil
-    end
+    change(custom, original)
     if next(custom) == nil then
         if settings.sidecar_file then
             os.remove(settings.sidecar_file)
@@ -647,9 +652,35 @@ function Books.setSeries(file, name, index)
     end
     if bim then
         local props = BookInfo.extendProps(original, file)
-        bim:setBookInfoProperties(file, { series = props.series or false, series_index = props.series_index or false })
+        bim:setBookInfoProperties(file, { title = props.title or false, series = props.series or false,
+            series_index = props.series_index or false })
     end
     infos[file] = nil
+end
+
+--- Puts a book in a series at a number, or takes it out (name nil).
+function Books.setSeries(file, name, index)
+    customize(file, function(custom, original)
+        if name then
+            custom.series, custom.series_index = name, index
+        elseif original.series or seriesInTitle(custom.title or original.title) then
+            custom.series, custom.series_index = "", nil -- blank hides what the book says
+        else
+            custom.series, custom.series_index = nil, nil
+        end
+    end)
+end
+
+--- Shows a book under another title; an empty one brings back its own.
+function Books.setTitle(file, title)
+    local series, index = Books.series(file)
+    customize(file, function(custom, original)
+        custom.title = title ~= "" and title ~= original.title and title or nil
+        -- A series that was read from the old title stays.
+        if series and not custom.series and not original.series then
+            custom.series, custom.series_index = series, index
+        end
+    end)
 end
 
 --- status: "complete", or "new" for the Unread shelf; the place in the book is kept.

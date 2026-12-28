@@ -44,7 +44,8 @@ function Chooser.show(opts)
                 if not ok then return {} end
                 for name in iter, state do
                     local full = (path == "/" and "" or path) .. "/" .. name
-                    local mode = name:sub(1, 1) ~= "." and FileChooser:show_dir(name) and lfs.attributes(full, "mode")
+                    local mode = (FileChooser.show_hidden or name:sub(1, 1) ~= ".") and name ~= "." and name ~= ".."
+                        and FileChooser:show_dir(name) and lfs.attributes(full, "mode")
                     if mode == "directory" and not name:match("%.sdr$") then
                         table.insert(folders, { icon = "file-folder", color = Kit.SECONDARY, text = name,
                             tap = function() if opts.files then open(full) else choose(full) end end,
@@ -52,7 +53,7 @@ function Chooser.show(opts)
                     elseif mode == "file" and opts.files and opts.files(full) then
                         local ext = Files.extension(name)
                         table.insert(files, { icon = Files.icon(name), color = Kit.SECONDARY,
-                            text = ext and name:sub(1, -#ext - 1) or name, value = ext,
+                            text = ext and name:sub(1, -#ext - 1) or name, value = Files.showsExtensions() and ext or nil,
                             tap = function() choose(full) end })
                     end
                 end

@@ -206,7 +206,7 @@ function WordToolbar:draw(bb)
     end
 
     local tiles = self:tiles()
-    local height = self:tileGridHeight(#tiles)
+    local height = self:tileGridHeight(tiles)
     local at_top = false
     if self.area then
         local slack = start and px(self.HANDLE) or 0

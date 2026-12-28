@@ -39,6 +39,9 @@ function Files.ancestors(path)
     return list
 end
 
+--- Whether the lists show what a file's name ends in.
+function Files.showsExtensions() return G_reader_settings:nilOrTrue("kaft_file_extensions") end
+
 local level
 
 local function go(page, fm, path, parent)
@@ -84,7 +87,7 @@ level = function(fm, path, parent)
         path = path,
         title = trail[#trail].text,
         empty = { "empty-file", _("No files found"), _("Books you copy to this folder show up here.") },
-        crumbs = function(page)
+        crumbs = #trail > 1 and function(page) -- at the top there is nowhere to go back to
             local crumbs = {}
             for _i, folder in ipairs(trail) do
                 table.insert(crumbs, { text = folder.text, tap = function()
@@ -92,7 +95,7 @@ level = function(fm, path, parent)
                 end })
             end
             return crumbs
-        end,
+        end or nil,
         rows = function(page)
             local rows = {}
             for _i, item in ipairs((fm.file_chooser:genItemTableFromPath(path))) do
@@ -106,7 +109,7 @@ level = function(fm, path, parent)
                     end
                     table.insert(rows, {
                         icon = Files.icon(name), color = Kit.SECONDARY,
-                        text = ext and name:sub(1, -#ext - 1) or name, value = ext,
+                        text = ext and name:sub(1, -#ext - 1) or name, value = Files.showsExtensions() and ext or nil,
                         tap = open, hold = function() actions(page, fm, item) end,
                     })
                 elseif not item.is_go_up and name then

@@ -13,7 +13,7 @@ A row is a table:
   ink, caret (bool)            label gray (a placeholder), typing caret after the label
   disabled, tap, hold
   labels, caption              kind = "segments": labels or icons, and a line below
-  tiles, cols                  kind = "tiles": how many next to each other (all of them if not given)
+  tiles, cols, h               kind = "tiles": how many next to each other (all of them if not given), height of one
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
 
@@ -51,7 +51,7 @@ function Rows.height(row, w)
     if row.kind == "keypad" then return row.fill or px(FIELD_H) + px(KEYS_H) end
     if row.kind == "tiles" then
         local lines = row.cols and math.ceil(#row.tiles / row.cols) or 1
-        return px(98 * lines + 8 * (lines - 1) + 2 * PAD) + px(1)
+        return lines * (row.h or px(98)) + px(8 * (lines - 1) + 2 * PAD) + px(1)
     end
     if row.kind == "note" then
         return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL)
@@ -105,6 +105,14 @@ function Rows.slider(panel, bb, x, y, w, s)
     panel:hit(tx, y, tw, box, function(pos) s.set(at(pos.x), true) end,
         { drag = function(pos_x, done) s.set(at(pos_x), done) end })
     return cy
+end
+
+--- What a number field holds after a key of the keypad other than "confirm": at most `max`.
+function Rows.typeDigit(digits, key, max)
+    if key == "clear" then return "" end
+    if key == "delete" then return digits:sub(1, -2) end
+    local typed = digits == "0" and key or digits .. key
+    return tonumber(typed) <= max and typed or digits
 end
 
 --- A number field with a caret over a 3 x 4 keypad.
@@ -172,10 +180,10 @@ function Rows.draw(panel, bb, row, y, opts)
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)
         return h
     elseif row.kind == "tiles" then
-        local gap, n = px(8), row.cols or #row.tiles
+        local gap, n, th = px(8), row.cols or #row.tiles, row.h or px(98)
         local tw = math.floor((w - 2 * pad - (n - 1) * gap) / n)
         for i, tile in ipairs(row.tiles) do
-            panel:drawTile(bb, pad + (i - 1) % n * (tw + gap), y + pad + math.floor((i - 1) / n) * px(98 + 8), tw, px(98), tile)
+            panel:drawTile(bb, pad + (i - 1) % n * (tw + gap), y + pad + math.floor((i - 1) / n) * (th + gap), tw, th, tile)
         end
         if divider then Kit.divider(bb, 0, y + body, w) end
         return h

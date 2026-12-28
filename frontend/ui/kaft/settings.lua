@@ -2,12 +2,14 @@
 Kaft's settings: the same groups as on CrossPoint, filled with KOReader's settings.
 ]]
 
+local About = require("ui/kaft/about")
 local BookSheet = require("ui/kaft/booksheet")
 local Books = require("ui/kaft/books")
 local Buttons = require("ui/kaft/buttons")
 local Chooser = require("ui/kaft/chooser")
 local Device = require("device")
 local Event = require("ui/event")
+local Files = require("ui/kaft/files")
 local Font = require("ui/font")
 local Fonts = require("ui/kaft/fonts")
 local Insets = require("ui/kaft/insets")
@@ -96,7 +98,20 @@ local function systemLevel(tabs)
     return { title = _("System"),
         button = Updates.isSupported() and { text = _("Check for updates"), tap = Updates.show } or nil,
         rows = function(page)
-            return { Options.languageRow(page), Options.keyboardRow(page), Options.clockRow(page, Menus.pick(tabs, { "time/+" })) }
+            local FileChooser = require("ui/widget/filechooser")
+            return {
+                Options.languageRow(page), Options.keyboardRow(page), Options.clockRow(page, Menus.pick(tabs, { "time/+" })),
+                { text = _("Show hidden files"), toggle = FileChooser.show_hidden and true or false, tap = function()
+                    FileChooser.show_hidden = not FileChooser.show_hidden
+                    G_reader_settings:saveSetting("show_hidden", FileChooser.show_hidden)
+                    page:refresh()
+                end },
+                { text = _("Show file extensions"), toggle = Files.showsExtensions(), tap = function()
+                    G_reader_settings:saveSetting("kaft_file_extensions", not Files.showsExtensions())
+                    page:refresh()
+                end },
+                { text = _("About"), tap = function() page:push(About.level()) end },
+            }
         end }
 end
 
@@ -216,7 +231,7 @@ function Settings.show(fm, on_close)
             rows = function(page)
                 local rows = {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
-                        require("ui/kaft/files").show(fm, page)
+                        Files.show(fm, page)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
                     open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),

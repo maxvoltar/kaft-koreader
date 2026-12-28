@@ -297,7 +297,7 @@ function Library:openSeries(name)
     self:redraw("ui")
 end
 
--- The open series' books, each with its status as the line under it.
+-- The open series' books, each with its number in front of the title and its status as the line under it.
 function Library:seriesBooks()
     local books = {}
     for i, book in ipairs(self.books.series[self.series_name] or {}) do
@@ -307,7 +307,9 @@ function Library:seriesBooks()
         elseif book.status ~= "new" then
             value = T(_("%1%"), math.floor((book.percent or 0) * 100 + 0.5))
         end
-        books[i] = { title = book.title, author = book.author, file = book.file, value = value }
+        local number = Books.seriesNumber(book.series_index)
+        local title = number and T("%1. %2", number, book.title) or book.title
+        books[i] = { title = title, author = book.author, file = book.file, value = value }
     end
     return books
 end

@@ -7,11 +7,14 @@ local Entry = require("ui/kaft/entry")
 local Hidden = require("ui/kaft/hidden")
 local Languages = require("ui/kaft/languages")
 local Page = require("ui/kaft/page")
+local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
+local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local BookList = require("ui/widget/booklist")
 local logger = require("logger")
 local util = require("util")
+local px = require("ui/kaft/kit").px
 local T = require("ffi/util").template
 local _ = require("gettext")
 
@@ -48,8 +51,30 @@ local function readBook(file, chapters)
     return found
 end
 
---- Details of a book: what is known about it, and its chapters.
-function BookSheet.details(file)
+-- A screen that asks for a book's number in its series. done(number)
+local function numberLevel(now, done)
+    local digits = ""
+    return {
+        title = _("Book in series"), value = now,
+        rows = function(page)
+            return { { kind = "keypad", digits = digits, fill = page.h - px(Panel.HEADER_H), press = function(key)
+                if key == "confirm" then
+                    if digits == "" then return end
+                    page:back()
+                    done(tonumber(digits))
+                    return
+                end
+                local typed = Rows.typeDigit(digits, key, 999)
+                if typed == digits then return end
+                digits = typed
+                page:refresh()
+            end } }
+        end,
+    }
+end
+
+-- The Information tab. changed() runs after the title or the number was changed.
+local function detailRows(page, file, isbn, changed)
     local info = Books.info(file, true)
     local raw = info.raw or {}
     local state = BookList.getBookInfo(file)
@@ -57,7 +82,12 @@ function BookSheet.details(file)
     local function add(label, value)
         if value and value ~= "" then table.insert(rows, { text = label, value = tostring(value) }) end
     end
-    add(_("Title"), info.title)
+    table.insert(rows, { text = _("Title"), value = info.title, arrow = true, tap = function()
+        Entry.show{ title = _("Title"), input = info.title, on_done = function(title)
+            Books.setTitle(file, util.trim(title))
+            changed()
+        end }
+    end })
     add(_("Author"), info.author)
     local status = BookList.getBookStatus(file)
     add(_("Status"), status == "complete" and _("Finished") or status == "new" and _("Unread")
@@ -66,14 +96,27 @@ function BookSheet.details(file)
     add(_("Language"), raw.language and (Languages.english(raw.language) or raw.language))
     local series, number = Books.series(file)
     add(_("Series"), series)
-    if series and number then
-        table.insert(rows, { text = _("Book in series"), child = true, value = tostring(number) })
+    if series then
+        local shown = Books.seriesNumber(number)
+        table.insert(rows, { text = _("Book in series"), child = true, value = shown or _("Not set"), arrow = true, tap = function()
+            page:push(numberLevel(shown, function(new)
+                Books.setSeries(file, series, new)
+                changed()
+            end))
+        end })
     end
-    add(_("ISBN"), readBook(file).isbn)
+    add(_("ISBN"), isbn)
     if raw.description and raw.description ~= "" then
         table.insert(rows, { text = _("Description"), desc = util.htmlToPlainTextIfHtml(raw.description) })
     end
-    local tab, chapters = 1, nil
+    return rows
+end
+
+--- Details of a book: what is known about it, and its chapters. Its title and its number in a series
+-- can be changed here; changed() runs when the screen closes after that.
+function BookSheet.details(file, changed)
+    local isbn = readBook(file).isbn
+    local tab, chapters, edited = 1, nil, false
     local page, level
     level = {
         title = _("Book details"),
@@ -93,9 +136,14 @@ function BookSheet.details(file)
             page:refresh()
         end },
         empty = { "empty-list", _("No chapters"), _("This book has no table of contents.") },
-        rows = function() return tab == 1 and rows or chapters end,
+        rows = function()
+            return tab == 1 and detailRows(page, file, isbn, function()
+                edited = true
+                page:refresh()
+            end) or chapters
+        end,
     }
-    page = Page:new{ level = level }
+    page = Page:new{ level = level, onCloseWidget = function() if edited then changed() end end }
     UIManager:show(page, "ui")
 end
 
@@ -164,7 +212,7 @@ function BookSheet.show(fm, file, changed)
             Hidden.set(file, not hidden)
             changed()
         end })
-        table.insert(options, { text = _("Book details"), tap = function() BookSheet.details(file) end })
+        table.insert(options, { text = _("Book details"), tap = function() BookSheet.details(file, changed) end })
     end
     table.insert(options, { text = _("Remove from device"), icon = "trash", tap = function()
         -- At once, without asking: the owner's choice.
