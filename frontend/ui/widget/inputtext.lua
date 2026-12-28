@@ -65,14 +65,10 @@ local InputText = InputContainer:extend{
     is_text_editable = true, -- whether text is utf8 reversible and editing won't mess content
     is_text_edited = false, -- whether text has been updated
     for_measurement_only = nil, -- When the widget is a one-off used to compute text height
-    do_select = false, -- to start text selection
-    selection_start_pos = nil, -- selection start position
     undo_charlist = nil, -- array of chars for 'undoing'
     undo_startpos = nil, -- position to insert 'undoing'
     undo_charpos = nil, -- position to put the cursor after 'undoing'
     _password_toggle = nil,
-
-    clipboard_settings = Device:hasClipboard() and G_reader_settings:readSetting("clipboard", {}) or nil,
 }
 
 -- These may be (internally) overloaded as needed, depending on Device capabilities.
@@ -253,73 +249,13 @@ end
 
 InputText.initInputEvents()
 
-local function Picker() return require("ui/kaft/picker") end -- it needs this file itself
-
-local function copy(text)
-    Device.input.setClipboardText(text)
-    UIManager:show(Notification:new{ text = _("Copied") })
-end
-
---- What holding the text offers, only what can be done now. Modal: the keyboard below it is too.
-function InputText:showClipboardSheet()
-    local clipboard, options = Device.input.getClipboardText(), {}
-    if #self.charlist > 0 and self.text_type ~= "password" then
-        table.insert(options, { text = _("Select"), tap = function()
-            UIManager:show(Notification:new{ text = _("Tap the start, then hold the text") })
-            self.do_select = true
-            self:initTextBox()
-        end })
-        table.insert(options, { text = _("Copy all"), tap = function() copy(table.concat(self.charlist)) end })
-    end
-    if clipboard and clipboard ~= "" then
-        table.insert(options, { text = _("Paste"), tap = function() self:addChars(clipboard) end })
-    end
-    if #options > 0 then Picker().show{ modal = true, options = options } end
-end
-
+-- Kaft has no copy and paste: holding the text only gives the field the focus.
 function InputText:holdTextBox(arg, ges)
     if self.parent.onSwitchFocus then
         self.parent:onSwitchFocus(self)
     end
-    -- clipboard dialog
-    self._hold_handled = nil
-    if self.clipboard_settings then
-        if self.do_select then -- select mode on
-            if self.selection_start_pos then -- select end
-                self:showSelectionDialog()
-            else -- select start
-                self.selection_start_pos = self.charpos
-                UIManager:show(Notification:new{
-                    text = _("Tap the end, then hold the text"),
-                })
-            end
-            self._hold_handled = true
-            return true
-        end
-        self:showClipboardSheet()
-    end
     self._hold_handled = true
     return true
-end
-
-function InputText:showSelectionDialog()
-    local selection_start_pos = self.selection_start_pos
-    local selection_end_pos = self.charpos - 1
-    self.selection_start_pos = nil
-    self.do_select = false
-    self:initTextBox()
-
-    if selection_start_pos > selection_end_pos then
-        selection_start_pos, selection_end_pos = selection_end_pos + 1, selection_start_pos - 1
-    end
-    local txt = table.concat(self.charlist, "", selection_start_pos, selection_end_pos)
-    if txt == "" then return end
-    Picker().show{ modal = true, title = _("Selection"), text = txt, options = {
-        { text = _("Copy"), tap = function() copy(txt) end },
-        { text = _("Delete"), icon = "trash", tap = function()
-            self:delSelection(selection_start_pos, selection_end_pos)
-        end },
-    } }
 end
 
 function InputText:checkTextEditability()
@@ -508,7 +444,6 @@ function InputText:initTextBox(text, char_added)
             charpos = self.charpos,
             top_line_num = self.top_line_num,
             editable = self.focused,
-            select_mode = self.do_select,
             face = self.face,
             fgcolor = fgcolor,
             alignment = self.alignment,
@@ -531,7 +466,6 @@ function InputText:initTextBox(text, char_added)
             charpos = self.charpos,
             top_line_num = self.top_line_num,
             editable = self.focused,
-            select_mode = self.do_select,
             face = self.face,
             fgcolor = fgcolor,
             alignment = self.alignment,
@@ -1028,21 +962,6 @@ function InputText:delToStartOfLine()
         end
     end
     self.undo_startpos = self.charpos
-    self.is_text_edited = true
-    self:initTextBox()
-end
-
-function InputText:delSelection(start_pos, end_pos)
-    if self.readonly or not self:isTextEditable(true) then
-        return
-    end
-    self.undo_charpos = self.charpos
-    self.undo_charlist = {}
-    for i = end_pos, start_pos, -1 do
-        self.undo_charlist[i - start_pos + 1] = table.remove(self.charlist, i)
-    end
-    self.charpos = start_pos
-    self.undo_startpos = start_pos
     self.is_text_edited = true
     self:initTextBox()
 end
