@@ -143,7 +143,8 @@ local function kindleSaveNetwork(data)
     end
 end
 
-local function kindleGetScanList()
+-- everything: also the other networks while connected to one
+local function kindleGetScanList(everything)
     local _ = require("gettext")
     local haslipc, lipc = pcall(require, "libopenlipclua") -- use our lua lipc library with access to hasharray properties
     local lipc_handle
@@ -159,7 +160,7 @@ local function kindleGetScanList()
             logger.warn("kindleGetScanList: failed to access cmState")
         end
         -- Fall back to scanList if cmState is unavailable or not CONNECTED (cm_state may be nil).
-        local need_scan = (not success) or (cm_state ~= "CONNECTED")
+        local need_scan = everything or (not success) or (cm_state ~= "CONNECTED")
         if need_scan then
             local ha_input = lipc_handle:new_hasharray()
             local success_scan, ha_results = pcall(function()
@@ -199,7 +200,7 @@ local function kindleGetScanList()
     end
 end
 
-local function kindleScanThenGetResults()
+local function kindleScanThenGetResults(everything)
     local _ = require("gettext")
     local haslipc, lipc = pcall(require, "liblipclua")
     local lipc_handle
@@ -260,7 +261,7 @@ local function kindleScanThenGetResults()
     lipc_handle:close()
 
     if done_scanning then
-        return kindleGetScanList()
+        return kindleGetScanList(everything)
     else
         logger.warn("kindleScanThenGetResults: Timed-out scanning for Wi-Fi networks")
         return nil, _("Scanning for Wi-Fi networks timed out")
@@ -590,12 +591,23 @@ function Kindle:initNetworkManager(NetworkMgr)
         return profile and qualities[profile.signal]
     end
 
-    function NetworkMgr:getNetworkList()
+    -- While connected, this is only the network it is on, unless everything is set.
+    function NetworkMgr:getNetworkList(everything)
         local state = kindleWaitWhileJoining()
         kindleLogWifiEvents()
         local scan_list, err
         if state == "CONNECTED" then
-            scan_list, err = kindleGetScanList() -- only the network it is on
+            if everything then scan_list = kindleScanThenGetResults(true) end
+            local current = kindleGetCurrentProfile()
+            local listed = false
+            for _, network in ipairs(scan_list or {}) do
+                if current and network.essid == current.essid then listed = true end
+            end
+            if not scan_list then
+                scan_list, err = kindleGetScanList()
+            elseif current and not listed then
+                table.insert(scan_list, current)
+            end
         else
             scan_list, err = kindleScanThenGetResults()
         end
@@ -603,7 +615,7 @@ function Kindle:initNetworkManager(NetworkMgr)
             return nil, err
         end
 
-        local network_list = {}
+        local network_list = { partial = state == "CONNECTED" and not everything }
         local saved_profiles = kindleGetSavedNetworks() or {}
         local current_profile = kindleGetCurrentProfile()
         local saved_count, password_count = 0, 0

@@ -58,7 +58,7 @@ function Wifi.level(opts)
     end
     local function scan()
         local err
-        networks, err = during(_("Finding Wi-Fi"), function() return NetworkMgr:getNetworkList() end)
+        networks, err = during(_("Finding Wi-Fi"), function() return NetworkMgr:getNetworkList(true) end)
         if not networks then
             networks = {}
             Notification:notify(err or _("Could not look for networks"), Notification.SOURCE_ALWAYS_SHOW)
@@ -219,7 +219,7 @@ function Wifi.level(opts)
         footer = macAddress() and T(_("MAC address: %1"), macAddress()),
         rows = function(p)
             page = p
-            open = { page = p, found = function(found) networks = found end, set = function(found, connected)
+            open = { page = p, found = function(found) if not found.partial then networks = found end end, set = function(found, connected)
                 networks, opts.connected, wanted = found, connected, nil
                 NetworkMgr.pending_connection = false -- this page connects from here
                 refresh()
