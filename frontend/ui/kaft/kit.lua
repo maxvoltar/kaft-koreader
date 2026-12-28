@@ -302,24 +302,39 @@ end
 --- Dims what is behind a sheet with black dots of one pixel, one pixel in 4.
 -- Pure black and white, and the same however often it is drawn. The dots follow the panel's own grid:
 -- every 4th pixel of a row, each dotted row shifted by 2.
+-- In night mode black dots would turn white, so there it dims toward the black paper: only the dots'
+-- pixels stay as they are, the others turn to paper (Figma: 30% black by day, 75% at night).
 function Kit.dim(bb, x, y, w, h)
     x, y, w, h = bb:getBoundedRect(x, y, w, h)
     if w <= 0 or h <= 0 then return end
     local kind = bb:getType()
     local step = (kind == Blitbuffer.TYPE_BB8 and 1) or (kind == Blitbuffer.TYPE_BBRGB32 and 4) or nil
     if not step then
-        bb:darkenRect(x, y, w, h, 1 / 4)
+        if Screen.night_mode then
+            bb:lightenRect(x, y, w, h, 3 / 4)
+        else
+            bb:darkenRect(x, y, w, h, 1 / 4)
+        end
         return
     end
-    local ink = bb:getInverse() == 1 and 0xFF or 0
+    local night = Screen.night_mode
+    local value = ((bb:getInverse() == 1) ~= (night or false)) and 0xFF or 0 -- ink by day, paper at night
     local px0, py0, pw, ph = bb:getPhysicalRect(x, y, w, h)
     local data = ffi.cast("uint8_t *", bb.data)
     local stride = tonumber(bb.stride)
     for row = py0, py0 + ph - 1 do
         local p = data + row * stride
         local shift = row % 2 * 2
-        for col = px0 + (shift - px0) % 4, px0 + pw - 1, 4 do
-            for i = col * step, col * step + math.min(step, 3) - 1 do p[i] = ink end -- leaves alpha
+        if night then
+            for col = px0, px0 + pw - 1 do
+                if col % 4 ~= shift then
+                    for i = col * step, col * step + math.min(step, 3) - 1 do p[i] = value end -- leaves alpha
+                end
+            end
+        else
+            for col = px0 + (shift - px0) % 4, px0 + pw - 1, 4 do
+                for i = col * step, col * step + math.min(step, 3) - 1 do p[i] = value end
+            end
         end
     end
 end
