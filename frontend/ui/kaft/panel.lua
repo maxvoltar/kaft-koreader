@@ -153,6 +153,8 @@ function Panel:onCharging()
     self:redraw("ui", Geom:new{ x = 0, y = 0, w = self.w, h = px(Panel.STATUS_H) })
 end
 Panel.onNotCharging = Panel.onCharging
+Panel.onNetworkConnecting = Panel.onCharging
+Panel.onNetworkNotFound = Panel.onCharging
 Panel.onNetworkConnected = Panel.onCharging
 Panel.onNetworkDisconnected = Panel.onCharging
 
@@ -175,11 +177,11 @@ end
 local signal_quality, signal_time
 
 -- Only looks at the signal when a status row is drawn anyway, and at most twice a minute.
--- On without a network looks the same as off, because all gray is the weakest signal.
+-- All gray, the weakest signal, is also for looking for a network or joining one.
 local function wifiIcon()
     if not NetworkMgr:isWifiOn() or not NetworkMgr:isConnected() then
         signal_time = nil
-        return "wifi-off"
+        return (NetworkMgr.pending_connection or NetworkMgr.looking) and "wifi-00" or "wifi-off"
     end
     local now = os.time()
     if not signal_time or math.abs(now - signal_time) >= 30 then

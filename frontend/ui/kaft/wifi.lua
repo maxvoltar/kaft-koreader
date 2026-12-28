@@ -31,10 +31,13 @@ end
 
 -- Shows a message in the status row while something takes its time.
 local function during(text, fn)
+    NetworkMgr.looking = true -- for the icon in the status row
+    if open and not open.page.closed then open.page:onNetworkConnecting() end
     local note = Notification:new{ text = text, working = true, timeout = false }
     UIManager:show(note)
     UIManager:forceRePaint()
     local a, b = fn()
+    NetworkMgr.looking = false
     UIManager:close(note)
     return a, b
 end

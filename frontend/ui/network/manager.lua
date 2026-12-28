@@ -61,6 +61,7 @@ function NetworkMgr:_abortWifiConnection()
     end
     -- We're obviously done with this connection attempt
     self.pending_connection = false
+    UIManager:broadcastEvent(Event:new("NetworkNotFound")) -- Kaft's status rows
 end
 
 -- Attempt to deal with platforms that don't guarantee isConnected when turnOnWifi returns,
