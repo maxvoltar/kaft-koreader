@@ -16,7 +16,7 @@ local _ = require("gettext")
 local Sync = {}
 
 local MATCHING = { { _("Binary"), 0 }, { _("Filename"), 1 } } -- KOReader's CHECKSUM_METHOD
-local DEFAULT_SERVER = "sync.crosspointreader.com" -- plugins/kosync.koplugin/api.json, the same as Kaft for CrossPoint
+local DEFAULT_SERVER = "sync.koreader.rocks"
 
 function Sync.level(plugin)
     local settings = plugin.settings
