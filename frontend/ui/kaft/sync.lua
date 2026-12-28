@@ -8,7 +8,6 @@ local Entry = require("ui/kaft/entry")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
 local Options = require("ui/kaft/options")
-local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
 local util = require("util")
 local _ = require("gettext")
@@ -31,7 +30,7 @@ function Sync.level(plugin)
         local function account(fn, waiting)
             return function()
                 if username == "" or password == "" then
-                    Picker.show{ title = _("No account yet"), text = _("Fill in a username and a password first."), options = {} }
+                    Notification:notify(_("Fill in a username and a password first"), Notification.SOURCE_ALWAYS_SHOW)
                     return
                 end
                 NetworkMgr:runWhenOnline(function()
@@ -55,7 +54,7 @@ function Sync.level(plugin)
         local rows = {
             { text = _("Username"), value = username ~= "" and username or _("Not set"), disabled = signed_in,
                 tap = ask(_("Username"), username, function(text) username = text end) },
-            { text = _("Password"), value = (signed_in or password ~= "") and "******" or _("Not set"), disabled = signed_in,
+            { text = _("Password"), value = (signed_in or password ~= "") and "••••••" or _("Not set"), disabled = signed_in,
                 tap = ask(_("Password"), "", function(text) password = text end, true) },
             { text = _("Sync server URL"), value = settings.custom_server or _("Default") .. ": " .. DEFAULT_SERVER,
                 tap = ask(_("Sync server URL"), settings.custom_server or "https://", function(text)

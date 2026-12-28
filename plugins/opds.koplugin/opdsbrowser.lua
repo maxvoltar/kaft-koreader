@@ -1304,7 +1304,7 @@ function OPDSBrowser:getDownloadButtons(item, close_parent_dialog)
                             datetime = os.date("%Y-%m-%d %H:%M:%S"),
                         })
                         self._manager.updated = true
-                        UIManager:show(InfoMessage:new{ text = _("Book added to download list"), timeout = 2 })
+                        Notification:notify(_("Book added to download list"), Notification.SOURCE_ALWAYS_SHOW)
                     end,
                 })
             end
@@ -1482,10 +1482,7 @@ function OPDSBrowser:checkDownloadFile(local_path, remote_url, username, passwor
         UIManager:scheduleIn(1, function()
             self:downloadFile(local_path, remote_url, username, password, caller_callback)
         end)
-        UIManager:show(InfoMessage:new{
-            text = _("Downloading…"),
-            timeout = 1,
-        })
+        Notification:notify(_("Downloading…"), Notification.SOURCE_ALWAYS_SHOW)
     end
     if lfs.attributes(local_path) then
         local other_buttons = {{
@@ -1859,9 +1856,7 @@ function OPDSBrowser:checkSyncDownload(server_to_sync)
                 self:downloadPendingSyncs()
             end)
         else
-            UIManager:show(InfoMessage:new{
-                text = _("Up to date!"),
-            })
+            Notification:notify(_("Up to date!"), Notification.SOURCE_ALWAYS_SHOW)
         end
     end)
     if info then
@@ -2053,13 +2048,8 @@ function OPDSBrowser:downloadPendingSyncs()
         end
         local duplicate_count = duplicate_list and #duplicate_list or 0
         dl_count = dl_count - duplicate_count
-        -- Make downloaded count timeout if there's a duplicate file prompt
-        local timeout = nil
-        if duplicate_count > 0 then
-            timeout = 3
-        end
         if dl_count > 0 then
-            UIManager:show(InfoMessage:new{ text = T(N_("1 book downloaded", "%1 books downloaded", dl_count), dl_count), timeout = timeout,})
+            Notification:notify(T(N_("1 book downloaded", "%1 books downloaded", dl_count), dl_count), Notification.SOURCE_ALWAYS_SHOW)
         end
         self._manager.updated = true
         return duplicate_list

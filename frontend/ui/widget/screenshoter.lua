@@ -13,7 +13,8 @@ local _ = require("gettext")
 
 local Screenshoter = InputContainer:extend{
     prefix = "Screenshot",
-    default_dir = DataStorage:getFullDataDir() .. "/screenshots",
+    -- Kaft: next to the books, as in Kaft for CrossPoint, where Browse files and a computer show them.
+    default_dir = ((Device:isKindle() or Device:isKobo()) and Device.home_dir or DataStorage:getFullDataDir()) .. "/screenshots",
 }
 
 function Screenshoter:init()
@@ -42,8 +43,9 @@ end
 function Screenshoter:getScreenshotDir()
     local screenshot_dir = G_reader_settings:readSetting("screenshot_dir")
     if screenshot_dir and util.makePath(screenshot_dir) then
-        return screenshot_dir:gsub("/$", "")
+        return (screenshot_dir:gsub("/$", ""))
     end
+    util.makePath(self.default_dir)
     return self.default_dir
 end
 

@@ -900,7 +900,7 @@ function NetworkMgr:goOnlineToRun(callback)
         -- We're not connected :(
         logger.info("Failed to connect to Wi-Fi after", iter * 0.25, "seconds, giving up!")
         self:_abortWifiConnection()
-        UIManager:show(InfoMessage:new{ text = _("Error connecting to the network") })
+        Notification:notify(_("Error connecting to the network"), Notification.SOURCE_ALWAYS_SHOW)
     end
     -- We're done, reset the pending connection flag, as we don't have any scheduled connectivity check to do it for us.
     self.pending_connection = false

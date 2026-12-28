@@ -20,10 +20,10 @@ end
 
 --- The centre of a status row at the top of the screen.
 function StatusLine.header()
-    local pad, w = px(16), Screen:getWidth()
+    local pad, w = px(18), Screen:getWidth()
     -- as wide as fits evenly between the battery and the icons, whichever of them show
     local side = pad + px(18 + 4 + 8) + Kit.textWidth("100%", "caption")
-    return StatusLine.place(side, pad, w - 2 * side, pad, w - 2 * pad)
+    return StatusLine.place(side, px(16), w - 2 * side, pad, w - 2 * pad)
 end
 
 --- Waiting messages have no ellipsis, in any language: "Searching… (tap to cancel)" is "Searching (tap to cancel)".

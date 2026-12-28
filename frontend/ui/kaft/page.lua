@@ -4,6 +4,7 @@ Full-screen Kaft list: header with a back arrow, rows that scroll on swipe.
 Levels are stacked inside one page: `push` opens a deeper one, Back returns.
 A level: { title, value (or a function), rows = function(page) return {...} end, right, empty = {icon, title, text}, footer, crumbs,
   intro = {icon, title, text} (above the rows, which then sit at the bottom), on_button = function(page, key),
+  pinned = function() return row end (a row that stays above the others),
   tabs = { labels, current (function), set } (a switch that stays above the rows), button = { text, tap } (stays below them),
   reserve = function() return px end (room kept free at the bottom) }
 ]]
@@ -121,6 +122,7 @@ function Page:draw(bb)
     })
     local top, bottom = px(Panel.HEADER_H), self.h - (level.footer and px(40) or level.crumbs and px(57) or 0)
     bottom = bottom - (level.reserve and level.reserve() or 0) -- a keyboard over the bottom
+    if level.pinned then top = top + Rows.draw(self, bb, level.pinned(), top) end
     if level.tabs then
         local tabs = level.tabs
         self:drawSegments(bb, px(16), top + px(8), self.w - px(32), tabs.labels, tabs.current(), function(i)

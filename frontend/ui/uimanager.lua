@@ -1518,7 +1518,9 @@ function UIManager:yieldToEPDC(sleep_us)
     if Device:hasEinkScreen() then
         -- NOTE: Early empiric evidence suggests that going as low as 1ms is enough to do the trick.
         --       Consider jumping to the jiffy resolution (100Hz/10ms) if it turns out it isn't ;).
-        ffiUtil.usleep(sleep_us or 1000)
+        -- Kaft: MTK Kindles read the framebuffer only a while after the request. With 1ms they caught a pressed
+        --       key half drawn back: its label still inverted, its background not.
+        ffiUtil.usleep(sleep_us or Device:isKindle() and Device:isMTK() and 20000 or 1000)
     end
 end
 

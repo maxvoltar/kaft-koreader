@@ -2,6 +2,7 @@ local BookList = require("ui/widget/booklist")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
+local Notification = require("ui/widget/notification")
 local NetworkMgr = require("ui/network/manager")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
@@ -223,7 +224,7 @@ function OPDSDownloadList:downloadList()
         else
             self:updateItemTable()
         end
-        UIManager:show(InfoMessage:new{ text = T(N_("1 book downloaded", "%1 books downloaded", dl_count), dl_count) })
+        Notification:notify(T(N_("1 book downloaded", "%1 books downloaded", dl_count), dl_count), Notification.SOURCE_ALWAYS_SHOW)
     end
 end
 

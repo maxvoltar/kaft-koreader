@@ -199,11 +199,11 @@ end
 
 function Panel:drawStatusRow(bb)
     self.status_slot = StatusLine.header()
-    local pad, icon = px(16), px(18)
-    local cy = pad + math.floor(icon / 2)
+    local pad, top, icon = px(18), px(16), px(18)
+    local cy = top + math.floor(icon / 2)
     if Device:hasBattery() then
         local powerd = Device:getPowerDevice()
-        local w = Kit.icon(bb, batteryIcon(powerd), pad, pad, 18)
+        local w = Kit.icon(bb, batteryIcon(powerd), pad, top, 18)
         if Panel.showBatteryPercent() then
             Kit.text(bb, powerd:getCapacity() .. "%", pad + w + px(4), cy, { style = "caption" })
         end
@@ -212,11 +212,11 @@ function Panel:drawStatusRow(bb)
         self.w / 2, cy, { style = "caption", align = "center" })
     local right = self.w - pad - icon
     if Screen.night_mode then
-        Kit.icon(bb, "moon", right, pad, 18)
+        Kit.icon(bb, "moon", right, top, 18)
         right = right - icon - px(8)
     end
     if Device:hasWifiToggle() then
-        Kit.icon(bb, wifiIcon(), right, pad, 18)
+        Kit.icon(bb, wifiIcon(), right, top, 18)
     end
 end
 

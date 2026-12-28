@@ -777,7 +777,7 @@ function ReaderSearch:findAllText(search_text)
     if self.findall_results then
         self:onShowFindAllResults(not_cached)
     else
-        UIManager:show(InfoMessage:new{ text = _("No results in the document") })
+        Notification:notify(_("No results in the document"), Notification.SOURCE_ALWAYS_SHOW)
     end
 end
 

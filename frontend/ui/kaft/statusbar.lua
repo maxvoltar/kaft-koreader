@@ -72,7 +72,8 @@ function StatusBar:paintTo(bb, x, y)
     local footer, s = self.footer, StatusBar.settings()
     bb:paintRect(x, y, size.w, size.h, Kit.PAPER)
     local pad, gap = px(8), px(8)
-    local left, right = x + pad, x + size.w - pad
+    local inset = pad + px(2) -- of the words: the bar's round ends make it look shorter
+    local left, right = x + inset, x + size.w - inset
     local top = y + StatusBar.MARGIN
 
     if self:hasText(s) then

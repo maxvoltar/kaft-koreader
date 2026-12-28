@@ -240,7 +240,7 @@ function NetworkItem:connect()
     end
 
     self:refresh()
-    UIManager:show(InfoMessage:new{text = text, timeout = 3})
+    Notification:notify(text, Notification.SOURCE_ALWAYS_SHOW)
 end
 
 function NetworkItem:disconnect()
@@ -264,9 +264,7 @@ function NetworkItem:saveAndConnectToNetwork(password_input)
     local new_passwd = password_input:getInputText()
     -- Dont set a empty password if WPA encryption, go through if it’s an open AP
     if (new_passwd == nil or #new_passwd == 0) and string.find(self.info.flags, "WPA") then
-        UIManager:show(InfoMessage:new{
-            text = _("Password cannot be empty."),
-        })
+        Notification:notify(_("Password cannot be empty."), Notification.SOURCE_ALWAYS_SHOW)
     else
         if new_passwd ~= self.info.password then
             self.info.password = new_passwd
@@ -492,10 +490,7 @@ function NetworkSetting:init()
             if G_reader_settings:nilOrTrue("auto_dismiss_wifi_scan") then
                 UIManager:close(self)
             end
-            UIManager:show(InfoMessage:new{
-                text = T(_("Connected to network %1"), BD.wrap(connected_item.display_ssid)),
-                timeout = 3,
-            })
+            Notification:notify(T(_("Connected to network %1"), BD.wrap(connected_item.display_ssid)), Notification.SOURCE_ALWAYS_SHOW)
             self.connect_callback()
         end
     end)

@@ -40,7 +40,7 @@ local function serverLevel(plugin, index)
     return { title = index and server.title or _("Add server"), rows = function(page)
         local function field(label, key, secret)
             local value = server[key] or ""
-            return { text = label, value = value == "" and _("Not set") or secret and "******" or value, tap = function()
+            return { text = label, value = value == "" and _("Not set") or secret and "••••••" or value, tap = function()
                 Entry.show{ title = label, input = value ~= "" and value or key == "url" and "https://" or "", password = secret,
                     on_done = function(text)
                         text = util.trim(text)
@@ -168,7 +168,7 @@ function Opds.level(plugin)
                 hold = function() page:push(serverLevel(plugin, i)) end })
         end
         local folder = G_reader_settings:readSetting("download_dir") or require("ui/kaft/books").home()
-        table.insert(rows, { kind = "heading", text = _("Settings") })
+        table.insert(rows, { kind = "heading", text = _("Settings"), line = true })
         table.insert(rows, { icon = "file-folder", color = Kit.SECONDARY, text = _("Download folder"),
             value = folder:match("[^/]+$") or "/", tap = function()
                 Chooser.show{ path = folder:match("^(.+)/[^/]+$") or "/", done = function(path)

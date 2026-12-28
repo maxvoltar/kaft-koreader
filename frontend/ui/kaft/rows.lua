@@ -10,8 +10,10 @@ A row is a table:
   mark                         gray icon at the far right
   arrow (bool)                 triangle at the right: opens a folder
   into                         function: a cell with a triangle at the right, apart from the rest of the row
-  ink, caret (bool)            label gray (a placeholder), typing caret after the label
+  ink, caret (bool)            label gray (a placeholder), typing caret before a placeholder or after the label
+  clear                        function: a button at the right that empties a field
   disabled, tap, hold
+  line (bool)                  a divider below a heading
   labels, caption              kind = "segments": labels or icons, and a line below
   tiles, cols, h               kind = "tiles": how many next to each other (all of them if not given), height of one
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
@@ -43,7 +45,7 @@ end
 
 --- Height of a row with its divider.
 function Rows.height(row, w)
-    if row.kind == "heading" then return px(32) end
+    if row.kind == "heading" then return px(32) + (row.line and px(1) or 0) end
     if row.kind == "slider" then return px(65) end
     if row.kind == "segments" then return px(row.caption and 108 or 72) end
     if row.kind == "button" then return px(72) end
@@ -172,6 +174,7 @@ function Rows.draw(panel, bb, row, y, opts)
 
     if row.kind == "heading" then
         Kit.text(bb, row.text, pad, y + px(18), { style = "caption", color = Kit.SECONDARY, w = w - 2 * pad })
+        if row.line then Kit.divider(bb, 0, y + body, w) end
         return h
     elseif row.kind == "note" then
         Kit.paragraph(bb, row.text, pad, y + (row.joined and 0 or px(16)), w - 2 * pad, row.primary and PRIMARY or DETAIL)
@@ -275,14 +278,20 @@ function Rows.draw(panel, bb, row, y, opts)
             right = right - Kit.text(bb, row.value, right, line_cy, { style = "value", align = "right",
                 color = row.disabled and Kit.TERTIARY or Kit.SECONDARY, w = right - x - label_w - px(12) }) - px(12)
         end
+        if row.clear then right = w - px(8 + 40 + 4) end
         local tw = Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
         if row.caret then
-            bb:paintRect(x + (row.text ~= "" and tw + px(1) or 0), line_cy - px(13), px(2), px(26), Kit.INK)
+            -- Before a placeholder, after what was typed.
+            bb:paintRect(row.ink and x - px(3) or x + tw + px(1), line_cy - px(13), px(2), px(26), Kit.INK)
         end
     end
     if divider then Kit.divider(bb, 0, y + body, w) end
     if (row.tap and not row.disabled) or row.hold then
         panel:hit(0, y, w, h, not row.disabled and row.tap or function() end, { hold = row.hold })
+    end
+    if row.clear then
+        Kit.icon(bb, "clear", w - px(8 + 32), cy - px(12), 24)
+        panel:hit(w - px(8 + 40), y, px(8 + 40), h, row.clear)
     end
     if row.into then panel:hit(w - px(INTO), y, px(INTO), h, row.into) end
     return h

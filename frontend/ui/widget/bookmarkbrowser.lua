@@ -2070,95 +2070,66 @@ function BookmarkBrowser:editBookmarkNote(item_or_index, textviewer, is_new_note
             input_text = new_note
         end
     end
-    local input_dialog
-    input_dialog = InputDialog:new{
-        title = _("Edit note"),
-        description = "   " .. self:getDialogHeader(item),
+    local function save(value)
+        value = value ~= "" and value or nil -- blank input deletes note
+        anno.note = value
+        local new_type = getBookmarkType(anno)
+        local type_changed = item.type ~= new_type
+        -- book
+        local datetime_updated
+        if book.is_current_file then
+            if item.type ~= "bookmark" then
+                self.ui.highlight:writePdfAnnotation("content", anno, value or "")
+                if type_changed then
+                    if item.type == "highlight" then
+                        self.ui:handleEvent(Event:new("AnnotationsModified",
+                            { anno, nb_highlights_added = -1, nb_notes_added = 1 }))
+                    else -- "note"
+                        self.ui:handleEvent(Event:new("AnnotationsModified",
+                            { anno, nb_highlights_added = 1, nb_notes_added = -1 }))
+                    end
+                    if self.ui.view.highlight.note_mark then -- refresh note marker
+                        UIManager:setDirty(self.ui.dialog, "ui")
+                    end
+                    datetime_updated = true
+                end
+            end
+        else
+            self.books_updated[book] = (self.books_updated[book] or 0) + (type_changed and 1 or 0)
+        end
+        if not datetime_updated then
+            ReaderAnnotation:onAnnotationsModified({ anno }) -- update datetime_updated
+        end
+        -- bookmark browser
+        if textviewer then
+            textviewer:onClose()
+            if self.bm_list then
+                if (self.filter_table.type and type_changed) or self.sorting_mode == "date_updated" then
+                    self:updateBookmarkList(-1)
+                else
+                    item.type = new_type
+                    item.note = anno.note
+                    item.text = self:getItemText(item)
+                    self:refreshBookmarkList()
+                    self:showBookmarkDetails(item)
+                end
+            else
+                item.type = new_type
+                item.note = anno.note
+                self:showBookmarkDetails(item.idx)
+            end
+        end
+    end
+    require("ui/kaft/entry").show{
+        title = item.note and _("Edit note") or _("Add note"),
         input = input_text,
-        allow_newline = true,
-        add_scroll_buttons = true,
-        use_available_height = true,
-        buttons = {
-            {
-                {
-                    text = _("Cancel"),
-                    id = "close",
-                    callback = function()
-                        UIManager:close(input_dialog)
-                        if is_new_note then
-                            -- "Add note" called from highlight dialog and cancelled, remove saved highlight
-                            self.ui.bookmark:removeItemByIndex(item_or_index)
-                        end
-                    end,
-                },
-                {
-                    text = _("Paste"), -- insert highlighted text
-                    enabled = anno.text ~= nil,
-                    callback = function()
-                        input_dialog:addTextToInput(anno.text)
-                    end,
-                },
-                {
-                    text = _("Save"),
-                    is_enter_default = true,
-                    callback = function()
-                        local value = input_dialog:getInputText()
-                        value = value ~= "" and value or nil -- blank input deletes note
-                        UIManager:close(input_dialog)
-                        anno.note = value
-                        local new_type = getBookmarkType(anno)
-                        local type_changed = item.type ~= new_type
-                        -- book
-                        local datetime_updated
-                        if book.is_current_file then
-                            if item.type ~= "bookmark" then
-                                self.ui.highlight:writePdfAnnotation("content", anno, value or "")
-                                if type_changed then
-                                    if item.type == "highlight" then
-                                        self.ui:handleEvent(Event:new("AnnotationsModified",
-                                            { anno, nb_highlights_added = -1, nb_notes_added = 1 }))
-                                    else -- "note"
-                                        self.ui:handleEvent(Event:new("AnnotationsModified",
-                                            { anno, nb_highlights_added = 1, nb_notes_added = -1 }))
-                                    end
-                                    if self.ui.view.highlight.note_mark then -- refresh note marker
-                                        UIManager:setDirty(self.ui.dialog, "ui")
-                                    end
-                                    datetime_updated = true
-                                end
-                            end
-                        else
-                            self.books_updated[book] = (self.books_updated[book] or 0) + (type_changed and 1 or 0)
-                        end
-                        if not datetime_updated then
-                            ReaderAnnotation:onAnnotationsModified({ anno }) -- update datetime_updated
-                        end
-                        -- bookmark browser
-                        if textviewer then
-                            textviewer:onClose()
-                            if self.bm_list then
-                                if (self.filter_table.type and type_changed) or self.sorting_mode == "date_updated" then
-                                    self:updateBookmarkList(-1)
-                                else
-                                    item.type = new_type
-                                    item.note = anno.note
-                                    item.text = self:getItemText(item)
-                                    self:refreshBookmarkList()
-                                    self:showBookmarkDetails(item)
-                                end
-                            else
-                                item.type = new_type
-                                item.note = anno.note
-                                self:showBookmarkDetails(item.idx)
-                            end
-                        end
-                    end,
-                },
-            },
-        },
+        lines = true,
+        on_done = save,
+        on_cancel = is_new_note and function()
+            -- "Add note" called from highlight dialog and cancelled, remove saved highlight
+            self.ui.bookmark:removeItemByIndex(item_or_index)
+        end or nil,
     }
-    UIManager:show(input_dialog)
-    input_dialog:onShowKeyboard()
 end
 
 function BookmarkBrowser:setHighlightedText(item, textviewer, text)

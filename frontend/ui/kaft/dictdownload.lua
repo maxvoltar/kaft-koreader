@@ -1,6 +1,6 @@
 --[[--
-Available dictionaries for one language, full screen (Figma 556:23490): a search row at
-the top, then one row per dictionary. Tapping the search row brings up the keyboard and
+Available dictionaries for one language, full screen (Figma 556:23490): a search row that
+stays at the top, then one row per dictionary. Tapping the search row brings up the keyboard and
 the list narrows as you type; tapping a dictionary asks before downloading it.
 Replaces KOReader's download list.
 ]]
@@ -29,6 +29,11 @@ function DictDownload.show(lang, dicts, download)
     local function update()
         if page then page:refresh() end
     end
+    local function search(text)
+        query = text
+        level.first = 1
+        update()
+    end
     local function stopTyping()
         typing = false
         page.is_always_active = nil
@@ -41,17 +46,15 @@ function DictDownload.show(lang, dicts, download)
         enter_callback = stopTyping,
         addChars = function(_self, chars)
             if chars == "\n" then return stopTyping() end
-            query = query .. chars
-            update()
+            search(query .. chars)
         end,
         delChar = function()
             local chars = util.splitToChars(query)
             table.remove(chars)
-            query = table.concat(chars)
-            update()
+            search(table.concat(chars))
         end,
-        delWord = function() query = query:gsub("%S*%s*$", ""); update() end,
-        delToStartOfLine = function() query = ""; update() end,
+        delWord = function() search((query:gsub("%S*%s*$", ""))) end,
+        delToStartOfLine = function() search("") end,
         leftChar = function() end, rightChar = function() end,
         goToStartOfLine = function() end, goToEndOfLine = function() end,
         upLine = function() end, downLine = function() end,
@@ -79,12 +82,15 @@ function DictDownload.show(lang, dicts, download)
     level = {
         title = _("Available dictionaries"),
         reserve = function() return typing and keyboard and keyboard.height or 0 end,
-        rows = function()
-            local rows = { {
+        pinned = function()
+            return {
                 icon = "search", text = query ~= "" and query or _("Search"),
                 ink = query == "" and Kit.TERTIARY or nil, caret = typing,
-                tap = startTyping,
-            } }
+                tap = startTyping, clear = query ~= "" and function() search("") end or nil,
+            }
+        end,
+        rows = function()
+            local rows = {}
             for _i, dict in ipairs(dicts) do
                 if matches(dict, query) then
                     table.insert(rows, { text = dict.name, tap = function()
@@ -93,8 +99,8 @@ function DictDownload.show(lang, dicts, download)
                     end })
                 end
             end
-            level.value = T("%1 (%2)", lang, #rows - 1) -- the header is drawn after the rows are built
-            if #rows == 1 then
+            level.value = T("%1 (%2)", lang, #rows) -- the header is drawn after the rows are built
+            if #rows == 0 then
                 table.insert(rows, { kind = "note", text = _("No dictionary has this name.") })
             end
             return rows

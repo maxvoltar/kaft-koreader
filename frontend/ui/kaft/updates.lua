@@ -70,9 +70,9 @@ function Updates.show()
                         PageQR.show(release.url, _("Download Kaft"))
                     end } } }
             elseif release == false then
-                Picker.show{ title = _("Kaft is up to date"), options = {} }
+                Notification:notify(_("Kaft is up to date"), Notification.SOURCE_ALWAYS_SHOW)
             else
-                Picker.show{ title = _("Could not check for updates"), text = _("Try again later."), options = {} }
+                Notification:notify(_("Could not check for updates"), Notification.SOURCE_ALWAYS_SHOW)
             end
         end)
     end)

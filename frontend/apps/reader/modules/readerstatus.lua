@@ -121,10 +121,7 @@ function ReaderStatus:onOpenNextOrPreviousFileInFolder(prev)
             filemanagerutil.openFile(self.ui, file)
         end)
     else
-        UIManager:show(InfoMessage:new{
-            text = prev and _("This is the first file in the folder. No previous file to open.")
-                         or _("This is the last file in the folder. No next file to open."),
-        })
+        Notification:notify(prev and _("This is the first file in the folder. No previous file to open.") or _("This is the last file in the folder. No next file to open."), Notification.SOURCE_ALWAYS_SHOW)
     end
     return true
 end

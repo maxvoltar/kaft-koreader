@@ -664,7 +664,7 @@ function InputText:initTextBox(text, char_added)
                 if char_added and i == self.charpos - 1 then -- show last entered char
                     show_charlist[i] = self.charlist[i]
                 else
-                    show_charlist[i] = "*"
+                    show_charlist[i] = "•"
                 end
             end
             show_text = table.concat(show_charlist)

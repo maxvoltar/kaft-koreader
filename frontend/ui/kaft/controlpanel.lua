@@ -175,10 +175,22 @@ function ControlPanel:warmthSettings()
     UIManager:show(Page:new{ level = Options.warmth(ui) }, "ui")
 end
 
-function ControlPanel:onOutside() self:close() end
+-- The panel's black sliders and tiles leave a shadow on the page when a Kindle or Kobo draws over them with the
+-- plain menu refresh. Where the panel was, everything is drawn anew anyway, so that part gets the page turn's
+-- refresh, which clears shadows. The page below only loses its dots and stays calm.
+function ControlPanel:dismiss()
+    if not Device:isREAGL() or Screen.night_mode or not self.panel_h then return self:close() end
+    UIManager:close(self, "[partial]", Geom:new{ x = 0, y = 0, w = self.w, h = self.panel_h })
+    self.closed = true
+    UIManager:forceRePaint() -- on its own: refreshes that touch are merged into one
+    UIManager:setDirty(nil, "ui", Geom:new{ x = 0, y = self.panel_h, w = self.w, h = self.h - self.panel_h })
+end
+
+function ControlPanel:back() self:dismiss() end
+function ControlPanel:onOutside() self:dismiss() end
 
 function ControlPanel:onSwiped(direction)
-    if direction == "north" then self:close() end
+    if direction == "north" then self:dismiss() end
 end
 
 function ControlPanel:onCloseWidget()

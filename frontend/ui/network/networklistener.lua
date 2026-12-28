@@ -69,10 +69,7 @@ function NetworkListener:onInfoWifiOn()
         else
             info_text = _("Already connected.")
         end
-        UIManager:show(InfoMessage:new{
-            text = info_text,
-            timeout = 1,
-        })
+        Notification:notify(info_text, Notification.SOURCE_ALWAYS_SHOW)
     end
 end
 

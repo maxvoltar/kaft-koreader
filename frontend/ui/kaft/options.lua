@@ -521,7 +521,7 @@ function Options.export(ui)
                 plugin:exportFilesNotes({ [last] = true })
             end },
             { text = _("Export from all books"), tap = function() plugin:onExportAllNotes() end },
-            { kind = "heading", text = _("Save as") },
+            { kind = "heading", text = _("Save as"), line = true },
             format(_("Text file"), text),
             format(_("Markdown"), markdown),
         }

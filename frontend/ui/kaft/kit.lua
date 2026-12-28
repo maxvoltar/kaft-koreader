@@ -350,15 +350,28 @@ function Kit.toggle(bb, x1, cy, on)
     Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, on and Kit.PAPER or Kit.INK)
 end
 
---- Progress bar: black up to a straight edge, track gray after it.
+--- Progress bar: black, track gray after it. The black part ends straight between chapter marks, round without them.
 -- marks: chapter starts as fractions of the bar.
 function Kit.progress(bb, x, y, w, h, fraction, marks)
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
     local r = h / 2 / px(1)
+    -- No segment narrower than the bar is thick.
+    local mark_w, shown, last = px(1), {}, x
+    for _, m in ipairs(marks or {}) do
+        local mx = math.floor(x + w * m - mark_w / 2)
+        if mx - last >= h and x + w - (mx + mark_w) >= h then
+            table.insert(shown, mx)
+            last = mx + mark_w
+        end
+    end
     Kit.plate(bb, x, y, w, h, r, Kit.TRACK)
     local fill = math.floor(w * math.min(math.max(fraction or 0, 0), 1))
     if fill > 0 then
         if fill < h then fill = h end
+        if #shown == 0 then
+            Kit.plate(bb, x, y, fill, h, r, Kit.INK)
+            return
+        end
         -- Near 100% the fill runs into the track's round end and takes its shape.
         local round = math.min(px(r), math.floor(w / 2), math.floor(h / 2))
         local tip = math.max(fill - (w - round), 0)
@@ -370,17 +383,7 @@ function Kit.progress(bb, x, y, w, h, fraction, marks)
             bb:colorblitFrom(masks[4], tx, y + h - round, 0, 0, tip, round, Kit.INK)
         end
     end
-    if marks then
-        -- No segment narrower than the bar is thick.
-        local mark_w, last = px(1), x
-        for _, m in ipairs(marks) do
-            local mx = math.floor(x + w * m - mark_w / 2)
-            if mx - last >= h and x + w - (mx + mark_w) >= h then
-                bb:paintRect(mx, y, mark_w, h, Kit.PAPER)
-                last = mx + mark_w
-            end
-        end
-    end
+    for _, mx in ipairs(shown) do bb:paintRect(mx, y, mark_w, h, Kit.PAPER) end
 end
 
 --- Where you are in a list: a rounded thumb, 4 wide, without a track.

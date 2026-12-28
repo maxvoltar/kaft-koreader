@@ -44,7 +44,7 @@ end
 
 local function pluginRows(fm)
     return function(page)
-        local rows = { { kind = "heading", text = _("Installed plugins") } }
+        local rows = { { kind = "heading", text = _("Installed plugins"), line = true } }
         table.insert(rows, Options.statisticsRow(page, fm))
         table.insert(rows, Options.calibreRow(page, Menus.pick(fm.menu.tab_item_table, { "calibre" })[1]))
         table.insert(rows, Options.exportRow(page, fm))

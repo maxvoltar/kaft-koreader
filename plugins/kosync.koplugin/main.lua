@@ -131,24 +131,15 @@ local function getNameStrategy(type)
 end
 
 local function showSyncedMessage()
-    UIManager:show(InfoMessage:new{
-        text = _("Progress has been synchronized."),
-        timeout = 3,
-    })
+    Notification:notify(_("Progress has been synchronized."), Notification.SOURCE_ALWAYS_SHOW)
 end
 
 local function promptLogin()
-    UIManager:show(InfoMessage:new{
-        text = _("Please register or login before using the progress synchronization feature."),
-        timeout = 3,
-    })
+    Notification:notify(_("Sign in to progress sync first"), Notification.SOURCE_ALWAYS_SHOW)
 end
 
 local function showSyncError()
-    UIManager:show(InfoMessage:new{
-        text = _("Something went wrong when syncing progress, please check your network connection and try again later."),
-        timeout = 3,
-    })
+    Notification:notify(_("Could not sync progress, try again later"), Notification.SOURCE_ALWAYS_SHOW)
 end
 
 local function validate(entry)
@@ -517,19 +508,13 @@ function KOSync:login(menu)
                         username = util.trim(username)
                         local ok, err = validateUser(username, password)
                         if not ok then
-                            UIManager:show(InfoMessage:new{
-                                text = T(_("Cannot login: %1"), err),
-                                timeout = 2,
-                            })
+                            Notification:notify(T(_("Cannot login: %1"), err), Notification.SOURCE_ALWAYS_SHOW)
                         else
                             UIManager:close(dialog)
                             UIManager:scheduleIn(0.5, function()
                                 self:doLogin(username, password, menu)
                             end)
-                            UIManager:show(InfoMessage:new{
-                                text = _("Signing in"),
-                                timeout = 1,
-                            })
+                            Notification:notify(_("Signing in"), Notification.SOURCE_ALWAYS_SHOW)
                         end
                     end,
                 },
@@ -540,19 +525,13 @@ function KOSync:login(menu)
                         username = util.trim(username)
                         local ok, err = validateUser(username, password)
                         if not ok then
-                            UIManager:show(InfoMessage:new{
-                                text = T(_("Cannot register: %1"), err),
-                                timeout = 2,
-                            })
+                            Notification:notify(T(_("Cannot register: %1"), err), Notification.SOURCE_ALWAYS_SHOW)
                         else
                             UIManager:close(dialog)
                             UIManager:scheduleIn(0.5, function()
                                 self:doRegister(username, password, menu)
                             end)
-                            UIManager:show(InfoMessage:new{
-                                text = _("Making your account"),
-                                timeout = 1,
-                            })
+                            Notification:notify(_("Making your account"), Notification.SOURCE_ALWAYS_SHOW)
                         end
                     end,
                 },
@@ -580,9 +559,7 @@ function KOSync:doRegister(username, password, menu)
                     "\n" .. status,
             })
         else
-            UIManager:show(InfoMessage:new{
-                text = _("An unknown error occurred while registering."),
-            })
+            Notification:notify(_("An unknown error occurred while registering."), Notification.SOURCE_ALWAYS_SHOW)
         end
     elseif status then
         self.settings.username = username
@@ -614,9 +591,7 @@ function KOSync:doLogin(username, password, menu)
                     "\n" .. status,
             })
         else
-            UIManager:show(InfoMessage:new{
-                text = _("An unknown error occurred while logging in."),
-            })
+            Notification:notify(_("An unknown error occurred while logging in."), Notification.SOURCE_ALWAYS_SHOW)
         end
         Device:setIgnoreInput(false)
         return
@@ -764,10 +739,7 @@ function KOSync:updateProgress(ensure_networking, interactive, on_suspend)
             logger.dbg("KOSync: ok:", ok, "body:", body)
             if ok then
                 if interactive then
-                    UIManager:show(InfoMessage:new{
-                        text = _("Progress has been pushed."),
-                        timeout = 3,
-                    })
+                    Notification:notify(_("Progress has been pushed."), Notification.SOURCE_ALWAYS_SHOW)
                 end
             else
                 -- Queue for retry unless it's an auth failure
@@ -850,10 +822,7 @@ function KOSync:getProgress(ensure_networking, interactive)
 
             if not body.percentage then
                 if interactive then
-                    UIManager:show(InfoMessage:new{
-                        text = _("No progress found for this document."),
-                        timeout = 3,
-                    })
+                    Notification:notify(_("No progress found for this document."), Notification.SOURCE_ALWAYS_SHOW)
                 end
                 return
             end
@@ -861,10 +830,7 @@ function KOSync:getProgress(ensure_networking, interactive)
             if body.device == Device.model
             and body.device_id == self.device_id then
                 if interactive then
-                    UIManager:show(InfoMessage:new{
-                        text = _("Latest progress is coming from this device."),
-                        timeout = 3,
-                    })
+                    Notification:notify(_("Latest progress is coming from this device."), Notification.SOURCE_ALWAYS_SHOW)
                 end
                 return
             end
@@ -877,10 +843,7 @@ function KOSync:getProgress(ensure_networking, interactive)
             if percentage == body.percentage
             or body.progress == progress then
                 if interactive then
-                    UIManager:show(InfoMessage:new{
-                        text = _("The progress has already been synchronized."),
-                        timeout = 3,
-                    })
+                    Notification:notify(_("The progress has already been synchronized."), Notification.SOURCE_ALWAYS_SHOW)
                 end
                 return
             end
