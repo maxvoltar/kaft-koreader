@@ -317,6 +317,66 @@ local function kindleWaitForRadio(is_on)
     logger.warn("Kindle Wi-Fi: radio still not up, state", state, "interface", is_on())
 end
 
+-- With the radio on, the Kindle joins a network it knows by itself. A scan in the meantime breaks that off,
+-- so let it finish first. Returns the state it ended in.
+local function kindleWaitWhileJoining()
+    local state = kindleWifiState()
+    local i = 0
+    while state == "PENDING" and i < 80 do -- 20s in chunks of 250ms
+        C.usleep(250 * 1000)
+        i = i + 1
+        state = kindleWifiState()
+    end
+    logger.info("Kindle Wi-Fi: state", state, "after waiting", i * 0.25, "seconds")
+    return state
+end
+
+-- What wifid reports while it connects, for the log: names of events, and values that can't be a network's name.
+local WIFI_EVENTS = "/tmp/kaft-wifi-events"
+local function kindleStopWifiEvents()
+    os.execute("[ -f " .. WIFI_EVENTS .. ".pid ] && kill $(cat " .. WIFI_EVENTS .. ".pid) 2>/dev/null; rm -f " .. WIFI_EVENTS .. ".pid")
+end
+local function kindleStartWifiEvents()
+    kindleStopWifiEvents()
+    os.execute("lipc-wait-event -m -s 60 com.lab126.wifid '*' > " .. WIFI_EVENTS .. " 2>/dev/null & echo $! > " .. WIFI_EVENTS .. ".pid")
+end
+local function kindleLogWifiEvents()
+    kindleStopWifiEvents()
+    local file = io.open(WIFI_EVENTS, "re")
+    if not file then return end
+    local events = {}
+    for line in file:lines() do
+        local name, value = line:match("^(%S+)%s*(.*)$")
+        if name and #events < 60 then
+            value = value:match('^"?(%u+)"?$') or value:match('^"?([%d/%-]+)"?$')
+            table.insert(events, value and name .. "=" .. value or name)
+        end
+    end
+    file:close()
+    os.remove(WIFI_EVENTS)
+    logger.info("Kindle Wi-Fi events:", table.concat(events, " "))
+end
+
+-- How a network is protected, in the words of wpa_supplicant that the rest of KOReader looks for.
+-- wifid has more names for it than "WPA..." (WPA3 for one). What isn't clearly open counts as protected,
+-- or Kaft would save it without its password.
+local function kindleSecurity(network)
+    local kind = tostring(network.key_mgmt or "")
+    if kind:upper():find("WEP") then return "WEP" end
+    if network.secured ~= "yes" then
+        if network.secured == "no" or kind:upper() == "NONE" or kind:upper() == "OPEN" then return "" end
+    end
+    return kind:find("WPA") and kind or "WPA " .. kind
+end
+
+-- The names of the fields wifid gives us, which differ between firmware versions. No values.
+local function fieldNames(entry)
+    local names = {}
+    for name in pairs(entry or {}) do table.insert(names, tostring(name)) end
+    table.sort(names)
+    return table.concat(names, " ")
+end
+
 -- Check if wifid thinks that the WiFi is enabled
 --[[
 local function isWifiUp()
@@ -454,6 +514,7 @@ function Kindle:initNetworkManager(NetworkMgr)
     local haslipc, _ = pcall(require, "liblipclua")
     if haslipc then
         function NetworkMgr:turnOnWifi(complete_callback, interactive)
+            kindleStartWifiEvents()
             kindleEnableWifi(1)
             kindleWaitForRadio(function() return self:isWifiOn() end)
             return self:reconnectOrShowNetworkMenu(complete_callback, interactive)
@@ -491,17 +552,20 @@ function Kindle:initNetworkManager(NetworkMgr)
 
     --- authenticateNetwork only asks for a connection. This waits for it: whether this network is up, with an address.
     function NetworkMgr:waitForNetwork(network)
-        for i = 1, 80 do -- 20s in chunks of 250ms
+        kindleStartWifiEvents()
+        for i = 1, 120 do -- 30s in chunks of 250ms
             C.usleep(250 * 1000)
             if self:isConnected() then
                 local current = kindleGetCurrentProfile()
                 if current and current.essid == network.ssid then
                     logger.info("Kindle Wi-Fi: connected after", i * 0.25, "seconds")
+                    kindleLogWifiEvents()
                     return true
                 end
             end
         end
         logger.warn("Kindle Wi-Fi: no connection, state", kindleWifiState(), "address", self:isConnected())
+        kindleLogWifiEvents()
         return false
     end
 
@@ -527,7 +591,14 @@ function Kindle:initNetworkManager(NetworkMgr)
     end
 
     function NetworkMgr:getNetworkList()
-        local scan_list, err = kindleScanThenGetResults()
+        local state = kindleWaitWhileJoining()
+        kindleLogWifiEvents()
+        local scan_list, err
+        if state == "CONNECTED" then
+            scan_list, err = kindleGetScanList() -- only the network it is on
+        else
+            scan_list, err = kindleScanThenGetResults()
+        end
         if not scan_list then
             return nil, err
         end
@@ -538,7 +609,11 @@ function Kindle:initNetworkManager(NetworkMgr)
         local saved_count, password_count = 0, 0
         for _, network in ipairs(scan_list) do
             local password = nil
-            if network.known == "yes" then
+            local saved = network.known == "yes"
+            for _, p in ipairs(saved_profiles) do -- not every firmware marks them in the scan
+                if p.essid and p.essid ~= "" and p.essid == network.essid then saved = true end
+            end
+            if saved then
                 saved_count = saved_count + 1
                 for _, p in ipairs(saved_profiles) do
                     -- Earlier FW do not have a netid field at all, fall back to essid as that's the best we'll get (we don't get bssid either)...
@@ -553,16 +628,24 @@ function Kindle:initNetworkManager(NetworkMgr)
                 -- signal_level is purely for fun, the widget doesn't do anything with it. The WpaClient backend stores the raw dBa attenuation in it.
                 signal_level = string.format("%d/%d", network.signal, network.signal_max),
                 signal_quality = qualities[network.signal] or 0,
-                saved = network.known == "yes", -- the Kindle can join it, also when it doesn't tell us the password
+                saved = saved, -- the Kindle can join it, also when it doesn't tell us the password
                 -- See comment above about netid being unfortunately optional...
                 connected = current_profile and ((current_profile.netid and current_profile.netid ~= -1 and current_profile.netid == network.netid)
-                         or (current_profile.netid == nil and current_profile.essid ~= "" and current_profile.essid == network.essid)),
-                flags = network.key_mgmt,
+                         or ((current_profile.netid == nil or state == "CONNECTED") and current_profile.essid ~= "" and current_profile.essid == network.essid)),
+                flags = kindleSecurity(network),
+                maybe_open = not network.secured and (network.key_mgmt or "") == "", -- then an empty password will do
                 ssid = network.essid ~= "" and network.essid,
                 password = password,
             })
         end
         logger.info("Kindle Wi-Fi:", #network_list, "networks found,", saved_count, "of them saved,", password_count, "with a password; saved profiles:", #saved_profiles)
+        local kinds = {}
+        for _, network in ipairs(scan_list) do
+            table.insert(kinds, tostring(network.key_mgmt) .. "/" .. tostring(network.secured))
+        end
+        logger.info("Kindle Wi-Fi: security:", table.concat(kinds, " "))
+        logger.info("Kindle Wi-Fi: scan fields:", fieldNames(scan_list[1]), "- profile fields:", fieldNames(saved_profiles[1]),
+            "- known:", tostring(scan_list[1] and scan_list[1].known))
         return network_list, nil
     end
 

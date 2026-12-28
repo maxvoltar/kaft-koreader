@@ -84,6 +84,7 @@ function Wifi.level(opts)
             if networks then refresh() elseif isOn() then scan() end
         end
     end
+    local askPassword
     local function connect(network)
         for _i, other in ipairs(networks) do
             if other.connected and other ~= network then
@@ -109,6 +110,8 @@ function Wifi.level(opts)
                 NetworkMgr:scheduleConnectivityCheck() -- tells the rest of Kaft
             end
         else
+            -- The Kindle doesn't say why. The password is the likely reason, so ask for it again.
+            if Device:isKindle() and secured(network) then askPassword(network) end
             Notification:notify(err or _("Connection failed"), Notification.SOURCE_ALWAYS_SHOW)
         end
         refresh()
@@ -121,9 +124,12 @@ function Wifi.level(opts)
         was_joining = false
         for _i, network in ipairs(networks) do network.connected = nil end
     end
-    local function askPassword(network)
+    askPassword = function(network)
         Entry.show{ title = _("Wi-Fi password"), password = true, input = network.password or "", on_done = function(password)
-            if password == "" then return false end
+            if password == "" then
+                if not network.maybe_open then return false end
+                network.flags = ""
+            end
             network.password, network.psk = password, nil
             NetworkMgr:saveNetwork(network)
             UIManager:nextTick(function() connect(network) end)
