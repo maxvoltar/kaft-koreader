@@ -89,7 +89,7 @@ function NetworkMgr:connectivityCheck(iter, callback, widget)
         -- Handle the UI warning if it's from a beforeWifiAction...
         if widget then
             UIManager:close(widget)
-            UIManager:show(InfoMessage:new{ text = _("Error connecting to the network") })
+            Notification:notify(_("Connection failed"), Notification.SOURCE_ALWAYS_SHOW)
         end
         return
     end
@@ -413,10 +413,7 @@ function NetworkMgr:enableWifi(wifi_cb, interactive)
         end
         -- Make it more obvious to the user when interactive...
         if interactive then
-            UIManager:show(InfoMessage:new{
-                text = _("A previous connection attempt is still ongoing, this one will be ignored!"),
-                timeout = 3,
-            })
+            Notification:notify(_("Still connecting to Wi-Fi"), Notification.SOURCE_ALWAYS_SHOW)
         end
         return
     end
@@ -1147,7 +1144,7 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
     local network_list, err = self:getNetworkList()
     UIManager:close(info)
     if network_list == nil then
-        UIManager:show(InfoMessage:new{text = err})
+        Notification:notify(err, Notification.SOURCE_ALWAYS_SHOW)
         return false
     end
     -- NOTE: Fairly hackish workaround for #4387,
@@ -1157,7 +1154,7 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
         logger.warn("Initial Wi-Fi scan yielded no results, rescanning")
         network_list, err = self:getNetworkList()
         if network_list == nil then
-            UIManager:show(InfoMessage:new{text = err})
+            Notification:notify(err, Notification.SOURCE_ALWAYS_SHOW)
             return false
         end
     end
@@ -1191,9 +1188,11 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
 
     -- Next, look for our own preferred networks...
     local err_msg = _("Connection failed")
+    local tried = false
     if not success then
         for dummy, network in ipairs(network_list) do
-            if network.password then
+            if network.password or network.saved then
+                tried = true
                 -- If we hit a preferred network and we're not already connected,
                 -- attempt to connect to said preferred network....
                 logger.dbg("NetworkMgr: Attempting to authenticate on preferred network", util.fixUtf8(network.ssid, "�"))
@@ -1253,17 +1252,14 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
         --       and authenticateNetwork is async,
         --       so we don't *actually* have a full connection yet,
         --       we've just *started* connecting to the requested network...
-        UIManager:show(InfoMessage:new{
-            tag = "NetworkMgr", -- for crazy KOSync purposes
-            text = T(_(Device:isKindle() and "Connecting to network %1…" or "Connected to network %1"), BD.wrap(util.fixUtf8(ssid, "�"))),
-            timeout = 3,
-        })
+        Notification:notify(T(_(Device:isKindle() and "Connecting to network %1…" or "Connected to network %1"), BD.wrap(util.fixUtf8(ssid, "�"))),
+            Notification.SOURCE_ALWAYS_SHOW)
         logger.dbg("NetworkMgr: Connected to network", util.fixUtf8(ssid, "�"))
     else
-        UIManager:show(InfoMessage:new{
-            text = err_msg,
-            timeout = 3,
-        })
+        -- Without a network we know, the list that opens says enough.
+        if tried or not interactive then
+            Notification:notify(err_msg or _("Connection failed"), Notification.SOURCE_ALWAYS_SHOW)
+        end
         logger.dbg("NetworkMgr: Failed to connect:", err_msg, "; last attempt on ssid:", ssid and util.fixUtf8(ssid, "�") or "<none>")
     end
 
@@ -1277,6 +1273,8 @@ function NetworkMgr:reconnectOrShowNetworkMenu(complete_callback, interactive)
             -- Let enableWifi tear it all down when we're non-interactive
             success = false
         end
+    elseif interactive and not self.wifi_toggle_long_press then
+        require("ui/kaft/wifi").found(network_list)
     elseif self.wifi_toggle_long_press then
         -- Success, but we asked for the list, show it w/o any callbacks.
         -- (We *could* potentially setup a pair of callbacks that just send Network* events, but it's probably not worth it).

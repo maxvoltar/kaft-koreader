@@ -46,7 +46,9 @@ local function secured(network) return (network.flags or ""):find("WPA") ~= nil 
 function Wifi.level(opts)
     opts = opts or {}
     local networks = opts.networks
+    local shown_on -- the switch as the rows show it
     local wanted -- what the switch was set to, while the radio still follows
+    local looking, was_joining = false, false
     local page
 
     local function refresh() if page and not page.closed then page:refresh() end end
@@ -63,6 +65,25 @@ function Wifi.level(opts)
         end
         refresh()
     end
+    -- Finds the networks, but not while the reader is still joining one: a scan would get in the way.
+    local look
+    look = function()
+        if not page or page.closed then
+            looking = false
+        elseif NetworkMgr.pending_connection then
+            was_joining = true
+            UIManager:scheduleIn(0.5, look)
+        elseif was_joining and not NetworkMgr:isConnected() then -- it gave up, and turns Wi-Fi off
+            looking, was_joining = false, false
+            for _i, network in ipairs(networks or {}) do network.connected = nil end
+            Notification:notify(_("Connection failed"), Notification.SOURCE_ALWAYS_SHOW)
+            refresh()
+            UIManager:scheduleIn(2, refresh) -- the radio takes a moment
+        else
+            looking, was_joining = false, false
+            if networks then refresh() elseif isOn() then scan() end
+        end
+    end
     local function connect(network)
         for _i, other in ipairs(networks) do
             if other.connected and other ~= network then
@@ -71,15 +92,34 @@ function Wifi.level(opts)
                 other.connected = nil
             end
         end
-        local ok, err = NetworkMgr:authenticateNetwork(network)
+        local ok, err = during(_("Connecting to Wi-Fi"), function()
+            local joined, why = NetworkMgr:authenticateNetwork(network)
+            if not joined then return false, why end
+            NetworkMgr:obtainIP()
+            if NetworkMgr.waitForNetwork then joined = NetworkMgr:waitForNetwork(network) end
+            return joined
+        end)
         if ok then
-            during(_("Connecting to Wi-Fi"), function() NetworkMgr:obtainIP() end)
             network.connected = true
-            if opts.connected then opts.connected() end
+            if network.password or Device:isKindle() then network.saved = true end
+            if opts.connected then
+                opts.connected()
+            else
+                NetworkMgr:unscheduleConnectivityCheck()
+                NetworkMgr:scheduleConnectivityCheck() -- tells the rest of Kaft
+            end
         else
             Notification:notify(err or _("Connection failed"), Notification.SOURCE_ALWAYS_SHOW)
         end
         refresh()
+    end
+    -- Someone picks a network while the reader still tries another: stop that, or it turns Wi-Fi off when it fails.
+    local function stopJoining()
+        if not NetworkMgr.pending_connection then return end
+        NetworkMgr:unscheduleConnectivityCheck()
+        NetworkMgr.pending_connection = false
+        was_joining = false
+        for _i, network in ipairs(networks) do network.connected = nil end
     end
     local function askPassword(network)
         Entry.show{ title = _("Wi-Fi password"), password = true, input = network.password or "", on_done = function(password)
@@ -90,10 +130,11 @@ function Wifi.level(opts)
         end }
     end
     local function join(network)
+        stopJoining()
         if (network.flags or ""):find("WEP") then
             Picker.show{ title = _("This network can't be used"), text = _("It uses WEP, an old kind of security."), options = {} }
-        elseif network.password or not secured(network) then
-            if not network.password then
+        elseif network.password or network.saved or not secured(network) then
+            if not network.password and not network.saved then
                 network.password = ""
                 NetworkMgr:saveNetwork(network)
             end
@@ -113,7 +154,7 @@ function Wifi.level(opts)
                 refresh()
             end })
         end
-        if network.password and secured(network) then
+        if (network.password or network.saved) and secured(network) then
             table.insert(choices, { text = _("Change password"), tap = function() askPassword(network) end })
         end
         if network.password and not Device:isKindle() then
@@ -164,22 +205,30 @@ function Wifi.level(opts)
 
     return {
         title = _("Wi-Fi"),
-        value = function() return isOn() and networks and T(_("%1 found"), #networks) or nil end,
+        value = function()
+            -- The radio went on or off since the rows were made.
+            if shown_on ~= nil and isOn() ~= shown_on then UIManager:nextTick(refresh) end
+            return shown_on and networks and T(_("%1 found"), #networks) or nil
+        end,
         footer = macAddress() and T(_("MAC address: %1"), macAddress()),
         rows = function(p)
             page = p
-            open = { page = p, set = function(found, connected)
+            open = { page = p, found = function(found) networks = found end, set = function(found, connected)
                 networks, opts.connected, wanted = found, connected, nil
+                NetworkMgr.pending_connection = false -- this page connects from here
                 refresh()
             end }
-            local on = isOn()
-            local rows = { { text = _("Wi-Fi"), toggle = on and true or false, tap = switch } }
+            local on = isOn() and true or false
+            shown_on = on
+            local rows = { { text = _("Wi-Fi"), toggle = on, tap = switch } }
             for _i, row in ipairs(opts.more and opts.more(p) or {}) do table.insert(rows, row) end
             if not on then return rows end
-            if not networks then
-                if wanted == nil then UIManager:nextTick(function() if not networks and not p.closed then scan() end end) end
-                return rows
+            local joining = NetworkMgr.pending_connection
+            if (not networks or joining) and wanted == nil and not looking then
+                looking = true
+                UIManager:nextTick(look)
             end
+            if not networks then return rows end
             table.sort(networks, function(a, b)
                 if (a.connected and 1 or 0) ~= (b.connected and 1 or 0) then return a.connected and true or false end
                 return a.signal_quality > b.signal_quality
@@ -188,7 +237,7 @@ function Wifi.level(opts)
                 table.insert(rows, {
                     icon = Panel.wifiSignalIcon(network.signal_quality), color = false,
                     text = util.fixUtf8(network.ssid or _("Hidden network"), "�"),
-                    value = network.connected and _("Connected") or network.password and _("Saved") or nil,
+                    value = network.connected and (joining and _("Connecting") or _("Connected")) or (network.password or network.saved) and _("Saved") or nil,
                     mark = secured(network) and "lock" or nil,
                     tap = function() if network.connected then options(network) else join(network) end end,
                     hold = function() options(network) end,
@@ -200,6 +249,11 @@ function Wifi.level(opts)
             return rows
         end,
     }
+end
+
+--- The networks that were just found, for the page if it is on the screen: it doesn't have to look again.
+function Wifi.found(networks)
+    if open and not open.page.closed then open.found(networks) end
 end
 
 --- The page on its own: from KOReader's network manager, with the networks it found.
