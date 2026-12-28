@@ -324,7 +324,7 @@ function InputText:getTextWidth()
 end
 
 function InputText:hasClearButton()
-    return self.clear_button and not self.readonly and not self.is_password_type and #self.charlist > 0
+    return self.clear_button and not self.readonly and #self.charlist > 0
 end
 
 function InputText:paintTo(bb, x, y)

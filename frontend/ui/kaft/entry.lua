@@ -41,7 +41,7 @@ end
 function Entry:makeField(text, height)
     if self.field then self.field:onCloseWidget() end
     local look = Keyboard.fieldOptions()
-    local has_clear = not self.password and not self.lines
+    local has_clear = not self.lines
     self.field = InputText:new{
         text = text, hint = self.hint, parent = self, scroll = true, cursor_at_end = true,
         text_type = self.password and not self.reveal and "password" or "text", show_password_toggle = false,
