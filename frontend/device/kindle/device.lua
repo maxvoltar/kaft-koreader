@@ -332,32 +332,6 @@ local function kindleWaitWhileJoining()
     return state
 end
 
--- What wifid reports while it connects, for the log: names of events, and values that can't be a network's name.
-local WIFI_EVENTS = "/tmp/kaft-wifi-events"
-local function kindleStopWifiEvents()
-    os.execute("[ -f " .. WIFI_EVENTS .. ".pid ] && kill $(cat " .. WIFI_EVENTS .. ".pid) 2>/dev/null; rm -f " .. WIFI_EVENTS .. ".pid")
-end
-local function kindleStartWifiEvents()
-    kindleStopWifiEvents()
-    os.execute("lipc-wait-event -m -s 60 com.lab126.wifid '*' > " .. WIFI_EVENTS .. " 2>/dev/null & echo $! > " .. WIFI_EVENTS .. ".pid")
-end
-local function kindleLogWifiEvents()
-    kindleStopWifiEvents()
-    local file = io.open(WIFI_EVENTS, "re")
-    if not file then return end
-    local events = {}
-    for line in file:lines() do
-        local name, value = line:match("^(%S+)%s*(.*)$")
-        if name and #events < 60 then
-            value = value:match('^"?(%u+)"?$') or value:match('^"?([%d/%-]+)"?$')
-            table.insert(events, value and name .. "=" .. value or name)
-        end
-    end
-    file:close()
-    os.remove(WIFI_EVENTS)
-    logger.info("Kindle Wi-Fi events:", table.concat(events, " "))
-end
-
 -- How a network is protected, in the words of wpa_supplicant that the rest of KOReader looks for.
 -- wifid has more names for it than "WPA..." (WPA3 for one). What isn't clearly open counts as protected,
 -- or Kaft would save it without its password.
@@ -368,14 +342,6 @@ local function kindleSecurity(network)
         if network.secured == "no" or kind:upper() == "NONE" or kind:upper() == "OPEN" then return "" end
     end
     return kind:find("WPA") and kind or "WPA " .. kind
-end
-
--- The names of the fields wifid gives us, which differ between firmware versions. No values.
-local function fieldNames(entry)
-    local names = {}
-    for name in pairs(entry or {}) do table.insert(names, tostring(name)) end
-    table.sort(names)
-    return table.concat(names, " ")
 end
 
 -- Check if wifid thinks that the WiFi is enabled
@@ -515,7 +481,6 @@ function Kindle:initNetworkManager(NetworkMgr)
     local haslipc, _ = pcall(require, "liblipclua")
     if haslipc then
         function NetworkMgr:turnOnWifi(complete_callback, interactive)
-            kindleStartWifiEvents()
             kindleEnableWifi(1)
             kindleWaitForRadio(function() return self:isWifiOn() end)
             return self:reconnectOrShowNetworkMenu(complete_callback, interactive)
@@ -553,20 +518,17 @@ function Kindle:initNetworkManager(NetworkMgr)
 
     --- authenticateNetwork only asks for a connection. This waits for it: whether this network is up, with an address.
     function NetworkMgr:waitForNetwork(network)
-        kindleStartWifiEvents()
         for i = 1, 120 do -- 30s in chunks of 250ms
             C.usleep(250 * 1000)
             if self:isConnected() then
                 local current = kindleGetCurrentProfile()
                 if current and current.essid == network.ssid then
                     logger.info("Kindle Wi-Fi: connected after", i * 0.25, "seconds")
-                    kindleLogWifiEvents()
                     return true
                 end
             end
         end
         logger.warn("Kindle Wi-Fi: no connection, state", kindleWifiState(), "address", self:isConnected())
-        kindleLogWifiEvents()
         return false
     end
 
@@ -594,7 +556,6 @@ function Kindle:initNetworkManager(NetworkMgr)
     -- While connected, this is only the network it is on, unless everything is set.
     function NetworkMgr:getNetworkList(everything)
         local state = kindleWaitWhileJoining()
-        kindleLogWifiEvents()
         local scan_list, err
         if state == "CONNECTED" then
             if everything then scan_list = kindleScanThenGetResults(true) end
@@ -656,8 +617,6 @@ function Kindle:initNetworkManager(NetworkMgr)
             table.insert(kinds, tostring(network.key_mgmt) .. "/" .. tostring(network.secured))
         end
         logger.info("Kindle Wi-Fi: security:", table.concat(kinds, " "))
-        logger.info("Kindle Wi-Fi: scan fields:", fieldNames(scan_list[1]), "- profile fields:", fieldNames(saved_profiles[1]),
-            "- known:", tostring(scan_list[1] and scan_list[1].known))
         return network_list, nil
     end
 

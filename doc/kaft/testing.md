@@ -69,6 +69,10 @@ Use it to read for a few days. If you have half an hour, try these:
 - Try the Clock sleep screen overnight, and see how much battery it used.
 - Tell us if anything looks too small, too large or cut off. We have not seen it on your screen.
 
+## If progress sync doesn't work
+
+Progress sync uses KOReader's own server unless you choose another, and that server has been down on and off since August 2026. If signing in fails, go to Settings > Progress sync, set Sync server URL to `https://sync.crosspointreader.com`, and sign up there. It is the server Kaft for CrossPoint uses.
+
 ## Report a problem
 
 [Open an issue](https://github.com/maxvoltar/kaft/issues/new/choose) and mention:
