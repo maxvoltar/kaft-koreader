@@ -162,7 +162,6 @@ function ControlPanel:draw(bb)
     end
     for i, tile in ipairs(tiles) do
         local x = pad + (i - 1) * (tile_w + gap)
-        tile.soft = true
         self:drawTile(bb, x, y, tile_w, tile_h, tile)
     end
 end

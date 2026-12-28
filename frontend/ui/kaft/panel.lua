@@ -385,7 +385,7 @@ function Panel:tileHeight(tiles, w)
     return Panel.isLarge() and onOneLine(tiles, w) and px(82) or math.min(w, px(98))
 end
 
---- Plate with an icon and a label. tile: icon, text, sub (gray), on (inverted), soft (gray icon), tap
+--- Plate with an icon and a label. tile: icon, text, sub (gray), on (inverted), tap
 function Panel:drawTile(bb, x, y, w, h, tile)
     local center, inner = x + w / 2, w - px(16)
     local ink = tile.on and Kit.PAPER or Kit.INK
@@ -393,7 +393,7 @@ function Panel:drawTile(bb, x, y, w, h, tile)
     local lines, line = tileLines(tile, w), px(18)
     local ty = y + math.floor((h - px(24 + 8) - #lines * line) / 2)
     Kit.plate(bb, x, y, w, h, 8, tile.on and Kit.INK or Kit.PLATE)
-    Kit.icon(bb, tile.icon, center - px(12), ty, 24, tile.soft and gray or ink)
+    Kit.icon(bb, tile.icon, center - px(12), ty, 24, ink)
     ty = ty + px(24 + 8)
     for _i, words in ipairs(lines) do
         local text, sub = words[1], words[2]
