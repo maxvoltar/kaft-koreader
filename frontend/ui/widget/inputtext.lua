@@ -16,7 +16,6 @@ local UIManager = require("ui/uimanager")
 local dbg = require("dbg")
 local util = require("util")
 local _ = require("gettext")
-local Screen = Device.screen
 
 local Keyboard -- Conditional instantiation
 local FocusManagerInstance -- Delayed instantiation
@@ -160,7 +159,7 @@ local function initTouchEvents()
                 self.focused = true
             end
             -- We might have an incorrect visual focus if we used a DPad, so we need to remove it.
-            if Device:hasDPad() then
+            if Device:hasDPad() and self.parent.getFocusableWidgetXY then
                 local x, y = self.parent:getFocusableWidgetXY(self)
                 if x and y then
                     -- Use FORCED_FOCUS to guarantee visual updates (Unfocus old, Focus new)
@@ -254,6 +253,30 @@ end
 
 InputText.initInputEvents()
 
+local function Picker() return require("ui/kaft/picker") end -- it needs this file itself
+
+local function copy(text)
+    Device.input.setClipboardText(text)
+    UIManager:show(Notification:new{ text = _("Copied") })
+end
+
+--- What holding the text offers, only what can be done now. Modal: the keyboard below it is too.
+function InputText:showClipboardSheet()
+    local clipboard, options = Device.input.getClipboardText(), {}
+    if #self.charlist > 0 and self.text_type ~= "password" then
+        table.insert(options, { text = _("Select"), tap = function()
+            UIManager:show(Notification:new{ text = _("Tap the start, then hold the text") })
+            self.do_select = true
+            self:initTextBox()
+        end })
+        table.insert(options, { text = _("Copy all"), tap = function() copy(table.concat(self.charlist)) end })
+    end
+    if clipboard and clipboard ~= "" then
+        table.insert(options, { text = _("Paste"), tap = function() self:addChars(clipboard) end })
+    end
+    if #options > 0 then Picker().show{ modal = true, options = options } end
+end
+
 function InputText:holdTextBox(arg, ges)
     if self.parent.onSwitchFocus then
         self.parent:onSwitchFocus(self)
@@ -267,110 +290,13 @@ function InputText:holdTextBox(arg, ges)
             else -- select start
                 self.selection_start_pos = self.charpos
                 UIManager:show(Notification:new{
-                    text = _("Set cursor to end of selection, then long-press in text box."),
+                    text = _("Tap the end, then hold the text"),
                 })
             end
             self._hold_handled = true
             return true
         end
-        local clipboard_value = Device.input.getClipboardText()
-        local is_clipboard_empty = clipboard_value == ""
-        local clipboard_dialog
-        clipboard_dialog = require("ui/widget/textviewer"):new{
-            title = _("Clipboard"),
-            show_menu = false,
-            text = is_clipboard_empty and _("(empty)") or clipboard_value,
-            fgcolor = is_clipboard_empty and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_BLACK,
-            width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 0.8),
-            height = math.floor(math.max(Screen:getWidth(), Screen:getHeight()) * 0.4),
-            justified = false,
-            modal = true,
-            stop_events_propagation = true,
-            buttons_table = {
-                {
-                    {
-                        text = _("Delete all"),
-                        enabled = #self.charlist > 0,
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            self:delAll()
-                        end,
-                    },
-                    {
-                        text = _("Undo last deletion"),
-                        enabled = self.undo_charlist ~= nil,
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            self:undoLastDeletion()
-                        end,
-                    },
-                },
-                {
-                    {
-                        text = _("Copy all"),
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            Device.input.setClipboardText(table.concat(self.charlist))
-                            UIManager:show(Notification:new{
-                                text = _("All text copied to clipboard."),
-                            })
-                        end,
-                    },
-                    {
-                        text = _("Copy line"),
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            local txt = table.concat(self.charlist, "", self:getStringPos())
-                            Device.input.setClipboardText(txt)
-                            UIManager:show(Notification:new{
-                                text = _("Line copied to clipboard."),
-                            })
-                        end,
-                    },
-                    {
-                        text = _("Copy word"),
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            local txt = table.concat(self.charlist, "", self:getStringPos(true))
-                            Device.input.setClipboardText(txt)
-                            UIManager:show(Notification:new{
-                                text = _("Word copied to clipboard."),
-                            })
-                        end,
-                    },
-                },
-                {
-                    {
-                        text = _("Select"),
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            UIManager:show(Notification:new{
-                                text = _("Set cursor to start of selection, then long-press in text box."),
-                            })
-                            self.do_select = true
-                            self:initTextBox()
-                        end,
-                    },
-                    {
-                        text = _("Paste"),
-                        enabled = not is_clipboard_empty,
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            self:addChars(clipboard_value)
-                        end,
-                    },
-                    {
-                        text = "\u{F435}", -- pin
-                        enabled = not self.disable_clipboard_snippet_edit or self.clipboard_settings.snippets ~= nil,
-                        callback = function()
-                            UIManager:close(clipboard_dialog)
-                            self:showClipboardSnippets()
-                        end,
-                    },
-                },
-            },
-        }
-        UIManager:show(clipboard_dialog)
+        self:showClipboardSheet()
     end
     self._hold_handled = true
     return true
@@ -387,145 +313,13 @@ function InputText:showSelectionDialog()
         selection_start_pos, selection_end_pos = selection_end_pos + 1, selection_start_pos - 1
     end
     local txt = table.concat(self.charlist, "", selection_start_pos, selection_end_pos)
-    local selection_dialog
-    selection_dialog = require("ui/widget/textviewer"):new{
-        title = _("Selection"),
-        show_menu = false,
-        text = txt,
-        width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 0.8),
-        height = math.floor(math.max(Screen:getWidth(), Screen:getHeight()) * 0.4),
-        justified = false,
-        modal = true,
-        stop_events_propagation = true,
-        buttons_table = {
-            {
-                {
-                    text = _("Delete"),
-                    callback = function()
-                        UIManager:close(selection_dialog)
-                        self:delSelection(selection_start_pos, selection_end_pos)
-                    end,
-                },
-                {
-                    text = _("Copy"),
-                    callback = function()
-                        UIManager:close(selection_dialog)
-                        Device.input.setClipboardText(txt)
-                        UIManager:show(Notification:new{
-                            text = _("Selection copied to clipboard."),
-                        })
-                    end,
-                },
-            },
-        },
-    }
-    UIManager:show(selection_dialog)
-end
-
-function InputText:showClipboardSnippets()
-    local ButtonDialog = require("ui/widget/buttondialog")
-    local snippets_dialog
-    local buttons = self.disable_clipboard_snippet_edit and {} or {
-        {
-            {
-                text = _("New"),
-                font_face = "smallinfofont",
-                font_size = 22,
-                align = "left",
-                callback = function()
-                    UIManager:close(snippets_dialog)
-                    self:editClipboardSnippet()
-                end,
-            },
-        },
-    }
-    if self.clipboard_settings.snippets then
-        for i, v in ipairs(self.clipboard_settings.snippets) do
-            table.insert(buttons, {{
-                text = v.name and string.format("%s (%s)", v.name, v.text) or v.text,
-                menu_style = true,
-                avoid_text_truncation = false,
-                callback = function()
-                    UIManager:close(snippets_dialog)
-                    self:addChars(v.text)
-                end,
-                hold_callback = function()
-                    if not self.disable_clipboard_snippet_edit then
-                        UIManager:close(snippets_dialog)
-                        self:editClipboardSnippet(i)
-                    end
-                end,
-            }})
-        end
-    end
-    snippets_dialog = ButtonDialog:new{
-        width_factor = 0.6,
-        buttons = buttons,
-        modal = true,
-    }
-    UIManager:show(snippets_dialog)
-end
-
-function InputText:editClipboardSnippet(idx)
-    local MultiInputDialog = require("ui/widget/multiinputdialog")
-    local item = idx and self.clipboard_settings.snippets[idx]
-    local snippet_dialog
-    snippet_dialog = MultiInputDialog:new{
-        title = _("Clipboard snippet"),
-        fields = {
-            {
-                text = item and item.text or Device.input.getClipboardText(),
-                hint = _("text"),
-                allow_newline = true,
-            },
-            {
-                text = item and item.name,
-                hint = _("name (optional)"),
-            },
-        },
-        disable_clipboard_snippet_edit = true,
-        buttons = {
-            {
-                {
-                    text = _("Cancel"),
-                    id = "close",
-                    callback = function()
-                        UIManager:close(snippet_dialog)
-                    end,
-                },
-                {
-                    text = _("Remove"),
-                    enabled = idx ~= nil,
-                    callback = function()
-                        UIManager:close(snippet_dialog)
-                        table.remove(self.clipboard_settings.snippets, idx)
-                        if not next(self.clipboard_settings.snippets) then
-                            self.clipboard_settings.snippets = nil
-                        end
-                        self:showClipboardSnippets()
-                    end,
-                },
-                {
-                    text = _("Save"),
-                    callback = function()
-                        local fields = snippet_dialog:getFields()
-                        if fields[1] ~= "" then
-                            UIManager:close(snippet_dialog)
-                            self.clipboard_settings.snippets = self.clipboard_settings.snippets or {}
-                            idx = idx or #self.clipboard_settings.snippets + 1
-                            self.clipboard_settings.snippets[idx] = {
-                                text = fields[1],
-                                name = fields[2] ~= "" and fields[2] or nil,
-                            }
-                            self:showClipboardSnippets()
-                        end
-                    end,
-                },
-            },
-        },
-    }
-    UIManager:show(snippet_dialog)
-    snippet_dialog:onShowKeyboard()
+    if txt == "" then return end
+    Picker().show{ modal = true, title = _("Selection"), text = txt, options = {
+        { text = _("Copy"), tap = function() copy(txt) end },
+        { text = _("Delete"), icon = "trash", tap = function()
+            self:delSelection(selection_start_pos, selection_end_pos)
+        end },
+    } }
 end
 
 function InputText:checkTextEditability()

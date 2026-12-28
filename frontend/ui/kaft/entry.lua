@@ -47,7 +47,7 @@ function Entry:makeField(text, height)
         text_type = self.password and not self.reveal and "password" or "text", show_password_toggle = false,
         clear_button = has_clear, height = height, scroll_by_pan = self.lines,
         face = look.face, bordersize = look.bordersize, radius = look.radius, padding = look.padding, margin = look.margin,
-        width = self.w - 2 * (PAD + look.padding + look.bordersize) - (has_clear and Keyboard.clearWidth() or 0),
+        width = self.w - 2 * (PAD + look.padding + look.bordersize),
         enter_callback = not self.lines and function() self:done() end or nil,
     }
     self[1] = self.field
