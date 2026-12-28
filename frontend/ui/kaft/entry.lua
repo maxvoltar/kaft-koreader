@@ -78,7 +78,7 @@ function Entry:draw(bb)
     local keys = self.field:getKeyboardDimen()
     local hint_y = self.h - keys.h - px(24)
     if hint_y - px(10) > y then
-        Kit.text(bb, _("Tap and hold on a key for special characters"), self.w / 2, hint_y,
+        Kit.text(bb, _("Hold a key for special characters"), self.w / 2, hint_y,
             { style = "body", color = Kit.SECONDARY, align = "center", w = self.w - px(32) })
     end
 end
