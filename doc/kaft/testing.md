@@ -1,8 +1,10 @@
-# Trying Kaft for KOReader
+# Try Kaft on a Kindle, Kobo or another reader
 
-Kaft for KOReader is KOReader with a new interface. It goes in the same place as KOReader, so you install it over KOReader and can go back at any time.
+On these readers, Kaft is a new interface on top of KOReader, a free reading app. You install Kaft over KOReader, and you can go back at any time.
 
-It has been used on one device so far, a Kindle Paperwhite (12th generation). On anything else you may be the first. That is why we ask.
+Of these readers, Kaft has been used on one so far, a Kindle Paperwhite (12th generation). On anything else you may be the first. That is why we ask.
+
+Do you have a Metalio E-Ink 4 Plus, an Xteink X4 Pro or another small reader? [Find your reader here](https://github.com/maxvoltar/kaft#downloads).
 
 ## Before you start
 
@@ -10,11 +12,11 @@ It has been used on one device so far, a Kindle Paperwhite (12th generation). On
 - **You need a touchscreen.**
 - **Make a copy to go back to.** Quit KOReader, connect the device to a computer and copy the `koreader` folder to your computer. It holds your settings. On a Kindle it is at the top level of the drive. On a Kobo it is in the hidden folder `.adds`. On a Mac, press Cmd + Shift + . (period) to see hidden folders.
 
-## Which package
+## Which file
 
 **Kindle.** Look up the firmware version in Settings > Device Options > Device Info.
 
-| Your Kindle | Package |
+| Your Kindle | File name starts with |
 |---|---|
 | Firmware 5.16.3 or newer | `kaft-kindlehf` |
 | Older firmware, Paperwhite 2 or newer | `kaft-kindlepw2` |
@@ -22,17 +24,17 @@ It has been used on one device so far, a Kindle Paperwhite (12th generation). On
 
 **Kobo.** Look up the software version in Settings > Device information.
 
-| Your Kobo | Package |
+| Your Kobo | File name starts with |
 |---|---|
 | Software version starting with 4 | `kaft-kobo` |
 | Software version starting with 5 | `kaft-kobov5` |
 
-Not sure? The wrong package doesn't harm your device, but Kaft won't start. Everything else is in the [table in the README](https://github.com/maxvoltar/kaft-koreader#download).
+Not sure? The wrong file doesn't harm your device, but Kaft won't start. Everything else is in the [table in the README](https://github.com/maxvoltar/kaft-koreader#download).
 
 ## Install on a Kindle
 
 1. Quit KOReader and connect the Kindle to your computer.
-2. Unzip the Kaft package on your computer. Inside are the folders `koreader` and `extensions`.
+2. Unzip the Kaft file on your computer. Inside are the folders `koreader` and `extensions`.
 3. Copy both to the top level of the Kindle, over the ones that are there. Choose to **merge**, and to replace files that exist.
    **On a Mac:** hold Option while you drag, and choose Merge. If you choose Replace, your KOReader settings are removed.
 4. Eject the Kindle, unplug it, and start KOReader the way you always do. Kaft opens instead.
@@ -40,7 +42,7 @@ Not sure? The wrong package doesn't harm your device, but Kaft won't start. Ever
 ## Install on a Kobo
 
 1. Quit KOReader and connect the Kobo to your computer.
-2. Unzip the Kaft package on your computer. Inside is the folder `koreader`.
+2. Unzip the Kaft file on your computer. Inside is the folder `koreader`.
 3. Copy it into `.adds`, over the one that is there. Choose to **merge**, and to replace files that exist. On a Mac, see the note above.
 4. Eject the Kobo, unplug it, and start KOReader the way you always do. Kaft opens instead.
 
@@ -71,14 +73,14 @@ Use it to read for a few days. If you have half an hour, try these:
 
 ## If progress sync doesn't work
 
-Progress sync uses KOReader's own server unless you choose another, and that server has been down on and off since August 2026. If signing in fails, go to Settings > Progress sync, set Sync server URL to `https://sync.crosspointreader.com`, and sign up there. It is the server Kaft for CrossPoint uses.
+Progress sync uses KOReader's own server unless you choose another, and that server has been down on and off since August 2026. If signing in fails, go to Settings > Progress sync, set Sync server URL to `https://sync.crosspointreader.com`, and sign up there. Kaft on small readers uses that server too.
 
 ## Report a problem
 
 [Open an issue](https://github.com/maxvoltar/kaft/issues/new/choose) and mention:
 
 - your device and its firmware version;
-- the Kaft version, at the bottom of Kaft's Settings;
+- the Kaft version, next to System in Settings;
 - what you did and what you saw. A photo of the screen helps a lot.
 
 If Kaft closed by itself or didn't start, add the file `crash.log` from the `koreader` folder. It can contain book titles and folder names, so have a look first. Issues are public.
