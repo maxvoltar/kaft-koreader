@@ -350,11 +350,34 @@ function Kit.toggle(bb, x1, cy, on)
     Kit.plate(bb, on and x + w - inset - d or x + inset, y + inset, d, d, 12, on and Kit.PAPER or Kit.INK)
 end
 
+-- Masks for the left and right end of a bar: exact half circles, also when the bar is an odd number of pixels thick.
+local end_cache = {}
+local function roundEnds(h)
+    local masks = end_cache[h]
+    local cap, r, n = math.ceil(h / 2), h / 2, 8
+    if masks then return cap, masks end
+    masks = { Blitbuffer.new(cap, h, Blitbuffer.TYPE_BB8), Blitbuffer.new(cap, h, Blitbuffer.TYPE_BB8) }
+    for j = 0, h - 1 do
+        for i = 0, cap - 1 do
+            local inside = 0
+            for sample = 0, n * n - 1 do
+                local dx = math.max(r - i - (sample % n + 0.5) / n, 0)
+                local dy = r - j - (math.floor(sample / n) + 0.5) / n
+                if dx * dx + dy * dy <= r * r then inside = inside + 1 end
+            end
+            local color = Blitbuffer.Color8(math.floor(inside / (n * n) * 255 + 0.5))
+            masks[1]:setPixel(i, j, color)
+            masks[2]:setPixel(cap - 1 - i, j, color)
+        end
+    end
+    end_cache[h] = masks
+    return cap, masks
+end
+
 --- Progress bar: black, track gray after it. The black part ends straight between chapter marks, round without them.
 -- marks: chapter starts as fractions of the bar.
 function Kit.progress(bb, x, y, w, h, fraction, marks)
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
-    local r = h / 2 / px(1)
     -- No segment narrower than the bar is thick.
     local mark_w, shown, last = px(1), {}, x
     for _, m in ipairs(marks or {}) do
@@ -364,23 +387,27 @@ function Kit.progress(bb, x, y, w, h, fraction, marks)
             last = mx + mark_w
         end
     end
-    Kit.plate(bb, x, y, w, h, r, Kit.TRACK)
+    local cap, masks = roundEnds(h)
     local fill = math.floor(w * math.min(math.max(fraction or 0, 0), 1))
+    if fill > 0 then fill = math.min(math.max(fill, 2 * cap), w) end
+    -- The track starts under the black part's end: two smooth edges on top of each other look too heavy.
+    local from = fill > 0 and fill - cap or 0
+    if fill < w then
+        if fill == 0 then bb:colorblitFrom(masks[1], x, y, 0, 0, cap, h, Kit.TRACK) end
+        local left = math.max(from, fill == 0 and cap or 0)
+        if left < w - cap then bb:paintRect(x + left, y, w - cap - left, h, Kit.TRACK) end
+        bb:colorblitFrom(masks[2], x + w - cap, y, 0, 0, cap, h, Kit.TRACK)
+    end
     if fill > 0 then
-        if fill < h then fill = h end
+        bb:colorblitFrom(masks[1], x, y, 0, 0, cap, h, Kit.INK)
+        bb:paintRect(x + cap, y, fill - 2 * cap, h, Kit.INK)
         if #shown == 0 then
-            Kit.plate(bb, x, y, fill, h, r, Kit.INK)
-            return
-        end
-        -- Near 100% the fill runs into the track's round end and takes its shape.
-        local round = math.min(px(r), math.floor(w / 2), math.floor(h / 2))
-        local tip = math.max(fill - (w - round), 0)
-        Kit.plate(bb, x, y, fill - tip, h, r, Kit.INK, "left")
-        if tip > 0 then
-            local masks, tx = cornerCoverage(round).masks, x + w - round
-            bb:paintRect(tx, y + round, tip, h - 2 * round, Kit.INK)
-            bb:colorblitFrom(masks[2], tx, y, 0, 0, tip, round, Kit.INK)
-            bb:colorblitFrom(masks[4], tx, y + h - round, 0, 0, tip, round, Kit.INK)
+            bb:colorblitFrom(masks[2], x + fill - cap, y, 0, 0, cap, h, Kit.INK)
+        else
+            -- A straight end. Near 100% it runs into the track's round end and takes its shape.
+            local tip = math.max(fill - (w - cap), 0)
+            bb:paintRect(x + fill - cap, y, cap - tip, h, Kit.INK)
+            if tip > 0 then bb:colorblitFrom(masks[2], x + w - cap, y, 0, 0, tip, h, Kit.INK) end
         end
     end
     for _, mx in ipairs(shown) do bb:paintRect(mx, y, mark_w, h, Kit.PAPER) end
