@@ -38,7 +38,13 @@ end
 function WordToolbar:readSelection()
     local h = self.highlight
     local selected, boxes = h.selected_text, {}
-    for _i, box in ipairs(selected.sboxes or {}) do
+    local found = selected.sboxes
+    if h.ui.rolling and selected.pos0 and selected.pos1 then
+        -- For a word split over two lines KOReader gives one box around both; here each line has its own.
+        local lines = h.ui.document:getScreenBoxesFromPositions(selected.pos0, selected.pos1, true)
+        if lines and #lines > 0 then found = lines end
+    end
+    for _i, box in ipairs(found or {}) do
         local on_screen = box
         if h.ui.paging then
             on_screen = h.hold_pos and h.view:pageToScreenTransform(h.hold_pos.page, box)
