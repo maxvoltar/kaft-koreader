@@ -77,6 +77,8 @@ end
 
 function ClockTest.woke(slept)
     logger.info("Kaft clock: woke, way", WAYS[(ClockTest.turn - 1) % #WAYS + 1], "slept", slept)
+    -- The clock jumped 9 hours ahead on 29 Dec: did the time change, or the time zone?
+    logOutput("time", "echo \"utc $(date -u +%H:%M), local $(date +%H:%M%z), Kaft " .. os.date("%H:%M%z") .. ", $(readlink -f /etc/localtime), TZ=$TZ\"")
     ClockTest.turn = ClockTest.turn + 1
     if ClockTest.turn <= #WAYS + 1 then -- what powerd says about each way, once
         logOutput("system", "grep -i 'powerd' /var/log/messages | grep -i 'rtc\\|suspend\\|alarm\\|hibernat' | tail -n 12")
