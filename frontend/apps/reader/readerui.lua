@@ -804,6 +804,7 @@ function ReaderUI:doShowReader(file, provider, seamless)
         FileManager.instance:onClose()
     end
 
+    if seamless then UIManager:refreshOnlyChanges() end
     -- Kaft: REAGL readers clean the screen without a flash, as the Kindle's own reader does.
     UIManager:show(reader, seamless and "ui" or (Device.isREAGL and Device:isREAGL() and "partial" or "full"))
 end

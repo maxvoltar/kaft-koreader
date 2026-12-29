@@ -6,6 +6,7 @@ local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local dbg = require("dbg")
+local ffi = require("ffi")
 local logger = require("logger")
 local ffiUtil = require("ffi/util")
 local util = require("util")
@@ -1451,8 +1452,15 @@ function UIManager:_repaint()
         self:_refresh("partial")
     end
 
+    if dirty and self._screen_before then self:_keepRefreshesWithChanges() end
+
     -- execute refreshes:
     for _, refresh in ipairs(self._refresh_stack) do
+        -- Kaft: to find what still refreshes the screen on its own (Tim, 29 Dec: a flash after opening a book).
+        local idle = self._last_input and time.to_s(time.monotonic() - self._last_input) or 0
+        if idle > 2 and idle < 60 and refresh.region.h > Screen:getHeight() / 2 then
+            logger.info(string.format("Kaft refresh: %s, %.1f s after the last touch", refresh.mode, idle))
+        end
         -- Honor dithering hints from *anywhere* in the dirty stack
         refresh.dither = update_dither(refresh.dither, dithered)
         -- If HW dithering is disabled, unconditionally drop the dither flag
@@ -1483,6 +1491,39 @@ end
 --- Explicitly drain the paint & refresh queues *now*, instead of waiting for the next UI tick.
 function UIManager:forceRePaint()
     self:_repaint()
+end
+
+local function screenRows()
+    local bb = Screen.bb
+    local stride, bytes = tonumber(bb.stride), tonumber(bb.w) * bb:getBpp() / 8
+    local data = ffi.cast("const char *", bb.data)
+    return tonumber(bb.h), function(row) return ffi.string(data + row * stride, bytes) end
+end
+
+--- Kaft: the next repaint only refreshes what differs from what is on the screen now.
+-- For a book that opens again by itself: most of the page stays the same.
+function UIManager:refreshOnlyChanges()
+    local before = {}
+    local count, get = screenRows()
+    for row = 0, count - 1 do before[row] = get(row) end
+    self._screen_before = before
+end
+
+function UIManager:_keepRefreshesWithChanges()
+    local before = self._screen_before
+    self._screen_before = nil
+    local first, last
+    local count, get = screenRows()
+    for row = 0, count - 1 do
+        if before[row] ~= get(row) then
+            first, last = first or row, row
+        end
+    end
+    if not first then
+        self._refresh_stack = {}
+    elseif Screen.bb:getRotation() == 0 and count == Screen:getHeight() then
+        self._refresh_stack = {{ mode = "ui", region = Geom:new{ x = 0, y = first, w = Screen:getWidth(), h = last - first + 1 } }}
+    end
 end
 
 function UIManager:avoidFlashOnNextRepaint()
@@ -1870,4 +1911,5 @@ function UIManager:abort()
 end
 
 UIManager:init()
+UIManager.event_hook:register("InputEvent", function() UIManager._last_input = time.monotonic() end)
 return UIManager
