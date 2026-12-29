@@ -9,6 +9,7 @@ local Device = require("device")
 local Event = require("ui/event")
 local Page = require("ui/kaft/page")
 local UIManager = require("ui/uimanager")
+local TimeZones = require("ui/kaft/timezones")
 local T = require("ffi/util").template
 local _ = require("gettext")
 
@@ -210,6 +211,17 @@ function Options.clockRow(page, time)
                 UIManager:broadcastEvent(Event:new("TimeFormatChanged"))
             end) }
         if #fields > 0 then
+            local options = {}
+            for i, zone in ipairs(TimeZones.list) do
+                options[i] = { zone[1], zone[1], value = TimeZones.offset(zone[3]) }
+            end
+            table.insert(list, { text = _("Time zone"), value = TimeZones.text(), tap = function()
+                p:push(Page.choices(_("Time zone"), options, G_reader_settings:readSetting("kaft_time_zone"), function(name)
+                    G_reader_settings:saveSetting("kaft_time_zone", name)
+                    TimeZones.apply()
+                    UIManager:broadcastEvent(Event:new("TimeFormatChanged"))
+                end))
+            end })
             table.insert(list, { text = _("Date and time"), value = today(), tap = function()
                 p:push(require("ui/kaft/menus").level(_("Date and time"), fields))
             end })
@@ -217,7 +229,7 @@ function Options.clockRow(page, time)
         return list
     end
     if #fields == 0 then return rows(page)[1] end
-    return { text = _("Clock"), value = T(_("%1 options"), 2), tap = function()
+    return { text = _("Clock"), value = T(_("%1 options"), 3), tap = function()
         page:push{ title = _("Clock"), rows = rows }
     end }
 end
