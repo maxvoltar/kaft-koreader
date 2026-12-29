@@ -84,11 +84,11 @@ function Rows.slider(panel, bb, x, y, w, s)
         Kit.text(target, s.label, ox + px(12), tcy, { style = "tile", color = fg })
         Kit.text(target, s.text, ox + tw - px(12), tcy, { style = "tile", color = fg, align = "right" })
     end
-    face(bb, tx, y, Kit.PLATE, ink)
+    face(bb, tx, y, Kit.PLATE, s.disabled and Kit.SECONDARY or Kit.INK)
     if fill > 0 then
         local Blitbuffer = require("ffi/blitbuffer")
         local over = Blitbuffer.new(tw, box, bb:getType())
-        face(over, 0, 0, s.disabled and Kit.TRACK or Kit.INK, s.disabled and Kit.INK or Kit.PAPER)
+        face(over, 0, 0, s.disabled and Kit.TRACK or Kit.INK, s.disabled and Kit.SECONDARY or Kit.PAPER)
         bb:blitFrom(over, tx, y, 0, 0, fill, box)
         over:free()
     end
