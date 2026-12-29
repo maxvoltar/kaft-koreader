@@ -45,7 +45,7 @@ ko_update_check() {
     if [ -f "${NEWUPDATE}" ]; then
         # Clear screen to delete UI leftovers
         "${KOREADER_DIR}/fbink" --cls
-        "${KOREADER_DIR}/fbink" -q -y -7 -pmh "Updating KOReader"
+        "${KOREADER_DIR}/fbink" -q -y -7 -pmh "Updating Kaft"
         # Keep a copy of the old manifest for cleaning leftovers later.
         sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.old
         # Setup the FBInk daemon
@@ -65,11 +65,11 @@ ko_update_check() {
             sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.new
             (cd "${UNPACK_DIR}" && grep -xvFf /tmp/package.index.new /tmp/package.index.old | xargs -r rm -vf)
             "${KOREADER_DIR}/fbink" -q -y -6 -pm "Update successful :)"
-            "${KOREADER_DIR}/fbink" -q -y -5 -pm "KOReader will start momentarily . . ."
+            "${KOREADER_DIR}/fbink" -q -y -5 -pm "Kaft will start momentarily . . ."
         else
             # Uh oh...
             "${KOREADER_DIR}/fbink" -q -y -6 -pmh "Update failed :("
-            "${KOREADER_DIR}/fbink" -q -y -5 -pm "KOReader may fail to function properly!"
+            "${KOREADER_DIR}/fbink" -q -y -5 -pm "Kaft may fail to function properly!"
         fi
         rm -f /tmp/package.index.old /tmp/package.index.new "${NEWUPDATE}" # always purge newupdate to prevent update loops
         # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).

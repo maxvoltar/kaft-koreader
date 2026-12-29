@@ -1,86 +1,319 @@
 --[[--
-Looks for a newer Kaft on GitHub. KOReader's own updater would put KOReader in Kaft's place, so Kaft
-only tells what there is, with a code that opens the download page on a phone.
+Settings > System > Check for updates: looks for a newer Kaft on GitHub, downloads it and installs it,
+with the screens of Kaft for CrossPoint.
+
+The start script of the reader does the installing: it unpacks ota/update.tar.xz before it starts Kaft
+(the packages are zips, its unpack tool takes both). A damaged file would leave Kaft half updated, so the
+download only gets that name once it is the very file of the release, and made for this reader.
 ]]
 
+local DataStorage = require("datastorage")
 local Device = require("device")
-local Notification = require("ui/widget/notification")
-local PageQR = require("ui/kaft/pageqr")
-local Picker = require("ui/kaft/picker")
+local Event = require("ui/event")
+local Geom = require("ui/geometry")
+local Kit = require("ui/kaft/kit")
+local Panel = require("ui/kaft/panel")
+local PluginShare = require("pluginshare")
+local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
-local Version = require("version")
+local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
-local T = require("ffi/util").template
+local util = require("util")
+local T = ffiUtil.template
 local _ = require("gettext")
+local px = Kit.px
 
 local Updates = {
-    API = "https://api.github.com/repos/maxvoltar/kaft-koreader",
+    LATEST = "https://api.github.com/repos/maxvoltar/kaft-koreader/releases/latest",
+    DIR = DataStorage:getDataDir() .. "/ota/",
+    NEEDS = 150 * 1024 * 1024, -- free space for the download and for unpacking it
 }
 
-local function get(url)
+local function request(url, sink)
     local socketutil = require("socketutil")
-    local parts = {}
-    socketutil:set_timeout()
+    -- No limit on the whole download, only on silence.
+    socketutil:set_timeout(15, -1)
+    -- https checks the certificate of the server (LuaSec with data/ca-bundle.crt).
     local code = require("socket").skip(1, require("socket.http").request{
-        url = url,
-        headers = { ["User-Agent"] = "Kaft", ["Accept"] = "application/vnd.github+json" },
-        sink = require("ltn12").sink.table(parts),
+        url = url, headers = { ["User-Agent"] = "Kaft" }, sink = sink,
     })
     socketutil:reset_timeout()
-    if code ~= 200 then
-        logger.warn("Kaft: no answer from GitHub:", code)
-        return
-    end
-    local ok, answer = pcall(require("json").decode, table.concat(parts))
-    return ok and answer or nil
+    return code
 end
 
---- The newest release this reader does not have yet: { name, url }, false when there is none, or nil
--- when GitHub cannot be reached. fetch(url) gives an answer of GitHub as a table.
-function Updates.newer(fetch)
-    local commit = select(2, Version:getNormalizedCurrentVersion())
-    local releases = fetch(Updates.API .. "/releases?per_page=5")
-    if not releases then return end
-    for _i, release in ipairs(releases) do
-        if not release.draft then
-            if not commit then return end
-            -- The second page leaves out the list of changed files, which can be very long.
-            local compared = fetch(Updates.API .. "/compare/" .. commit .. "..." .. release.tag_name .. "?per_page=1&page=2")
-            if not compared then return end
-            -- A test build has everything of the last release and more: nothing newer then.
-            if compared.ahead_by == 0 then return false end
-            return { name = release.tag_name, url = release.html_url }
+-- An answer of GitHub as a table, or nil and what went wrong: an HTTP code or an error.
+local function get(url)
+    local parts = {}
+    local code = request(url, require("ltn12").sink.table(parts))
+    if code ~= 200 then return nil, code end
+    local ok, answer = pcall(require("json").decode, table.concat(parts))
+    if not ok or type(answer) ~= "table" then return nil, "no JSON" end
+    return answer
+end
+
+-- Same rules as on CrossPoint: three numbers, and a release is newer than its own release candidates.
+local function isNewer(latest, running)
+    local a, b = { latest:match("^(%d+)%.(%d+)%.(%d+)") }, { running:match("^(%d+)%.(%d+)%.(%d+)") }
+    if #a == 0 or #b == 0 then return false end
+    for i = 1, 3 do
+        local x, y = tonumber(a[i]), tonumber(b[i])
+        if x ~= y then return x > y end
+    end
+    return running:find("-rc", 1, true) ~= nil and latest ~= running
+end
+
+--- The newest release if it is newer than `running` and has a package for `model`: { version, url, size, sha256 }.
+-- False when there is none, nil when GitHub cannot be reached. fetch(url) gives an answer of GitHub as a table.
+function Updates.newer(fetch, running, model)
+    local release, err = fetch(Updates.LATEST)
+    if not release then
+        if err == 404 then return false end -- only pre-releases so far
+        logger.warn("Kaft update: no answer from GitHub:", err)
+        return
+    end
+    local tag = release.tag_name
+    if type(tag) ~= "string" or not isNewer(tag, running) then return false end
+    local name = "kaft-" .. model .. "-" .. tag .. ".zip"
+    for _i, asset in ipairs(release.assets or {}) do
+        if asset.name == name then
+            local sha256 = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
+            return { version = tag, url = asset.browser_download_url, size = asset.size, sha256 = sha256 and sha256:lower() }
         end
     end
+    logger.warn("Kaft update: release", tag, "has no", name)
     return false
+end
+
+--- Whether the file is the package of the release, and for this reader. Returns true, or false and why not.
+function Updates.check(path, release, model)
+    if lfs.attributes(path, "size") ~= release.size then return false, "wrong size" end
+    if not release.sha256 then return false, "release without checksum" end
+    local file = io.open(path, "rb")
+    if not file then return false, "cannot read the download" end
+    local add = require("ffi/sha2").sha256()
+    while true do
+        local chunk = file:read(65536)
+        if not chunk then break end
+        add(chunk)
+    end
+    file:close()
+    if add() ~= release.sha256 then return false, "wrong checksum" end
+    local reader = require("ffi/archiver").Reader:new()
+    if not reader:open(path) then return false, "not an archive" end
+    local rev
+    for entry in reader:iterate() do
+        if entry.path:match("koreader/git%-rev$") then
+            rev = reader:extractToMemory(entry.index)
+            break
+        end
+    end
+    reader:close()
+    local made_for = rev and rev:match("_([a-z][^_%s]*)%s*$")
+    if made_for ~= model then return false, "made for " .. tostring(made_for) end
+    return true
+end
+
+--- Downloads and checks the release, then puts it where the start script looks. Runs in its own process.
+-- Returns true, or false and why not. Whatever goes wrong, nothing is left to install.
+function Updates.fetch(release, model)
+    local part = Updates.DIR .. "update.part"
+    local function run()
+        local file, err = io.open(part, "wb")
+        if not file then return false, err end
+        local code = request(release.url, function(chunk)
+            if chunk then return file:write(chunk) end
+            return 1
+        end)
+        local synced = ffiUtil.fsyncOpenedFile(file)
+        local closed = file:close()
+        if code ~= 200 then return false, "download: " .. tostring(code) end
+        if not synced or not closed then return false, "cannot write the download" end
+        local ok, why = Updates.check(part, release, model)
+        if not ok then return false, why end
+        ok, err = os.rename(part, Updates.DIR .. "update.tar.xz")
+        if ok then ffiUtil.fsyncDirectory(Updates.DIR) end
+        return ok, err
+    end
+    local ran, ok, why = pcall(run)
+    if ran and ok then return true end
+    os.remove(part)
+    return false, tostring(ran and why or ok)
+end
+
+-- The screen -----------------------------------------------------------------
+
+local Screen = Panel:extend{
+    name = "kaft_update",
+    covers_fullscreen = true,
+    state = "checking", -- "none", "found", "loading", "failed" or "ready"
+    release = nil,
+    detail = nil, -- why it failed, if the reader can do something about it
+    done = 0, -- bytes
+}
+
+local function megabytes(bytes) return string.format("%.1f", bytes / 1000000) end
+
+function Screen:draw(bb)
+    bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
+    self:drawStatusRow(bb)
+    self:drawHeader(bb, { title = _("Update"), left = { "chevron-left", function() self:back() end } })
+    local top, bottom, state = px(Panel.HEADER_H), self.h, self.state
+    if state == "checking" then
+        self:drawEmpty(bb, top, bottom, "empty-logo", _("Checking for updates"), "")
+    elseif state == "found" then
+        bottom = bottom - px(72)
+        Rows.draw(self, bb, { kind = "button", text = _("Update"), tap = function() self:download() end }, bottom)
+        self:drawEmpty(bb, top, bottom, "empty-logo", T(_("New version: %1"), self.release.version),
+            T(_("Current version: %1"), Updates.running()))
+    elseif state == "loading" then
+        local bar = px(8)
+        local y = self:drawEmpty(bb, top, bottom, "empty-sync", _("Updating"),
+            T(_("%1 of %2 MB"), megabytes(self.done), megabytes(self.release.size)), nil, px(16) + bar)
+        local w = math.min(px(278), self.w - px(32))
+        Kit.progress(bb, (self.w - w) / 2, y + px(16), w, bar, self.done / self.release.size)
+    elseif state == "none" then
+        self:drawEmpty(bb, top, bottom, "empty-settings", _("No update available"), "")
+    elseif state == "failed" then
+        self:drawEmpty(bb, top, bottom, "empty-settings", _("Update failed"), self.detail or "")
+    elseif state == "ready" then
+        self:drawEmpty(bb, top, bottom, "empty-logo", _("Installing the update"), _("Kaft starts again when it is done."))
+    end
+end
+
+function Screen:become(state, detail)
+    self.state, self.detail = state, detail
+    self:redraw("ui")
+end
+
+function Screen:check()
+    local ok, release = pcall(Updates.newer, get, Updates.running(), (Device:otaModel()))
+    if not ok then logger.warn("Kaft update:", release) end
+    if not ok or release == nil then
+        self:become("failed", _("Could not check for updates"))
+    elseif release then
+        self.release = release
+        self:become("found")
+    else
+        self:become("none")
+    end
+end
+
+-- Keeps the reader awake: the download stops when it sleeps.
+function Screen:stayAwake(on)
+    if on == (self.awake or false) then return end
+    self.awake = on
+    if on then
+        self.paused_before = PluginShare.pause_auto_suspend
+        PluginShare.pause_auto_suspend = true
+        UIManager:preventStandby()
+    else
+        PluginShare.pause_auto_suspend = self.paused_before
+        UIManager:allowStandby()
+    end
+end
+
+function Screen:download()
+    util.makePath(Updates.DIR)
+    local free = util.diskUsage(Updates.DIR).available
+    if free and free < Updates.NEEDS then
+        self:become("failed", _("There is not enough free space. Remove some books and try again."))
+        return
+    end
+    self.done = 0
+    self:become("loading")
+    local release, model = self.release, (Device:otaModel())
+    self.pid, self.pipe = ffiUtil.runInSubProcess(function(_pid, fd)
+        local ok, why = Updates.fetch(release, model)
+        ffiUtil.writeToFD(fd, ok and "ok" or why, true)
+    end, true)
+    if not self.pid then
+        logger.warn("Kaft update:", self.pipe)
+        self:become("failed")
+        return
+    end
+    self:stayAwake(true)
+    self.watch = function() self:follow() end
+    UIManager:scheduleIn(1, self.watch)
+end
+
+-- Once a second: how far the download is, and whether it is over.
+function Screen:follow()
+    if ffiUtil.isSubProcessDone(self.pid) then
+        local result = ffiUtil.readAllFromFD(self.pipe)
+        self.pid, self.pipe = nil, nil
+        self:stayAwake(false)
+        if result == "ok" then
+            self:become("ready")
+            UIManager:scheduleIn(3, Updates.restart) -- long enough to read it
+        else
+            logger.warn("Kaft update failed:", result)
+            self:become("failed")
+        end
+        return
+    end
+    local done = math.min(lfs.attributes(Updates.DIR .. "update.part", "size") or self.done, self.release.size)
+    -- Every 2% at the most, as on CrossPoint. Only the part under the header changes.
+    if math.floor(done / self.release.size * 50) ~= math.floor(self.done / self.release.size * 50) then
+        self.done = done
+        local top = px(Panel.HEADER_H)
+        self:redraw("ui", Geom:new{ x = 0, y = top, w = self.w, h = self.h - top })
+    end
+    if Device:isKindle() and not Device:getPowerDevice():isCharging() then
+        -- The Kindle has its own sleep timer, 10 minutes after the last tap.
+        self.seconds = (self.seconds or 0) + 1
+        if self.seconds % 300 == 0 then Device:getPowerDevice():resetT1Timeout() end
+    end
+    UIManager:scheduleIn(1, self.watch)
+end
+
+-- Stops a download that is still running.
+function Screen:onCloseWidget()
+    self:stayAwake(false)
+    if not self.pid then return end
+    UIManager:unschedule(self.watch)
+    ffiUtil.terminateSubProcess(self.pid)
+    ffiUtil.isSubProcessDone(self.pid, true)
+    ffiUtil.readAllFromFD(self.pipe)
+    self.pid, self.pipe = nil, nil
+    -- Stopped at the very last moment: then there is nothing to install either.
+    os.remove(Updates.DIR .. "update.part")
+    os.remove(Updates.DIR .. "update.tar.xz")
+end
+
+function Screen:back()
+    if self.state ~= "ready" then self:close() end
+end
+
+function Screen:onSwiped(direction)
+    if direction == "east" then self:back() end
+end
+
+-------------------------------------------------------------------------------
+
+function Updates.running() return require("ui/kaft/version") end
+
+--- Restarts Kaft; the start script installs the update first.
+function Updates.restart()
+    UIManager:broadcastEvent(Event:new("Exit", function()
+        Device:saveSettings()
+        UIManager:quit(85)
+    end))
 end
 
 function Updates.show()
     require("ui/network/manager"):runWhenOnline(function()
-        local note = Notification:new{ text = _("Checking for updates"), working = true, timeout = false }
-        UIManager:show(note)
+        local screen = Screen:new{}
+        UIManager:show(screen, "ui")
         UIManager:forceRePaint()
-        UIManager:nextTick(function()
-            local release = Updates.newer(get)
-            UIManager:close(note)
-            if release then
-                Picker.show{ title = T(_("Kaft %1 is available"), release.name),
-                    text = _("Download it on your phone or computer, then copy it to this device."),
-                    options = { { text = _("Show QR code"), icon = "qr-code", tap = function()
-                        PageQR.show(release.url, _("Download Kaft"))
-                    end } } }
-            elseif release == false then
-                Notification:notify(_("Kaft is up to date"), Notification.SOURCE_ALWAYS_SHOW)
-            else
-                Notification:notify(_("Could not check for updates"), Notification.SOURCE_ALWAYS_SHOW)
-            end
-        end)
+        UIManager:nextTick(function() if not screen.closed then screen:check() end end)
     end)
 end
 
---- Whether Kaft has a download for this device.
+--- Whether the start script of this device can install an update.
 function Updates.isSupported()
-    return (Device:isKindle() or Device:isKobo()) and true or false
+    local model, kind = Device:otaModel()
+    return model ~= nil and kind == "kotasync" and Device:canRestart()
 end
 
 return Updates

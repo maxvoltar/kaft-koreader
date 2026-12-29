@@ -69,7 +69,7 @@ ko_update_check() {
             systemctl stop button-listen
         fi
 
-        fbink_wrapped -q -y -7 -pmh "Updating KOReader"
+        fbink_wrapped -q -y -7 -pmh "Updating Kaft"
         # Keep a copy of the old manifest for cleaning leftovers later.
         cp "${KOREADER_DIR}/ota/package.index" /tmp/
         # Setup the FBInk daemon
@@ -88,11 +88,11 @@ ko_update_check() {
             # Cleanup leftovers from previous install.
             (cd "${UNPACK_DIR}" && grep -xvFf "${KOREADER_DIR}/ota/package.index" /tmp/package.index | xargs -r rm -vf)
             fbink_wrapped -q -y -6 -pm "Update successful :)"
-            fbink_wrapped -q -y -5 -pm "KOReader will start momentarily . . ."
+            fbink_wrapped -q -y -5 -pm "Kaft will start momentarily . . ."
         else
             # Uh oh...
             fbink_wrapped -q -y -6 -pmh "Update failed :("
-            fbink_wrapped -q -y -5 -pm "KOReader may fail to function properly!"
+            fbink_wrapped -q -y -5 -pm "Kaft may fail to function properly!"
         fi
         rm -f /tmp/package.index "${NEWUPDATE}" # always purge newupdate to prevent update loops
         # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).

@@ -436,13 +436,14 @@ function Panel:drawTileGrid(bb, tiles, top)
 end
 
 --- Large icon, title and explanation in the middle of an empty screen.
--- width: the most room for the words, in design px.
-function Panel:drawEmpty(bb, top, bottom, icon, title, text, width)
+-- width: the most room for the words, in design px. reserve: room kept free under the words, in px.
+-- Returns where that room starts.
+function Panel:drawEmpty(bb, top, bottom, icon, title, text, width, reserve)
     local size, w = px(96), math.min(self.w - px(width and 32 or 64), px(width or 300))
     local text_h = Kit.paragraphHeight(text, w, { style = "body", align = "center" })
     local title_style = { style = "title", align = "center", line = 24, lines = 2 }
     local title_h = Kit.paragraphHeight(title, w, title_style)
-    local h = (icon and size + px(16) or 0) + title_h + px(4) + text_h
+    local h = (icon and size + px(16) or 0) + title_h + px(4) + text_h + (reserve or 0)
     local y = top + math.floor((bottom - top - h) / 2)
     if icon then
         Kit.icon(bb, icon, (self.w - size) / 2, y, 96)
@@ -451,6 +452,7 @@ function Panel:drawEmpty(bb, top, bottom, icon, title, text, width)
     Kit.paragraph(bb, title, math.floor((self.w - w) / 2), y, w, title_style)
     Kit.paragraph(bb, text, math.floor((self.w - w) / 2), y + title_h + px(4), w,
         { style = "body", color = Kit.SECONDARY, align = "center" })
+    return y + title_h + px(4) + text_h
 end
 
 return Panel
