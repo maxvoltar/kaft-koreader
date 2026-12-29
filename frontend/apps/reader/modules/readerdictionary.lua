@@ -1502,7 +1502,7 @@ function ReaderDictionary:stardictLookup(word, dict_names, fuzzy_search, boxes, 
         }
         if not self.is_wiki then -- Kaft
             self:dismissLookupInfo()
-            require("ui/kaft/definition").show(word, {}, self:kaftOnClose(dict_close_callback), { "empty-list", _("No dictionaries"),
+            require("ui/kaft/definition").show(self.ui, word, {}, self:kaftOnClose(dict_close_callback), { "empty-list", _("No dictionaries"),
                 _("Add one in the reader menu, under Advanced settings > Dictionary.") })
             return
         end
@@ -1556,7 +1556,7 @@ end
 function ReaderDictionary:showDict(word, results, boxes, link, dict_close_callback)
     if not self.is_wiki then -- Kaft: the definition full screen, without KOReader's window and its settings
         self:dismissLookupInfo()
-        require("ui/kaft/definition").show(word, results, self:kaftOnClose(dict_close_callback))
+        require("ui/kaft/definition").show(self.ui, word, results, self:kaftOnClose(dict_close_callback))
         return
     end
     if results and results[1] then

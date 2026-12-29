@@ -6,7 +6,8 @@ A level: { title, value (or a function), rows = function(page) return {...} end,
   intro = {icon, title, text} (above the rows, which then sit at the bottom), on_button = function(page, key),
   pinned = function() return row end (a row that stays above the others),
   tabs = { labels, current (function), set } (a switch that stays above the rows), button = { text, tap } (stays below them),
-  reserve = function() return px end (room kept free at the bottom) }
+  reserve = function() return px end (room kept free at the bottom),
+  body = function(page) return view end (instead of rows: text like in the book, see ui/kaft/bookview) }
 ]]
 
 local Panel = require("ui/kaft/panel")
@@ -50,6 +51,15 @@ end
 function Page:refresh(mode)
     self:current().built = nil
     self:redraw(mode or "ui")
+end
+
+function Page:onCloseWidget()
+    for _i, level in ipairs(self.stack) do
+        if level.view then
+            level.view:free()
+            level.view = nil
+        end
+    end
 end
 
 -- Text in rows may be wrapped to the width of the screen.
@@ -98,6 +108,7 @@ end
 
 function Page:draw(bb)
     local level = self:current()
+    if level.body and not level.view then level.view = level.body(self) end
     if not level.built then
         level.built = level.rows(self)
     end
@@ -137,6 +148,10 @@ function Page:draw(bb)
         Kit.divider(bb, 0, bottom, self.w)
     end
     if level.crumbs then self:drawCrumbs(bb, bottom, self.h - bottom, level.crumbs(self)) end
+    if level.view then
+        level.view:draw(bb, top, bottom, self.w)
+        return
+    end
     if #rows == 0 and level.empty then
         self:drawEmpty(bb, top, bottom, unpack(level.empty))
         return
@@ -160,6 +175,12 @@ function Page:onSwiped(direction, distance)
     local level = self:current()
     if direction == "east" then
         self:back()
+        return
+    end
+    if level.view then
+        if (direction == "north" or direction == "south") and level.view:scroll(direction == "north", distance) then
+            self:redraw("ui")
+        end
         return
     end
     if not level.last_first then return end

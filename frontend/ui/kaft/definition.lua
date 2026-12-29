@@ -1,53 +1,60 @@
 --[[--
 A definition, full screen: the looked-up word in the header, then each dictionary's
-entry under its name. Rows scroll on swipe; Back or a swipe right closes it.
+entry under its name, set like the open book. Scrolls on swipe; Back or a swipe right closes it.
 Replaces KOReader's dictionary window (and its settings icon) for dictionary lookups.
 ]]
 
+local BookView = require("ui/kaft/bookview")
 local Page = require("ui/kaft/page")
-local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local util = require("util")
 local _ = require("gettext")
 
 local Definition = {}
 
--- Tags that start a new line. The rest is in the middle of a sentence.
-local BLOCKS = {}
-for tag in ("address blockquote br dd div dl dt h1 h2 h3 h4 h5 h6 hr li ol p pre table tr ul"):gmatch("%S+") do
-    BLOCKS[tag] = "\n"
-end
-BLOCKS.td, BLOCKS.th = " ", " "
+-- The name of a dictionary, above its entry.
+local CSS = [[
+.kaft-dictionary { color: #666; text-indent: 0 !important; text-align: left !important; margin: 1em 0 0.5em 0 !important; }
+.kaft-dictionary:first-child { margin-top: 0 !important; }
+]]
 
-local function plain(html)
-    html = html:gsub("%s+", " "):gsub("<%s*/?%s*(%w+)[^>]*>", function(tag) return BLOCKS[tag:lower()] end)
-    return util.htmlToPlainText(html)
+-- Pictures and scripts are left out; the engine leaves out the dictionary's own styles.
+local function clean(html)
+    return (html:gsub("<%s*[sS][cC][rR][iI][pP][tT].-<%s*/%s*[sS][cC][rR][iI][pP][tT]%s*>", "")
+        :gsub("<%s*[sS][tT][yY][lL][eE].-<%s*/%s*[sS][tT][yY][lL][eE]%s*>", "")
+        :gsub("<%s*[iI][mM][gG][^>]*>", ""))
 end
 
-local function paragraphs(text, out, w)
+local function paragraphs(text)
+    local out = {}
     for line in (text .. "\n"):gmatch("(.-)\n") do
         line = util.trim(line)
-        if line ~= "" then Rows.addText(out, line, w) end
+        if line ~= "" then table.insert(out, "<p>" .. util.htmlEscape(line) .. "</p>") end
     end
+    return table.concat(out)
 end
 
-local function build(results, w)
-    local rows = {}
+local function build(results)
+    local parts = {}
     for _i, result in ipairs(results) do
         if not result.no_result and result.definition and result.definition ~= "" then
-            local text = result.is_html and plain(result.definition) or result.definition
-            if #results > 1 and result.dict then table.insert(rows, { kind = "heading", text = result.dict }) end
-            paragraphs(text, rows, w)
+            if #results > 1 and result.dict then
+                table.insert(parts, '<div class="kaft-dictionary">' .. util.htmlEscape(result.dict) .. "</div>")
+            end
+            table.insert(parts, "<div>" .. (result.is_html and clean(result.definition) or paragraphs(result.definition)) .. "</div>")
         end
     end
-    return rows
+    return #parts > 0 and table.concat(parts, "\n") or nil
 end
 
-function Definition.show(word, results, on_close, empty)
+--- ui: the reader or the file manager.
+function Definition.show(ui, word, results, on_close, empty)
+    local html = build(results or {})
     UIManager:show(Page:new{
         level = {
             title = word,
-            rows = function(page) return build(results or {}, page.w) end,
+            rows = function() return {} end,
+            body = html and function() return BookView:new(ui, html, CSS) end,
             empty = empty or { "empty-list", _("No definition"), _("None of your dictionaries has this word.") },
         },
         on_close = on_close,
