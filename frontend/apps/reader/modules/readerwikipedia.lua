@@ -533,6 +533,9 @@ function ReaderWikipedia:lookupWikipedia(word, is_sane, box, get_fullpage, force
         logger.dbg("dummy result table:", word, results)
     end
     self:showDict(word, results, box, nil, dict_close_callback)
+    -- Its pictures and the full article come later.
+    local window = self.dict_window
+    NetworkMgr:holdWifi(function() return UIManager:isWidgetShown(window) end)
 end
 
 function ReaderWikipedia:getWikiLanguages()

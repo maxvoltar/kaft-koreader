@@ -18,7 +18,9 @@ local ffiutil = require("ffi/util")
 local logger = require("logger")
 local _ = require("gettext")
 
-local Trapper = {}
+local Trapper = {
+    subprocesses = 0, -- how many dismissableRunInSubprocess waits for now
+}
 
 --[[--
 Executes a function and allows it to be trapped (that is: to use our
@@ -575,6 +577,7 @@ function Trapper:dismissableRunInSubprocess(task, trap_widget_or_string, task_re
     end, true) -- with_pipe = true
 
     if pid then
+        self.subprocesses = self.subprocesses + 1
         -- We check regularly if subprocess is done, and we give control
         -- in the meantime to UIManager so our trap_widget's dismiss_callback
         -- get a chance to be triggered, in which case we'll terminate the
@@ -667,6 +670,7 @@ function Trapper:dismissableRunInSubprocess(task, trap_widget_or_string, task_re
             end
             logger.dbg("process not yet done, will check again soon")
         end
+        self.subprocesses = self.subprocesses - 1
     end
     if own_trap_widget then
         -- Remove our own trap_widget

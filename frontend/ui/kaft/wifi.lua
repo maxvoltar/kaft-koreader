@@ -109,6 +109,7 @@ function Wifi.level(opts)
             if opts.connected then
                 opts.connected()
             else
+                NetworkMgr:forgetBorrowedWifi() -- picked by hand, so it stays on
                 NetworkMgr:unscheduleConnectivityCheck()
                 NetworkMgr:scheduleConnectivityCheck() -- tells the rest of Kaft
             end
@@ -271,12 +272,14 @@ function Wifi.show(networks, connected)
         open.set(networks, connected)
         return
     end
-    UIManager:show(Page:new{
+    local page = Page:new{
         level = Wifi.level{ networks = networks, connected = connected },
         onCloseWidget = function()
             if not NetworkMgr.pending_connectivity_check then NetworkMgr.pending_connection = false end
         end,
-    }, "ui")
+    }
+    NetworkMgr:holdWifi(function() return UIManager:isWidgetShown(page) end)
+    UIManager:show(page, "ui")
 end
 
 return Wifi

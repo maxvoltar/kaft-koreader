@@ -100,6 +100,14 @@ local function choose(browser, item)
     end
 end
 
+-- Wi-Fi stays on while a catalog is open.
+local function pushCatalog(page, catalog)
+    page:push(catalog)
+    require("ui/network/manager"):holdWifi(function()
+        return UIManager:isWidgetShown(page) and util.arrayContains(page.stack, catalog)
+    end)
+end
+
 -- One list of a catalog, or nil when the server did not answer (the browser says so).
 local function catalogLevel(browser, title, address)
     browser:showLoadingNotification()
@@ -109,7 +117,7 @@ local function catalogLevel(browser, title, address)
     local function open(page, name, link)
         require("ui/network/manager"):runWhenConnected(function()
             local catalog = catalogLevel(browser, name, link)
-            if catalog then page:push(catalog) end
+            if catalog then pushCatalog(page, catalog) end
         end)
     end
     return { title = title, empty = { "empty-file", _("No books found"), "" }, rows = function(page)
@@ -162,7 +170,7 @@ function Opds.level(plugin)
                     if server.url == "" then return page:push(serverLevel(plugin, i)) end
                     require("ui/network/manager"):runWhenConnected(function()
                         local catalog = catalogLevel(plugin:kaftBrowser(server, page), server.title, server.url)
-                        if catalog then page:push(catalog) end
+                        if catalog then pushCatalog(page, catalog) end
                     end)
                 end,
                 hold = function() page:push(serverLevel(plugin, i)) end })

@@ -304,6 +304,9 @@ end
 function Updates.show()
     require("ui/network/manager"):runWhenOnline(function()
         local screen = Screen:new{}
+        require("ui/network/manager"):holdWifi(function()
+            return UIManager:isWidgetShown(screen) and (screen.state == "checking" or screen.state == "found" or screen.state == "loading")
+        end)
         UIManager:show(screen, "ui")
         UIManager:forceRePaint()
         UIManager:nextTick(function() if not screen.closed then screen:check() end end)

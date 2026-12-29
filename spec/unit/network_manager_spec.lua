@@ -80,6 +80,147 @@ describe("network_manager module", function()
     end)
 end)
 
+describe("NetworkMgr's borrowed Wi-Fi", function()
+    local Device, NetworkMgr, UIManager
+    local radio, turned_off, hasSeamlessWifiToggle
+
+    setup(function()
+        require("commonrequire")
+        Device = require("device")
+        UIManager = require("ui/uimanager")
+        function Device:initNetworkManager(mgr)
+            function mgr:turnOnWifi(callback)
+                radio = true
+                if callback then callback() end
+            end
+            function mgr:turnOffWifi(callback)
+                radio = false
+                turned_off = turned_off + 1
+                if callback then callback() end
+            end
+            function mgr:isWifiOn() return radio end
+            function mgr:isConnected() return radio end
+        end
+        function Device:hasWifiRestore() return false end
+        hasSeamlessWifiToggle = Device.hasSeamlessWifiToggle
+        function Device:hasSeamlessWifiToggle() return true end
+    end)
+
+    before_each(function()
+        radio, turned_off = false, 0
+        package.loaded["ui/network/manager"] = nil
+        G_reader_settings:saveSetting("wifi_was_on", false)
+        G_reader_settings:saveSetting("wifi_enable_action", "turn_on")
+        NetworkMgr = require("ui/network/manager")
+        stub(NetworkMgr, "sentPackets")
+    end)
+
+    after_each(function()
+        NetworkMgr:forgetBorrowedWifi()
+        NetworkMgr:unscheduleConnectivityCheck()
+    end)
+
+    -- The checks that would run every two seconds.
+    local function wait(checks)
+        local quiet = 0
+        for _i = 1, checks do
+            if not NetworkMgr.borrowed then return end
+            local schedule = stub(UIManager, "scheduleIn")
+            NetworkMgr:checkBorrowedWifi(quiet)
+            quiet = schedule.calls[1] and schedule.calls[1].vals[5] or 0
+            schedule:revert()
+        end
+    end
+
+    local function connect()
+        local ran = false
+        NetworkMgr:runWhenConnected(function() ran = true end)
+        NetworkMgr:unscheduleConnectivityCheck()
+        NetworkMgr:connectivityCheck(1, function() ran = true end)
+        assert.is_true(ran)
+    end
+
+    it("goes off after a job that turned it on", function()
+        connect()
+        assert.is_true(radio)
+        assert.is_false(G_reader_settings:isTrue("wifi_was_on"))
+        wait(2)
+        assert.is_false(radio)
+    end)
+
+    it("stays on when it was on before the job", function()
+        radio = true
+        NetworkMgr:runWhenConnected(function() end)
+        assert.is_false(NetworkMgr.borrowed)
+        wait(5)
+        assert.is_true(radio)
+    end)
+
+    it("stays on while something holds it", function()
+        local open = true
+        connect()
+        NetworkMgr:holdWifi(function() return open end)
+        wait(5)
+        assert.is_true(radio)
+        open = false
+        wait(2)
+        assert.is_false(radio)
+    end)
+
+    it("stays on while much is being sent", function()
+        local sent = 0
+        connect()
+        NetworkMgr.sentPackets:revert()
+        function NetworkMgr:sentPackets()
+            sent = sent + 100
+            return sent
+        end
+        wait(1) -- the first check has nothing to compare with
+        wait(5)
+        assert.is_true(radio)
+    end)
+
+    it("waits for the connection", function()
+        NetworkMgr:runWhenConnected(function() end)
+        assert.is_true(NetworkMgr.pending_connection)
+        wait(5)
+        assert.is_true(radio)
+    end)
+
+    it("goes off when connecting fails, and leaves the switch as it was", function()
+        NetworkMgr.wifi_was_on = true
+        NetworkMgr:runWhenConnected(function() end)
+        NetworkMgr:connectivityCheck(180)
+        assert.is_false(radio)
+        assert.is_false(NetworkMgr.borrowed)
+        assert.is_true(NetworkMgr.wifi_was_on)
+    end)
+
+    it("stays on when someone turns it on during the job", function()
+        connect()
+        NetworkMgr:enableWifi(nil, true)
+        assert.is_false(NetworkMgr.borrowed)
+        assert.is_true(radio)
+    end)
+
+    it("goes off after a second job right after the first, while the radio still looks on", function()
+        connect()
+        wait(2)
+        assert.are.equal(1, turned_off)
+        radio = true
+        function NetworkMgr:isConnected() return false end
+        NetworkMgr:runWhenConnected(function() end)
+        assert.is_true(NetworkMgr.borrowed)
+    end)
+
+    teardown(function()
+        function Device:initNetworkManager() end
+        Device.hasSeamlessWifiToggle = hasSeamlessWifiToggle
+        G_reader_settings:delSetting("wifi_enable_action")
+        package.loaded["ui/network/manager"] = nil
+    end)
+end)
+
 describe("NetworkMgr:hasLeaseForCurrentNetwork", function()
     local NetworkMgr
 

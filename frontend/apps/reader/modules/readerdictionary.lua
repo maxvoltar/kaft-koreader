@@ -1823,6 +1823,8 @@ function ReaderDictionary:downloadDictionary(dict)
         Trapper:wrap(function() self:downloadDictionary(dict) end)
         return
     end
+    -- It asks before the real download starts.
+    NetworkMgr:holdWifi(function() return coroutine.status(co) ~= "dead" end)
 
     -- UI helper.
     local dialog

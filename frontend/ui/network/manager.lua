@@ -35,6 +35,10 @@ local NetworkMgr = {
     -- SSID for which the current DHCP lease was obtained.
     -- Used by hasLeaseForCurrentNetwork() to detect stale leases after a network switch (#14790).
     lease_ssid = nil,
+
+    -- Kaft: Wi-Fi was off and Kaft turned it on for a job, so it goes off again after the job.
+    borrowed = false,
+    wifi_users = {}, -- see holdWifi
 }
 
 function NetworkMgr:readNWSettings()
@@ -46,8 +50,11 @@ function NetworkMgr:_abortWifiConnection()
     -- Cancel any pending connectivity check, because it wouldn't achieve anything
     self:unscheduleConnectivityCheck()
 
-    self.wifi_was_on = false
-    G_reader_settings:makeFalse("wifi_was_on")
+    -- A job that fails to connect says nothing about how the person left the switch.
+    if not self.borrowed then
+        self.wifi_was_on = false
+        G_reader_settings:makeFalse("wifi_was_on")
+    end
     -- The connection never completed, so any DHCP lease we may have had is no longer valid.
     self.lease_ssid = nil
     -- Murder Wi-Fi and the async script (if any) first...
@@ -59,6 +66,7 @@ function NetworkMgr:_abortWifiConnection()
         -- We only want to actually kill the WiFi on platforms where we can do that seamlessly.
         self:turnOffWifi()
     end
+    self:forgetBorrowedWifi()
     -- We're obviously done with this connection attempt
     self.pending_connection = false
     UIManager:broadcastEvent(Event:new("NetworkNotFound")) -- Kaft's status rows
@@ -75,6 +83,12 @@ function NetworkMgr:requestToTurnOnWifi(wifi_cb, interactive)
     -- Connecting will take a few seconds, broadcast that information so affected modules/plugins can react.
     UIManager:broadcastEvent(Event:new("NetworkConnecting"))
     self.pending_connection = true
+
+    if not interactive and Device:hasSeamlessWifiToggle()
+            and (not self:isWifiOn() or self:isWifiGoingOff()) then
+        self.borrowed = true
+        self:watchBorrowedWifi()
+    end
 
     return self:turnOnWifi(wifi_cb, interactive)
 end
@@ -97,8 +111,10 @@ function NetworkMgr:connectivityCheck(iter, callback, widget)
 
     self:queryNetworkState()
     if self.is_wifi_on and self.is_connected then
-        self.wifi_was_on = true
-        G_reader_settings:makeTrue("wifi_was_on")
+        if not self.borrowed then
+            self.wifi_was_on = true
+            G_reader_settings:makeTrue("wifi_was_on")
+        end
         logger.info("Wi-Fi successfully restored (after", iter * 0.25, "seconds)!")
         -- Update lease_ssid from wpa_supplicant's current association.
         -- restoreWifiAsync() re-DHCPs in shell but never touches Lua state, so we sync
@@ -380,6 +396,7 @@ end
 
 -- Wrappers around turnOnWifi & turnOffWifi with proper Event signaling
 function NetworkMgr:enableWifi(wifi_cb, interactive)
+    if interactive then self:forgetBorrowedWifi() end -- someone wants it on
     -- NOTE: Let the backend run the wifi_cb via a connectivity check once it's *actually* attempted a connection,
     --       as it knows best when that actually happens (especially reconnectOrShowNetworkMenu), unlike us.
     local connectivity_cb = function()
@@ -423,6 +440,8 @@ function NetworkMgr:enableWifi(wifi_cb, interactive)
 end
 
 function NetworkMgr:disableWifi(cb, interactive)
+    self:forgetBorrowedWifi()
+    self.turned_off_at = UIManager:getElapsedTimeSinceBoot()
     -- DHCP lease is released when Wi-Fi goes down, so the tracked SSID is no longer valid.
     self.lease_ssid = nil
     local complete_callback = function()
@@ -650,6 +669,11 @@ function NetworkMgr:afterWifiAction(callback)
     end
     self:clearBeforeActionFlag()
 
+    if self.borrowed then -- goes off by itself
+        if callback then callback() end
+        return
+    end
+
     local wifi_disable_action = G_reader_settings:readSetting("wifi_disable_action")
     if wifi_disable_action == "leave_on" then
         -- NOP :)
@@ -660,6 +684,69 @@ function NetworkMgr:afterWifiAction(callback)
         self:disableWifi(callback)
     else
         self:promptWifiOff(callback)
+    end
+end
+
+-- Kaft: Wi-Fi that was off goes off again once the job it was turned on for is done. Jobs are functions that
+-- mostly block, so a job is over when they returned, nothing holds Wi-Fi and hardly anything is being sent.
+
+--- Keeps borrowed Wi-Fi on for as long as in_use() returns true: a screen that needs it more than once, or a
+-- job that waits for something. It is asked every few seconds, so there is nothing to undo.
+function NetworkMgr:holdWifi(in_use)
+    self:isWifiHeld() -- drops those that are over
+    table.insert(self.wifi_users, in_use)
+end
+
+function NetworkMgr:isWifiHeld()
+    for i = #self.wifi_users, 1, -1 do
+        if not self.wifi_users[i]() then table.remove(self.wifi_users, i) end
+    end
+    return #self.wifi_users > 0
+end
+
+function NetworkMgr:sentPackets()
+    local interface = self:getNetworkInterfaceName()
+    local file = interface and io.open("/sys/class/net/" .. interface .. "/statistics/tx_packets", "re")
+    if not file then return end
+    local packets = file:read("*number")
+    file:close()
+    return packets
+end
+
+function NetworkMgr:watchBorrowedWifi()
+    self:unwatchBorrowedWifi()
+    UIManager:scheduleIn(2, self.checkBorrowedWifi, self, 0)
+end
+
+function NetworkMgr:unwatchBorrowedWifi()
+    UIManager:unschedule(self.checkBorrowedWifi)
+    self.sent_packets = nil
+end
+
+function NetworkMgr:forgetBorrowedWifi()
+    self.borrowed = false
+    self.turned_off_at = nil
+    self:unwatchBorrowedWifi()
+end
+
+-- The radio takes a moment to go off, and still looks on until then.
+function NetworkMgr:isWifiGoingOff()
+    return self.turned_off_at ~= nil and UIManager:getElapsedTimeSinceBoot() - self.turned_off_at < time.s(10)
+end
+
+-- quiet: how many checks in a row found nothing going on.
+function NetworkMgr:checkBorrowedWifi(quiet)
+    local sent, before = self:sentPackets(), self.sent_packets
+    self.sent_packets = sent
+    local busy = self.pending_connection or self.pending_connectivity_check
+        or require("ui/trapper").subprocesses > 0 or self:isWifiHeld()
+        or (sent and before and sent - before > 5)
+    quiet = busy and 0 or quiet + 1
+    if quiet == 2 then
+        logger.info("Kaft: done with Wi-Fi, turning it off again")
+        self:disableWifi()
+    else
+        UIManager:scheduleIn(2, self.checkBorrowedWifi, self, quiet)
     end
 end
 
@@ -889,8 +976,10 @@ function NetworkMgr:goOnlineToRun(callback)
     if success then
         -- We're finally connected!
         logger.info("Successfully connected to Wi-Fi (after", iter * 0.25, "seconds)!")
-        self.wifi_was_on = true
-        G_reader_settings:makeTrue("wifi_was_on")
+        if not self.borrowed then
+            self.wifi_was_on = true
+            G_reader_settings:makeTrue("wifi_was_on")
+        end
         callback()
         -- Delay this so it won't fire for dead/dying instances in case we're called by a finalizer...
         UIManager:scheduleIn(2, function()

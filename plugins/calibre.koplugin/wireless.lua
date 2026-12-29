@@ -279,6 +279,9 @@ function CalibreWireless:connect()
         end
     end
 
+    -- This coroutine lives until Calibre is disconnected.
+    NetworkMgr:holdWifi(function() return coroutine.status(co) ~= "dead" end)
+
     local address_type, host, port, ok, err
 
     -- Setup server address.

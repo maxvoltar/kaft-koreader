@@ -315,6 +315,10 @@ end
 
 -- Exit
 local function exitReader()
+    -- Kaft: Wi-Fi that was only on for a job goes off, also when Kaft restarts to install an update.
+    local NetworkMgr = package.loaded["ui/network/manager"]
+    if NetworkMgr and NetworkMgr.borrowed then NetworkMgr:turnOffWifi() end
+
     -- Shutdown hardware abstraction (it'll also flush G_reader_settings to disk)
     Device:exit()
 
