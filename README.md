@@ -7,11 +7,11 @@ Kaft is an e-reader interface designed from scratch. It is one project in two pa
 
 ![The library, the reading menu, the spacing settings and the control panel](doc/kaft/screenshots.png)
 
-## This is an early alpha
+## Before you start
 
-Expect rough edges, and back up your device first.
+Back up your device first.
 
-- It has been used on one real device: a Kindle Paperwhite (12th generation).
+- Kaft is in daily use on one device: a Kindle Paperwhite (12th generation).
 - The packages for other devices are built the same way, but nobody has tried them on those devices yet.
   You can help: [how to test Kaft](doc/kaft/testing.md) has the steps for Kindle and Kobo, and the way back to KOReader.
 - Kaft needs a touchscreen. Readers with only buttons, such as the Kindle 4 and older, will not work.
