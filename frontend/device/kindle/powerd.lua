@@ -279,6 +279,13 @@ end
 function KindlePowerD:wakeupFromSuspend() end
 function KindlePowerD:readyToSuspend() end
 
+-- Whether the clock chip took an alarm this many seconds from now.
+local function setClockAlarm(seconds)
+    local file = "/sys/class/rtc/rtc0/wakealarm"
+    ffiUtil.writeToSysfs("0", file) -- it only takes a new alarm when empty
+    return ffiUtil.writeToSysfs("+" .. seconds, file)
+end
+
 -- Support WakeupMgr on Lipc & supportsScreensaver devices.
 function KindlePowerD:initWakeupMgr()
     if not self.device:supportsScreensaver() then return end
@@ -290,7 +297,7 @@ function KindlePowerD:initWakeupMgr()
         -- Also the Kindle stays in Ready to suspend for 10 seconds
         -- so the alarm may fire 10 seconds early
         UIManager:scheduleIn(15, self.checkUnexpectedWakeup, self)
-        if require("ui/kaft/sleepclock").running then require("device/kindle/clocktest").woke(ts) end
+        if require("ui/kaft/sleepclock").running then logger.info("Kaft clock: woke, slept", ts) end
         require("ui/kaft/sleepclock").woke() -- Kaft
     end
 
@@ -307,11 +314,16 @@ function KindlePowerD:initWakeupMgr()
             end
         end
         -- Kaft: the sleep clock wakes the device every minute. There is only one alarm, so the first one wins.
-        local clock = require("ui/kaft/sleepclock").wakeIn(delay)
-        if clock then
+        -- Powerd's own alarm lets the Kindle sleep for 90 seconds or more, so this one goes straight to the clock
+        -- chip, at the last moment: powerd clears it before that.
+        if (tonumber(delay) or 10) <= 1 then
+            -- Powerd still takes about 10 seconds to sleep, and an alarm before that is lost: better a little late.
+            local clock = require("ui/kaft/sleepclock").wakeIn(14)
             local alarm = self.device.wakeup_mgr:getWakeupAlarmEpoch()
-            if not alarm or alarm - os.time() > clock then
-                require("device/kindle/clocktest").sleep(self, delay, clock)
+            if clock and (not alarm or alarm - os.time() > clock) then
+                local ok = setClockAlarm(clock)
+                if not ok then self:setRtcWakeup(clock) end
+                logger.info("Kaft clock: about to sleep, alarm in", clock, ok and "" or "(powerd)") -- until it is sure to keep time
             end
         end
     end

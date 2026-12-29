@@ -1560,7 +1560,7 @@ function Kobo:_doSuspend()
 
     -- Kaft: the sleep clock wakes the device at the next minute.
     local SleepClock = require("ui/kaft/sleepclock")
-    local clock_in = SleepClock.wakeIn(1)
+    local clock_in = SleepClock.wakeIn(6)
     if clock_in then self.wakeup_mgr:addTask(clock_in, SleepClock.woke) end
     local clock_at = clock_in and os.time() + clock_in
 

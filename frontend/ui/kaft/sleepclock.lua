@@ -152,12 +152,10 @@ function SleepClock:tick()
 end
 
 --- Seconds until the device has to be awake again, or nil without a clock.
--- delay: seconds it still takes to fall asleep. An alarm that rings before that is lost, so that minute is skipped.
-function SleepClock.wakeIn(delay)
+-- shortest: an alarm sooner than this is lost, so then the clock changes a few seconds late.
+function SleepClock.wakeIn(shortest)
     if not SleepClock.running then return end
-    local seconds = 60 - os.time() % 60
-    if seconds < (tonumber(delay) or 10) + 5 then seconds = seconds + 60 end
-    return seconds
+    return math.max(60 - os.time() % 60, shortest)
 end
 
 --- The device woke up, by itself or not.
