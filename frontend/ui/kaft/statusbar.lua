@@ -1,5 +1,5 @@
 --[[--
-Kaft's reader status bar: battery, clock, title and page numbers over a
+Kaft's reader status bar: battery, clock, title and book progress over a
 progress bar split into chapters. Stands in for the footer's own content.
 ]]
 
@@ -16,8 +16,8 @@ local px = Kit.px
 local StatusBar = Widget:extend{
     footer = nil,
     MARGIN = px(8), -- above and below
-    -- pages: "off", "chapter" or "book"; clock: "left", "right" or "off"
-    defaults = { battery = true, clock = "left", title = "book", pages = "book", percent = false, bar = "book", marks = true, thickness = 4 },
+    -- pages (book progress): "off", "chapter" or "book"; unit: shown as "pages" or "percent"; clock: "left", "right" or "off"
+    defaults = { battery = true, clock = "left", title = "book", pages = "book", unit = "pages", bar = "book", marks = true, thickness = 4 },
 }
 
 function StatusBar.settings()
@@ -28,11 +28,17 @@ function StatusBar.settings()
     -- These two were switches before.
     if type(s.clock) == "boolean" then s.clock = s.clock and "left" or "off" end
     if type(s.pages) == "boolean" then s.pages = s.pages and "book" or "off" end
+    -- The book percentage was a switch next to the page numbers. Only one of the two shows now: the
+    -- percentage carries over when it stood alone, else the page numbers stay.
+    if s.percent ~= nil then
+        if s.percent and s.pages == "off" then s.pages, s.unit = "book", "percent" end
+        s.percent = nil
+    end
     return s
 end
 
 function StatusBar:hasText(s)
-    return s.battery or s.clock ~= "off" or s.title ~= "off" or s.pages ~= "off" or s.percent
+    return s.battery or s.clock ~= "off" or s.title ~= "off" or s.pages ~= "off"
 end
 
 function StatusBar:getSize()
@@ -92,7 +98,11 @@ function StatusBar:paintTo(bb, x, y)
         if s.clock == "left" then
             left = left + Kit.text(bb, clock, left, cy, style) + gap
         end
-        if s.pages ~= "off" and footer.pageno and footer.pages then
+        if s.pages ~= "off" and s.unit == "percent" and footer.pageno and footer.pages then
+            local fraction = s.pages == "chapter" and footer:getChapterProgress(true) or footer:getBookProgress()
+            right = right - Kit.text(bb, math.floor(fraction * 100 + 0.5) .. "%", right, cy,
+                { style = "caption", align = "right" }) - gap
+        elseif s.pages ~= "off" and footer.pageno and footer.pages then
             local page, pages = footer.pageno, footer.pages
             if s.pages == "chapter" then page, pages = StatusBar.chapterPage(footer.ui, page) end
             for _i, part in ipairs({ { pages }, { " / ", Kit.SECONDARY }, { page } }) do
@@ -100,10 +110,6 @@ function StatusBar:paintTo(bb, x, y)
                     { style = "caption", color = part[2], align = "right" })
             end
             right = right - gap
-        end
-        if s.percent and footer.pageno and footer.pages then
-            right = right - Kit.text(bb, math.floor(footer:getBookProgress() * 100 + 0.5) .. "%", right, cy,
-                { style = "caption", align = "right" }) - gap
         end
         if s.clock == "right" then
             right = right - Kit.text(bb, clock, right, cy, { style = "caption", align = "right" }) - gap

@@ -848,8 +848,7 @@ function ReaderMenu:statusBar()
     end
     local titles = { { _("Book"), "book" }, { _("Chapter"), "chapter" }, { _("Hide"), "off" } }
     local bars = { { _("Hide"), "off" }, { _("Chapter"), "chapter" }, { _("Book"), "book" } }
-    local pages = { { _("Hide"), "off" }, { _("Chapter"), "chapter" },
-        { _("Book"), "book", desc = self.ui.rolling and _("These numbers might be estimated.") or nil } }
+    local units = { { _("Pages"), "pages" }, { _("Percentage"), "percent" } }
     local clocks = { { _("Left"), "left" }, { _("Right"), "right" }, { _("Hide"), "off" } }
     local sizes = { { _("Thin"), 4 }, { _("Medium"), 6 }, { _("Thick"), 8 } }
     local function barSummary(s)
@@ -859,6 +858,32 @@ function ReaderMenu:statusBar()
         table.insert(parts, choiceText(sizes, s.thickness):lower())
         return table.concat(parts, ", ")
     end
+    local function progressSummary(s)
+        local text = choiceText(bars, s.pages)
+        return s.pages == "off" and text or text .. ", " .. choiceText(units, s.unit):lower()
+    end
+    local progress = { title = _("Book progress"), live = true, full = true, rows = function()
+        local s = StatusBar.settings()
+        local labels, current = {}, nil
+        for i, o in ipairs(units) do
+            labels[i] = o[1]
+            if o[2] == s.unit then current = i end
+        end
+        local rows = { { kind = "segments", line = true, labels = labels, current = current, set = function(i)
+            if units[i][2] == s.unit then return end
+            s.unit = units[i][2]
+            changed()
+        end } }
+        for _i, o in ipairs(bars) do
+            local estimated = o[2] == "book" and s.unit == "pages" and self.ui.rolling
+            table.insert(rows, { text = o[1], radio = o[2] == s.pages, tap = function()
+                if o[2] == s.pages then return end
+                s.pages = o[2]
+                changed()
+            end, desc = estimated and _("These numbers might be estimated.") or nil })
+        end
+        return rows
+    end }
     local bar = { title = _("Progress bar"), live = true, full = true, rows = function()
         local s = StatusBar.settings()
         local rows = {}
@@ -904,7 +929,7 @@ function ReaderMenu:statusBar()
             end }
         end
         return {
-            choice(_("Page numbers"), "pages", pages), toggle(_("Book progress percentage"), "percent"),
+            { text = _("Book progress"), value = progressSummary(s), tap = function() self:push(progress) end },
             { text = _("Progress bar"), value = barSummary(s), tap = function() self:push(bar) end },
             choice(_("Title"), "title", titles), toggle(_("Battery"), "battery"), choice(_("Clock"), "clock", clocks),
         }
