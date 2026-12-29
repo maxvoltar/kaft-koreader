@@ -227,7 +227,6 @@ function Settings.show(fm, on_close)
                     UIManager:broadcastEvent(Event:new("Exit"))
                 end)
             end } },
-            footer = T(_("Version %1"), (Version:getShortVersion())),
             rows = function(page)
                 local rows = {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
@@ -235,7 +234,8 @@ function Settings.show(fm, on_close)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
                     open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),
-                    open(page, "advanced", _("System"), function() return systemLevel(tabs) end),
+                    { icon = "advanced", color = Kit.SECONDARY, text = _("System"), value = T(_("Version %1"), (Version:getShortVersion())),
+                        tap = function() page:push(systemLevel(tabs)) end },
                     open(page, "settings-display", _("Display"), function()
                         return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
                     end),
