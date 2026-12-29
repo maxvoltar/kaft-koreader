@@ -202,9 +202,9 @@ function Rows.draw(panel, bb, row, y, opts)
     elseif row.kind == "button" then
         Kit.plate(bb, pad, y + px(16), w - 2 * pad, px(40), 8, row.strong and Kit.INK or Kit.PLATE)
         local color = row.strong and Kit.PAPER or row.disabled and Kit.TERTIARY or Kit.INK
-        local icon_w = row.icon and px(24 + 8) or 0
+        local icon_w = row.icon and px(18 + 4) or 0
         local x = math.floor((w - Kit.textWidth(row.text, "tile") - icon_w) / 2)
-        if row.icon then Kit.icon(bb, row.icon, x, y + px(24), 24, color) end
+        if row.icon then Kit.icon(bb, row.icon, x, y + px(27), 18, color) end
         Kit.text(bb, row.text, x + icon_w, y + px(36), { style = "tile", color = color })
         if not row.disabled then panel:hit(pad, y + px(16), w - 2 * pad, px(40), row.tap) end
         return h
