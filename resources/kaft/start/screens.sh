@@ -32,28 +32,45 @@ ks_px() {
     echo $((($1 * KS_UNIT + 278) / 556))
 }
 
-# The number called $1 in what fbink says about the screen, or $2 without one.
-# Only the shell itself reads it: with tr and grep -E in between, the Kindle Paperwhite 12 got no size.
+# The number called $1 in ks_info, what fbink said, or 0 without one.
 ks_value() {
     ks_number="${ks_info#*;"${1}"=}"
     ks_number="${ks_number%%;*}"
     case "${ks_number}" in
-        "" | *[!0-9]*) echo "${2}" ;;
+        "" | *[!0-9]*) echo 0 ;;
         *) echo "${ks_number}" ;;
     esac
 }
 
+# The screen: viewWidth, viewHeight and isSunxi.
 ks_measure() {
     ks_info=";$("${KS_DIR}/fbink" -e </dev/null 2>&1)"
-    viewWidth="$(ks_value viewWidth 0)"
-    viewHeight="$(ks_value viewHeight 0)"
-    isSunxi="$(ks_value isSunxi 0)"
+    ks_status=$?
+    ks_from="fbink"
+    viewWidth="$(ks_value viewWidth)"
+    viewHeight="$(ks_value viewHeight)"
+    isSunxi="$(ks_value isSunxi)"
+    if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
+        # On the Kindle Paperwhite 12 that says nothing. Clear the screen without showing it, and ask what was cleared.
+        ks_from="clearing"
+        ks_info=";$("${KS_DIR}/fbink" -q -b -E -k </dev/null 2>&1)"
+        viewWidth="$(ks_value lastRect_Width)"
+        viewHeight="$(ks_value lastRect_Height)"
+    fi
+    if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
+        # What Kaft wrote down the last time it ran.
+        ks_from="the last start"
+        ks_info=";$(head -n 1 "${KOREADER_DIR}/settings/kaft_screen_size" 2>/dev/null)"
+        viewWidth="$(ks_value width)"
+        viewHeight="$(ks_value height)"
+    fi
     if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
         # Too small on most readers, but nothing falls off the screen.
+        ks_from="nowhere"
         viewWidth=600
         viewHeight=800
-        echo "Kaft start screens: no screen size in '${ks_info}'" >>"${KOREADER_DIR}/crash.log"
     fi
+    echo "Kaft start screens: ${viewWidth}x${viewHeight} from ${ks_from}, fbink -e ended with ${ks_status}" >>"${KOREADER_DIR}/crash.log"
     KS_UNIT="${viewWidth}"
     [ "${viewHeight}" -lt "${viewWidth}" ] && KS_UNIT="${viewHeight}"
     if [ "${isSunxi}" = "1" ]; then
@@ -197,12 +214,15 @@ ks_start() {
         ks_starting
     fi
     unset KS_STATE
+    # Kaft then leaves the screen alone until its own is ready.
+    export KAFT_START_SCREEN="yes"
 }
 
 # Why Kaft crashed: the error in the log of this run, or its last line. $1 is the log, $2 the status of Kaft.
 ks_reason() {
     tail -n 200 "${1}" | awk -v status="${2}" '
         /^!!!!/ { error = last = ""; next }
+        /^Kaft start screens: / { next }
         sub(/^(\.\/)?luajit: /, "") { error = $0 }
         NF { last = $0 }
         END { print error != "" ? error : "Exit code " status ". " last }'
@@ -210,6 +230,7 @@ ks_reason() {
 
 # Crashed: $1 is the line under "Kaft", $2 the log, $3 the status of Kaft.
 ks_crashed() {
+    unset KAFT_START_SCREEN
     (
         ks_measure
         ks_panel=$(ks_px 142)

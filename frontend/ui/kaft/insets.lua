@@ -62,7 +62,9 @@ function Insets.lift()
 end
 
 --- Draws inside the insets from now on.
-function Insets.apply()
+-- `quiet` doesn't show the cleared edges yet: when Kaft starts everything is still blank, and showing
+-- that would wipe the start screen before the first screen is ready.
+function Insets.apply(quiet)
     if not Insets.supported() then return end
     Insets.lift()
     local s = stored()
@@ -80,7 +82,7 @@ function Insets.apply()
     local bb = full:viewport(area.x, area.y, area.w, area.h)
     full:setRotation(rotation)
     bb:setRotation(rotation)
-    Screen:refreshUI(0, 0, Screen:getWidth(), Screen:getHeight())
+    if not quiet then Screen:refreshUI(0, 0, Screen:getWidth(), Screen:getHeight()) end
     Screen.full_bb, Screen.bb, Screen.viewport = full, bb, area
     if not shift then
         shift = { x = 0, y = 0 }
