@@ -25,7 +25,8 @@ function About.level()
         }
         local function add(text, value) table.insert(rows, { text = text, value = value }) end
         add("Device", Device.model)
-        add("Version", (Version:getCurrentRevision()))
+        add("Version", require("ui/kaft/version"))
+        add("KOReader", (Version:getCurrentRevision()))
         local disk = util.diskUsage(Device.home_dir or ".")
         if disk.total then
             add("Storage size", size(disk.total))

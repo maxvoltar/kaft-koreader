@@ -24,7 +24,7 @@ local Sync = require("ui/kaft/sync")
 local UIFont = require("ui/kaft/uifont")
 local UIManager = require("ui/uimanager")
 local Updates = require("ui/kaft/updates")
-local Version = require("version")
+local Version = require("ui/kaft/version")
 local Wifi = require("ui/kaft/wifi")
 local T = require("ffi/util").template
 local _ = require("gettext")
@@ -234,7 +234,7 @@ function Settings.show(fm, on_close)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
                     open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),
-                    { icon = "advanced", color = Kit.SECONDARY, text = _("System"), value = T(_("Version %1"), (Version:getShortVersion())),
+                    { icon = "advanced", color = Kit.SECONDARY, text = _("System"), value = T(_("Version %1"), Version),
                         tap = function() page:push(systemLevel(tabs)) end },
                     open(page, "settings-display", _("Display"), function()
                         return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
