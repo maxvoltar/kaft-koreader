@@ -84,8 +84,7 @@ function NetworkMgr:requestToTurnOnWifi(wifi_cb, interactive)
     UIManager:broadcastEvent(Event:new("NetworkConnecting"))
     self.pending_connection = true
 
-    if not interactive and Device:hasSeamlessWifiToggle()
-            and (not self:isWifiOn() or self:isWifiGoingOff()) then
+    if not interactive and self:wouldBorrowWifi() then
         self.borrowed = true
         self:watchBorrowedWifi()
     end
@@ -504,7 +503,7 @@ function NetworkMgr:promptWifiOn(complete_callback)
     end
 
     UIManager:show(ConfirmBox:new{
-        text = _("Do you want to turn on Wi-Fi?"),
+        text = self:wouldBorrowWifi() and _("Temporarily turn on Wi-Fi?") or _("Do you want to turn on Wi-Fi?"),
         ok_text = _("Turn on"),
         ok_callback = function()
             UIManager:nextTick(function()
@@ -727,6 +726,11 @@ function NetworkMgr:forgetBorrowedWifi()
     self.borrowed = false
     self.turned_off_at = nil
     self:unwatchBorrowedWifi()
+end
+
+-- Whether a job that turns Wi-Fi on now has it only for as long as it needs it.
+function NetworkMgr:wouldBorrowWifi()
+    return Device:hasSeamlessWifiToggle() and (not self:isWifiOn() or self:isWifiGoingOff())
 end
 
 -- The radio takes a moment to go off, and still looks on until then.
