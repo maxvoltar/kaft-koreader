@@ -12,9 +12,8 @@ Curious why Kaft looks and works the way it does? Read [the thinking behind it](
 
 Back up your device first.
 
-- Of the devices on this page, we use Kaft every day on one: a Kindle Paperwhite (12th generation).
-- The files for the other devices are made the same way, but nobody has tried them on those devices yet.
-  You can help: [how to test Kaft](doc/kaft/testing.md) has the steps for Kindle and Kobo, and the way back to KOReader.
+- Tested on a Kindle Paperwhite (12th generation). Nobody has tried it on the other readers on this page yet, so please tell us how it goes.
+  [How to test Kaft](doc/kaft/testing.md) has the steps for Kindle and Kobo, and the way back to KOReader.
 - Kaft needs a touchscreen. Readers with only buttons, such as the Kindle 4 and older, will not work.
 - Kaft's own screens are in English only.
 
