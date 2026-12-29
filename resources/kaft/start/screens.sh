@@ -32,11 +32,28 @@ ks_px() {
     echo $((($1 * KS_UNIT + 278) / 556))
 }
 
+# The number called $1 in what fbink says about the screen, or $2 without one.
+# Only the shell itself reads it: with tr and grep -E in between, the Kindle Paperwhite 12 got no size.
+ks_value() {
+    ks_number="${ks_info#*;"${1}"=}"
+    ks_number="${ks_number%%;*}"
+    case "${ks_number}" in
+        "" | *[!0-9]*) echo "${2}" ;;
+        *) echo "${ks_number}" ;;
+    esac
+}
+
 ks_measure() {
-    viewWidth=600
-    viewHeight=800
-    isSunxi=0
-    eval "$("${KS_DIR}/fbink" -e </dev/null 2>/dev/null | tr ';' '\n' | grep -E '^(viewWidth|viewHeight|isSunxi)=[0-9]+$')"
+    ks_info=";$("${KS_DIR}/fbink" -e </dev/null 2>&1)"
+    viewWidth="$(ks_value viewWidth 0)"
+    viewHeight="$(ks_value viewHeight 0)"
+    isSunxi="$(ks_value isSunxi 0)"
+    if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
+        # Too small on most readers, but nothing falls off the screen.
+        viewWidth=600
+        viewHeight=800
+        echo "Kaft start screens: no screen size in '${ks_info}'" >>"${KOREADER_DIR}/crash.log"
+    fi
     KS_UNIT="${viewWidth}"
     [ "${viewHeight}" -lt "${viewWidth}" ] && KS_UNIT="${viewHeight}"
     if [ "${isSunxi}" = "1" ]; then
