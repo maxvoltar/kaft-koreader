@@ -77,7 +77,7 @@ function Options.sleepScreen()
                 labels[i] = o[1]
                 if o[2] == value then current = i end
             end
-            table.insert(rows, { kind = "segments", labels = labels, current = current, set = function(i)
+            table.insert(rows, { kind = "segments", child = true, labels = labels, current = current, set = function(i)
                 if i == current then return end
                 set(options[i][2])
                 page:refresh()

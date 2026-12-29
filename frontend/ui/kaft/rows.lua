@@ -45,7 +45,7 @@ end
 function Rows.height(row, w)
     if row.kind == "heading" then return px(32) + (row.line and px(1) or 0) end
     if row.kind == "slider" then return px(65) end
-    if row.kind == "segments" then return px(row.caption and 108 or 72) end
+    if row.kind == "segments" then return px(row.caption and 108 or 72) + (row.child and px(1) or 0) end
     if row.kind == "button" then return px(72) end
     if row.kind == "book" then return px(77) end
     if row.kind == "keypad" then return row.fill or px(FIELD_H) + px(KEYS_H) end
@@ -192,7 +192,12 @@ function Rows.draw(panel, bb, row, y, opts)
         Rows.keypad(panel, bb, y, w, row)
         return h
     elseif row.kind == "segments" then
-        panel:drawSegments(bb, pad, y + px(16), w - 2 * pad, row.labels, row.current, row.set)
+        local lead = row.child and px(LEAD) or 0
+        if row.child then
+            Kit.icon(bb, "child", pad, y + px(24), 24, Kit.TERTIARY)
+            if divider then Kit.divider(bb, 0, y + body, w) end
+        end
+        panel:drawSegments(bb, pad + lead, y + px(16), w - 2 * pad - lead, row.labels, row.current, row.set)
         if row.caption then
             Kit.text(bb, row.caption, w / 2, y + px(82), { style = "label", color = Kit.SECONDARY, align = "center", w = w - 2 * pad })
         end
