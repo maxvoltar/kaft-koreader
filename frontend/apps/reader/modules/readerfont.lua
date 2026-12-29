@@ -4,6 +4,7 @@ local Device = require("device")
 local Event = require("ui/event")
 local Font = require("ui/font")
 local FontList = require("fontlist")
+local FontSize = require("ui/kaft/fontsize")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
@@ -220,11 +221,11 @@ function ReaderFont:onChangeSize(delta)
 end
 
 function ReaderFont:onSetFontSize(size)
-    size = math.max(12, math.min(size, 255))
+    size = math.max(6, math.min(size, 255)) -- 6: Kaft's smallest, 6 real points, is below 12 on large screens
     self.configurable.font_size = size
     self.ui.document:setFontSize(Screen:scaleForBook(size))
     self.ui:handleEvent(Event:new("UpdatePos"))
-    Notification:notify(T(_("Font size set to: %1."), size))
+    Notification:notify(T(_("Font size set to: %1."), FontSize.label(FontSize.points(size))))
     return true
 end
 

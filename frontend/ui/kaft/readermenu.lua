@@ -9,6 +9,7 @@ local ControlPanel = require("ui/kaft/controlpanel")
 local Device = require("device")
 local Event = require("ui/event")
 local Fonts = require("ui/kaft/fonts")
+local FontSize = require("ui/kaft/fontsize")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
 local Menus = require("ui/kaft/menus")
@@ -216,10 +217,11 @@ end
 function ReaderMenu:config(name) return self.ui.document.configurable[name] end
 
 --- A sheet with one slider; the value applies when the finger lifts.
+-- opts.value: what the title shows, when that is not the formatted slider value
 function ReaderMenu:pushSlider(title, opts)
     self:push{
         title = title, live = true,
-        value = function() return opts.format(opts.get()) end,
+        value = opts.value or function() return opts.format(opts.get()) end,
         rows = function()
             local value = opts.get()
             return { {
@@ -548,8 +550,6 @@ function ReaderMenu:setPublisherFonts(on)
     self:setTweak(OWN_FONT, on and "" or OWN_FONT[1][2])
 end
 
-local function points(v) return v .. "pt" end
-
 -- A style tweak, like the layout choices below.
 local LETTERS = { { "-2", "letter_spacing_-2" }, { "-1", "letter_spacing_-1" }, { "0", "" },
                   { "+1", "letter_spacing_1" }, { "+2", "letter_spacing_2" } }
@@ -564,6 +564,7 @@ for i = 1, 7 do WORD_SPACINGS[i] = { wordLevel(25 + 25 * i), 25 + 25 * i } end
 
 function ReaderMenu:font()
     local ui = self.ui
+    local function fontSize() return FontSize.label(FontSize.points(self:config("font_size"))) end
     local function wordSpacing() return wordLevel(self:config("word_spacing")[1]) end
     local function letterSpacing() return choiceText(LETTERS, self:tweak(LETTERS)) end
     self:push{ title = _("Font"), live = true, rows = function()
@@ -581,11 +582,13 @@ function ReaderMenu:font()
                         self:send(Event:new("SetFont", face))
                     end)
             end },
-            { text = _("Font size"), value = points(self:config("font_size")), tap = function()
+            { text = _("Font size"), value = fontSize(), tap = function()
+                local steps = FontSize.steps()
                 self:pushSlider(_("Font size"), {
-                    min = 12, max = 60, step = 1, format = points,
-                    get = function() return self:config("font_size") end,
-                    set = function(v) self:set("font_size", v, "SetFontSize") end,
+                    min = 1, max = #steps, step = 1, value = fontSize,
+                    format = function(i) return FontSize.label(steps[i]) end,
+                    get = function() return FontSize.nearest(steps, FontSize.points(self:config("font_size"))) end,
+                    set = function(i) self:set("font_size", FontSize.fromPoints(steps[i]), "SetFontSize") end,
                 })
             end },
             { text = _("Font weight"), value = choiceText(WEIGHTS, weight) or tostring(weight), tap = function()
