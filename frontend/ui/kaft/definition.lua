@@ -1,6 +1,6 @@
 --[[--
 A definition, full screen: the looked-up word in the header, then each dictionary's
-entry under its name, set like the open book. Scrolls on swipe; Back or a swipe right closes it.
+entries under its name, set like the open book. Scrolls on swipe; Back or a swipe right closes it.
 Replaces KOReader's dictionary window (and its settings icon) for dictionary lookups.
 ]]
 
@@ -12,10 +12,11 @@ local _ = require("gettext")
 
 local Definition = {}
 
--- The name of a dictionary, above its entry.
+-- The name of a dictionary, once above its entries.
 local CSS = [[
 .kaft-dictionary { color: #666; text-indent: 0 !important; text-align: left !important; margin: 1em 0 0.5em 0 !important; }
 .kaft-dictionary:first-child { margin-top: 0 !important; }
+.kaft-next { margin-top: 1em !important; }
 ]]
 
 -- Pictures and scripts are left out; the engine leaves out the dictionary's own styles.
@@ -35,13 +36,15 @@ local function paragraphs(text)
 end
 
 local function build(results)
-    local parts = {}
+    local parts, dict = {}, nil
     for _i, result in ipairs(results) do
         if not result.no_result and result.definition and result.definition ~= "" then
-            if #results > 1 and result.dict then
+            local next_entry = #parts > 0 and result.dict == dict
+            if #results > 1 and result.dict and not next_entry then
                 table.insert(parts, '<div class="kaft-dictionary">' .. util.htmlEscape(result.dict) .. "</div>")
             end
-            table.insert(parts, "<div>" .. (result.is_html and clean(result.definition) or paragraphs(result.definition)) .. "</div>")
+            dict = result.dict
+            table.insert(parts, (next_entry and '<div class="kaft-next">' or "<div>") .. (result.is_html and clean(result.definition) or paragraphs(result.definition)) .. "</div>")
         end
     end
     return #parts > 0 and table.concat(parts, "\n") or nil
