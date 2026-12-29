@@ -9,13 +9,16 @@ local Kit = require("ui/kaft/kit")
 local Panel = require("ui/kaft/panel")
 local Screen = Device.screen
 local StatusLine = require("ui/kaft/statusline")
+local TextWidget = require("ui/widget/textwidget")
 local Widget = require("ui/widget/widget")
 local datetime = require("datetime")
+local util = require("util")
 local px = Kit.px
 
 local StatusBar = Widget:extend{
     footer = nil,
     MARGIN = px(8), -- above and below
+    -- title: "book", "chapter", "both" or "off"
     -- pages (book progress): "off", "chapter" or "book"; unit: shown as "pages" or "percent"; clock: "left", "right" or "off"
     defaults = { battery = true, clock = "left", title = "book", pages = "book", unit = "pages", bar = "book", marks = true, thickness = 4 },
 }
@@ -56,6 +59,52 @@ end
 function StatusBar.chapterPage(ui, pageno)
     local pages = ui.toc:getChapterPageCount(pageno) or ui.document:getPageCount()
     return (ui.toc:getChapterPagesDone(pageno) or pageno - 1) + 1, pages
+end
+
+local CHAPTER_WORDS = { "chapter", "hoofdstuk", "kapitel", "chapitre", "capitolo", "capítulo" }
+
+--- The chapter's own number as "3. ": "Chapter 3: Storm", "3) Storm" and "3 - Storm" give "3. Storm".
+-- Any other name stays as it is. Contents entries are never counted: covers and forewords would count too.
+function StatusBar.chapterLabel(name)
+    name = util.trim(name)
+    local text = name
+    for _i, word in ipairs(CHAPTER_WORDS) do
+        if name:sub(1, #word):lower() == word and name:match("^ +%d", #word + 1) then
+            text = name:sub(#word + 1):gsub("^ +", "")
+            break
+        end
+    end
+    local number, rest = text:match("^(%d+)(.*)$")
+    if not number or #number > 3 then return name end
+    local after = rest:match("^[.:)](.*)$")
+    if after then
+        if after:match("^[%d.]") then return name end -- "3.1 Storm", "10:04" and "3..."
+    else
+        rest = util.trim(rest)
+        after = rest:match("^%-( .*)$") or rest:match("^–( .*)$") or rest:match("^—( .*)$")
+    end
+    after = after and util.trim(after) or ""
+    return after ~= "" and number .. ". " .. after or name
+end
+
+local function fitted(text, w)
+    local tw = TextWidget:new{ text = text, face = Kit.face("caption"), max_width = w, padding = 0 }
+    local str, cut = tw:getFittedText()
+    tw:free()
+    return cut and str .. "…" or str
+end
+
+--- "[book] - 3. [chapter]". In less than `room`, a long book name is cut short on its own, so the chapter keeps its share.
+function StatusBar.bookAndChapter(book, chapter, room)
+    book, chapter = util.trim(book or ""), util.trim(chapter or "")
+    if chapter == "" or chapter == book then return book end
+    chapter = StatusBar.chapterLabel(chapter)
+    if book == "" then return chapter end
+    local whole = book .. " - " .. chapter
+    if Kit.textWidth(whole, "caption") <= room then return whole end
+    room = room - Kit.textWidth(" - ", "caption")
+    if room < px(48) then return book end -- too narrow for both
+    return fitted(book, math.max(math.floor(room / 2), room - Kit.textWidth(chapter, "caption"))) .. " - " .. chapter
 end
 
 -- Where the chapters start, as fractions of the book.
@@ -114,13 +163,16 @@ function StatusBar:paintTo(bb, x, y)
         if s.clock == "right" then
             right = right - Kit.text(bb, clock, right, cy, { style = "caption", align = "right" }) - gap
         end
+        local room = right - left
         local title
         if s.title == "book" then
             title = footer.ui.doc_props and footer.ui.doc_props.display_title
         elseif s.title == "chapter" and footer.ui.toc and footer.pageno then
             title = footer.ui.toc:getTocTitleByPage(footer.pageno)
+        elseif s.title == "both" and room > px(24) then
+            title = StatusBar.bookAndChapter(footer.ui.doc_props and footer.ui.doc_props.display_title,
+                footer.ui.toc and footer.pageno and footer.ui.toc:getTocTitleByPage(footer.pageno), room)
         end
-        local room = right - left
         self.status_slot = StatusLine.place(left, top, math.max(room, 0), start, stop - start)
         if title and title ~= "" and room > px(24) then
             local w = math.min(Kit.textWidth(title, "caption"), room)

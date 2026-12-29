@@ -846,7 +846,8 @@ function ReaderMenu:statusBar()
         end
         self:redraw("ui")
     end
-    local titles = { { _("Book"), "book" }, { _("Chapter"), "chapter" }, { _("Hide"), "off" } }
+    local titles = { { _("Book"), "book" }, { _("Chapter"), "chapter" },
+        { _("Book + chapter"), "both" }, { _("Hide"), "off" } }
     local bars = { { _("Hide"), "off" }, { _("Chapter"), "chapter" }, { _("Book"), "book" } }
     local units = { { _("Pages"), "pages" }, { _("Percentage"), "percent" } }
     local clocks = { { _("Left"), "left" }, { _("Right"), "right" }, { _("Hide"), "off" } }
