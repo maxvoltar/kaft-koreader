@@ -42,6 +42,19 @@ else
     exit 1
 fi
 
+# Kaft: the screens while installing and starting. Without them everything else still has to work.
+if [ -f "${KOREADER_DIR}/resources/kaft/start/screens.sh" ]; then
+    # shellcheck source=/dev/null
+    . "${KOREADER_DIR}/resources/kaft/start/screens.sh"
+else
+    KS_PROGRESS="/dev/null"
+    ks_setup() { :; }
+    ks_installing() { :; }
+    ks_installed() { :; }
+    ks_start() { :; }
+fi
+ks_setup /var/tmp/kaft-start /var/tmp/fbink
+
 # Handle logging...
 logmsg() {
     # Use the right tools for the platform
@@ -140,27 +153,16 @@ ko_update_check() {
     NEWUPDATE="${KOREADER_DIR}/ota/update.tar.xz"
     if [ -f "${NEWUPDATE}" ]; then
         logmsg "Updating KOReader . . ."
-        /var/tmp/fbink -c
-        # Let our checkpoint script handle the detailed visual feedback...
-        eips_print_bottom_centered "Updating Kaft" 3
+        ks_installing
         # Keep a copy of the old manifest for cleaning leftovers later.
         cp "${KOREADER_DIR}/ota/package.index" /tmp/
-        # Setup the FBInk daemon
-        export FBINK_NAMED_PIPE="/tmp/koreader.fbink"
-        rm -f "${FBINK_NAMED_PIPE}"
-        FBINK_PID="$(/var/tmp/fbink --daemon 1 %KOREADER% -q -y -6 -P 0)"
-        # Open a handle to the fifo ourselves too: this prevent writes to the
-        # fifo from hanging if fbink crashed (even with no one reading, its
-        # buffer should still be big enough to never be full either).
-        exec 3<>"${FBINK_NAMED_PIPE}"
         # NOTE: To avoid blowing up when an executable get truncated during use, we copy our binaries to the system's
         # tmpfs, and run them from there (c.f., #4602)...  This is most likely a side-effect of the weird fuse overlay
         # being used for /mnt/us (vs. the real vfat on /mnt/base-us), which we cannot use because it's been mounted
         # noexec for a few years now...
         cp -pf "${KOREADER_DIR}/unpack" /var/tmp/
-        (cd "${UNPACK_DIR}" && /var/tmp/unpack -X "${NEWUPDATE}" >&3)
+        (cd "${UNPACK_DIR}" && /var/tmp/unpack -X "${NEWUPDATE}" >"${KS_PROGRESS}")
         fail=$?
-        kill -TERM "${FBINK_PID}"
         # And remove our temporary binaries...
         rm -f /var/tmp/unpack
         # Cleanup behind us...
@@ -168,24 +170,12 @@ ko_update_check() {
             # Cleanup leftovers from previous install.
             (cd "${UNPACK_DIR}" && grep -xvFf "${KOREADER_DIR}/ota/package.index" /tmp/package.index | xargs -r rm -vf)
             logmsg "Update successful :)"
-            eips_print_bottom_centered "Update successful :)" 2
-            eips_print_bottom_centered "Kaft will start momentarily . . ." 1
-            # NOTE: Because, yep, that'll probably happen, as there's a high probability sh will throw a bogus syntax error,
-            #       probably for the same fuse-related reasons as tar...
-            # NOTE: Even if it doesn't necessarily leave the device in an unusable state,
-            #       always recommend a hard-reboot to flush stale ghost copies...
-            eips_print_bottom_centered "If it doesn't, you'll want to force a hard reboot" 0
         else
             # Huh ho...
             logmsg "Update failed :( (${fail})"
-            eips_print_bottom_centered "Update failed :(" 2
-            eips_print_bottom_centered "Kaft may fail to function properly" 1
         fi
+        ks_installed "${fail}"
         rm -f /tmp/package.index "${NEWUPDATE}" # always purge newupdate to prevent update loops
-        # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).
-        exec 3>&-
-        rm -f "${FBINK_NAMED_PIPE}"
-        unset FBINK_NAMED_PIPE FBINK_PID
         # Ensure everything is flushed to disk before we restart. This *will* stall for a while on slow storage!
         sync
     fi
@@ -334,10 +324,6 @@ fi
 
 # finally call reader
 logmsg "Starting KOReader . . ."
-# That's not necessary when using KPVBooklet ;).
-if [ "${FROM_KUAL}" = "yes" ]; then
-    eips_print_bottom_centered "Starting Kaft . . ." 1
-fi
 
 # we keep at most 500KB worth of crash log
 if [ -e crash.log ]; then
@@ -346,9 +332,18 @@ if [ -e crash.log ]; then
 fi
 
 RETURN_VALUE=85
+# By now the Kindle's own interface may have drawn over the screen of an update.
+KS_AGAIN="again"
 while [ "${RETURN_VALUE}" -eq 85 ]; do
     # Do an update check now, so we can actually update KOReader via the "Restart KOReader" menu entry ;).
     ko_update_check
+
+    # Wait a bit when KUAL may still be drawing, the Kindle can drop our screen otherwise.
+    if [ -z "${EIPS_NO_SLEEP}" ] && [ -n "${KS_AGAIN}" ]; then
+        usleep 150000
+    fi
+    ks_start "${KS_AGAIN}"
+    KS_AGAIN=""
 
     ./reader.lua "$@" >>crash.log 2>&1
     RETURN_VALUE=$?
@@ -439,6 +434,7 @@ fi
 
 # Wipe the clones on exit
 rm -f /var/tmp/koreader.sh /var/tmp/fbink
+rm -rf /var/tmp/kaft-start
 
 # Kaft: resume volumd last, from outside /mnt/us. With a USB cable in, it starts USB drive mode
 # right away, and that waits for /mnt/us to be free while the Kindle's home screen comes back.
