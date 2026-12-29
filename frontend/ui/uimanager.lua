@@ -1456,11 +1456,6 @@ function UIManager:_repaint()
 
     -- execute refreshes:
     for _, refresh in ipairs(self._refresh_stack) do
-        -- Kaft: to find what still refreshes the screen on its own (Tim, 29 Dec: a flash after opening a book).
-        local idle = self._last_input and time.to_s(time.monotonic() - self._last_input) or 0
-        if idle > 2 and idle < 60 and refresh.region.h > Screen:getHeight() / 2 then
-            logger.info(string.format("Kaft refresh: %s, %.1f s after the last touch", refresh.mode, idle))
-        end
         -- Honor dithering hints from *anywhere* in the dirty stack
         refresh.dither = update_dither(refresh.dither, dithered)
         -- If HW dithering is disabled, unconditionally drop the dither flag
@@ -1911,5 +1906,4 @@ function UIManager:abort()
 end
 
 UIManager:init()
-UIManager.event_hook:register("InputEvent", function() UIManager._last_input = time.monotonic() end)
 return UIManager

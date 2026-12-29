@@ -297,7 +297,7 @@ function KindlePowerD:initWakeupMgr()
         -- Also the Kindle stays in Ready to suspend for 10 seconds
         -- so the alarm may fire 10 seconds early
         UIManager:scheduleIn(15, self.checkUnexpectedWakeup, self)
-        if require("ui/kaft/sleepclock").running then logger.info("Kaft clock: woke, slept", ts) end
+        if require("ui/kaft/sleepclock").running then logger.dbg("Kaft clock: woke, slept", ts) end
         require("ui/kaft/sleepclock").woke() -- Kaft
     end
 
@@ -323,7 +323,7 @@ function KindlePowerD:initWakeupMgr()
             if clock and (not alarm or alarm - os.time() > clock) then
                 local ok = setClockAlarm(clock)
                 if not ok then self:setRtcWakeup(clock) end
-                logger.info("Kaft clock: about to sleep, alarm in", clock, ok and "" or "(powerd)") -- until it is sure to keep time
+                logger.dbg("Kaft clock: about to sleep, alarm in", clock, ok and "" or "(powerd)")
             end
         end
     end

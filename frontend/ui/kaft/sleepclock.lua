@@ -144,7 +144,7 @@ function SleepClock:tick()
         local full = self.shown[2] ~= hour
         UIManager:setDirty(self.window, full and "full" or "ui", not full and region or nil, true)
         UIManager:forceRePaint()
-        logger.info(string.format("Kaft clock: %02d:%02d:%02d, battery %d%%", t.hour, t.min, t.sec,
+        logger.dbg(string.format("Kaft clock: %02d:%02d:%02d, battery %d%%", t.hour, t.min, t.sec,
             Device:hasBattery() and Device:getPowerDevice():getCapacity() or 0))
     end
     UIManager:unschedule(self.timer)
