@@ -70,11 +70,19 @@ function WordToolbar:handle(which)
     local box = which == "start" and first or last
     local left = (which == "start") ~= self.rtl
     local size = px(self.HANDLE)
-    local x = left and box.x - size or box.x + box.w
+    local margins = self.highlight.ui.rolling and self.highlight.ui.document:getPageMargins() or { left = 0, right = 0 }
+    local from, to = margins.left, self.w - margins.right - size
+    -- Where it doesn't fit between the word and the page's margin it is mirrored, so its square corner still touches the word.
+    local x, beside_left = left and box.x - size or box.x + box.w, left
+    if left and x < from then
+        x, beside_left = box.x, false
+    elseif not left and x > to then
+        x, beside_left = box.x + box.w - size, true
+    end
     local inset = math.min(box.w, box.h) / 4
     return {
-        which = which, left = left, size = size,
-        x = math.max(0, math.min(math.floor(x), self.w - size)),
+        which = which, left = beside_left, size = size,
+        x = math.max(from, math.min(math.floor(x), to)),
         y = math.floor(which == "start" and box.y - size or box.y + box.h),
         point = { x = left and box.x + inset or box.x + box.w - inset, y = box.y + box.h / 2 },
     }
