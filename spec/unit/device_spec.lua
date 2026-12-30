@@ -24,6 +24,7 @@ describe("device module", function()
                     scaleByDPI = fb.scaleByDPI,
                     scaleBySize = fb.scaleBySize,
                     setWindowTitle = function() end,
+                    clear = function() end,
                     refreshFull = function() end,
                     getHWNightmode = function() return false end,
                     setupDithering = function() end,
