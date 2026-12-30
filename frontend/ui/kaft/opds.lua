@@ -41,7 +41,8 @@ local function serverLevel(plugin, index)
         plugin:onFlushSettings()
         return true
     end
-    return { title = index and server.title or _("Add server"), rows = function(page)
+    local level
+    level = { title = index and server.title or _("Add server"), rows = function(page)
         local function field(label, key, secret)
             local value = server[key] or ""
             return { text = label, value = value == "" and _("Not set") or secret and "••••••" or value, tap = function()
@@ -57,6 +58,7 @@ local function serverLevel(plugin, index)
                             server.title = server.url:match("^%a+://([^/]+)") or server.url
                         end
                         local saved = save()
+                        if saved then level.title = server.title end
                         page:refresh()
                         if saved then Notification:notify(_("Server saved"), Notification.SOURCE_ALWAYS_SHOW) end
                     end }
@@ -75,6 +77,7 @@ local function serverLevel(plugin, index)
         end
         return rows
     end }
+    return level
 end
 
 local function download(browser, item, file)
