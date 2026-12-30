@@ -34,7 +34,7 @@ Get the file for your device from the [releases page](https://github.com/maxvolt
 | Bookeen | `bookeen` |
 | Android | `android-arm64` for most devices, `android-arm` for older ones |
 | Linux | `linux`, as `.AppImage`, `.deb` or `.tar.xz` |
-| Mac | `macos-11.0-arm64` for Apple silicon, `macos-10.15-x86_64` for Intel. The Mac apps of 1.2.0 follow a little later |
+| Mac | `macos-10.15-x86_64` for Intel. The app for Apple silicon comes with the next version |
 
 ## Install
 
