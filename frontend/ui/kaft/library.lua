@@ -351,9 +351,9 @@ function Library:showAdd()
                 add("cloud", _("OPDS browser"), _("Download books from your OPDS servers"), fm.opds and function()
                     page:push(Opds.level(fm.opds))
                 end)
-                add("usb", _("USB storage"), _("Copy books from a computer with a cable"), usb and function()
+                add("usb", _("USB drive"), _("Copy books from a computer with a cable"), usb and function()
                     if usb.sub_item_table or usb.sub_item_table_func then
-                        page:push(Menus.level(_("USB storage"), usb))
+                        page:push(Menus.level(_("USB drive"), usb))
                     elseif usb.callback then
                         usb.callback()
                     end

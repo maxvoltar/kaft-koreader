@@ -42,7 +42,7 @@ if Device:canToggleMassStorage() then
 
     -- mass storage settings
     common_settings.mass_storage_settings = {
-        text = _("USB mass storage"),
+        text = _("USB drive"),
         sub_item_table = MassStorage:getSettingsMenuTable()
     }
 

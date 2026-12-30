@@ -40,7 +40,7 @@ end
 -- mass storage actions
 function MassStorage:getActionsMenuTable()
     return {
-        text = _("Start USB storage"),
+        text = _("Start USB drive"),
         enabled_func = function() return self:isEnabled() end,
         callback = function()
             self:start(false)
