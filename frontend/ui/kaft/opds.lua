@@ -7,6 +7,7 @@ plugin: KOReader's OPDS catalog (plugins/opds.koplugin), which reads the catalog
 local Chooser = require("ui/kaft/chooser")
 local Entry = require("ui/kaft/entry")
 local Kit = require("ui/kaft/kit")
+local Notification = require("ui/widget/notification")
 local Page = require("ui/kaft/page")
 local Picker = require("ui/kaft/picker")
 local UIManager = require("ui/uimanager")
@@ -27,6 +28,7 @@ function Opds.fileName(title, author)
 end
 
 -- Name, address and account of a server. index: its place in the list, nil for a new one.
+-- There is no Save button: every field is written away when its keyboard closes, and a message says so.
 local function serverLevel(plugin, index)
     local server = index and plugin.servers[index] or { title = "", url = "" }
     local function save()
@@ -36,6 +38,8 @@ local function serverLevel(plugin, index)
             index = #plugin.servers
         end
         plugin.updated = true
+        plugin:onFlushSettings()
+        return true
     end
     return { title = index and server.title or _("Add server"), rows = function(page)
         local function field(label, key, secret)
@@ -52,8 +56,9 @@ local function serverLevel(plugin, index)
                         if server.title == "" and server.url ~= "" then
                             server.title = server.url:match("^%a+://([^/]+)") or server.url
                         end
-                        save()
+                        local saved = save()
                         page:refresh()
+                        if saved then Notification:notify(_("Server saved"), Notification.SOURCE_ALWAYS_SHOW) end
                     end }
             end }
         end
