@@ -145,6 +145,7 @@ end
 
 function Screen:become(state, detail)
     self.state, self.detail = state, detail
+    logger.info("Kaft USB drive:", state)
     self:stayAwake(state == "connected" or state == "adding" or state == "checking")
     self:redraw("ui")
 end
