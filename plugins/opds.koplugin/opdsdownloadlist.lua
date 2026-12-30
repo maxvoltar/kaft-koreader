@@ -79,9 +79,9 @@ function OPDSDownloadList:onMenuSelect(item)
                 {
                     text = _("Download"),
                     callback = function()
-                        local function file_downloaded_callback(local_path)
+                        local function file_downloaded_callback(local_path, title)
                             remove_item()
-                            self.opdsbrowser.file_downloaded_callback(local_path)
+                            self.opdsbrowser.file_downloaded_callback(local_path, title)
                         end
                         local function file_read_now_callback(local_path)
                             -- file already exists, don't download and keep it in the download list
