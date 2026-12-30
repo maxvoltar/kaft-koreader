@@ -45,32 +45,26 @@ ks_value() {
 # The screen: viewWidth, viewHeight and isSunxi.
 ks_measure() {
     ks_info=";$("${KS_DIR}/fbink" -e </dev/null 2>&1)"
-    ks_status=$?
-    ks_from="fbink"
     viewWidth="$(ks_value viewWidth)"
     viewHeight="$(ks_value viewHeight)"
     isSunxi="$(ks_value isSunxi)"
     if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
-        # On the Kindle Paperwhite 12 that says nothing. Clear the screen without showing it, and ask what was cleared.
-        ks_from="clearing"
+        # On the Kindle Paperwhite 12 that crashes and says nothing. Clear the screen without showing it, and ask what was cleared.
         ks_info=";$("${KS_DIR}/fbink" -q -b -E -k </dev/null 2>&1)"
         viewWidth="$(ks_value lastRect_Width)"
         viewHeight="$(ks_value lastRect_Height)"
     fi
     if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
         # What Kaft wrote down the last time it ran.
-        ks_from="the last start"
         ks_info=";$(head -n 1 "${KOREADER_DIR}/settings/kaft_screen_size" 2>/dev/null)"
         viewWidth="$(ks_value width)"
         viewHeight="$(ks_value height)"
     fi
     if [ "${viewWidth}" -eq 0 ] || [ "${viewHeight}" -eq 0 ]; then
         # Too small on most readers, but nothing falls off the screen.
-        ks_from="nowhere"
         viewWidth=600
         viewHeight=800
     fi
-    echo "Kaft start screens: ${viewWidth}x${viewHeight} from ${ks_from}, fbink -e ended with ${ks_status}" >>"${KOREADER_DIR}/crash.log"
     KS_UNIT="${viewWidth}"
     [ "${viewHeight}" -lt "${viewWidth}" ] && KS_UNIT="${viewHeight}"
     if [ "${isSunxi}" = "1" ]; then
@@ -222,7 +216,6 @@ ks_start() {
 ks_reason() {
     tail -n 200 "${1}" | awk -v status="${2}" '
         /^!!!!/ { error = last = ""; next }
-        /^Kaft start screens: / { next }
         sub(/^(\.\/)?luajit: /, "") { error = $0 }
         NF { last = $0 }
         END { print error != "" ? error : "Exit code " status ". " last }'
