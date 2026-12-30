@@ -497,17 +497,17 @@ function ReaderMenu:syncProgress()
     sync:compareProgress(function(remote, percentage)
         local here = T(_("This device: %1%"), Math.round(percentage * 100))
         local options = {
-            { text = _("Upload local progress"), tap = function() sync:onKOSyncPushProgress() end },
+            { text = _("Keep this device’s place"), tap = function() sync:onKOSyncPushProgress() end },
             { text = _("Account and sync settings"), tap = account },
         }
         if remote then
-            table.insert(options, 1, { text = _("Apply remote progress"), tap = function()
+            table.insert(options, 1, { text = _("Use the other device’s place"), tap = function()
                 self.ui.link:addCurrentLocationToStack()
                 sync:syncToProgress(remote.progress)
             end })
             here = T("%1: %2%", remote.device or _("Other device"), Math.round(remote.percentage * 100)) .. "\n" .. here
         end
-        Picker.show{ title = remote and _("Sync progress") or _("No remote progress found"), text = here, options = options }
+        Picker.show{ title = remote and _("Sync progress") or _("This book hasn’t been synced yet"), text = here, options = options }
     end)
 end
 

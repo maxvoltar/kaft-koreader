@@ -181,7 +181,7 @@ function Screen:draw(bb)
         local w = math.min(px(278), self.w - px(32))
         Kit.progress(bb, (self.w - w) / 2, y + px(16), w, bar, self.done / self.release.size)
     elseif state == "none" then
-        self:drawEmpty(bb, top, bottom, "empty-settings", _("No update available"), "")
+        self:drawEmpty(bb, top, bottom, "empty-settings", _("You have the latest version"), "")
     elseif state == "failed" then
         self:drawEmpty(bb, top, bottom, "empty-settings", _("Update failed"), self.detail or "")
     elseif state == "ready" then

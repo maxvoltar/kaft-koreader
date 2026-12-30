@@ -347,7 +347,7 @@ function Library:showAdd()
                     if tap then table.insert(rows, { icon = icon, color = Kit.SECONDARY, text = text, desc = desc, tap = tap }) end
                 end
                 local calibre, usb = Options.calibreRow(page, item("calibre")), item("mass_storage_actions")
-                add("library", calibre and calibre.text, _("Use Calibre wireless device transfers"), calibre and calibre.tap)
+                add("library", calibre and calibre.text, _("Send books from Calibre on your computer"), calibre and calibre.tap)
                 add("cloud", _("OPDS browser"), _("Download books from your OPDS servers"), fm.opds and function()
                     page:push(Opds.level(fm.opds))
                 end)
