@@ -49,6 +49,7 @@ local MAX_NB_PAST_MESSAGES = 20
 local Notification = InputContainer:extend{
     text = _("N/A"),
     working = false, -- something is going on, rather than a result
+    ellipsis = false, -- keep a "…" at the end, which waiting messages don't have otherwise
     timeout = 3, -- seconds
     _timeout_func = nil,
     toast = true, -- closed on any event, and let the event propagate to next top widget
@@ -93,8 +94,14 @@ function Notification:init()
         end
     end
 
-    self.text = StatusLine.clean(self.text):gsub("%s*\n%s*", " ")
-    local slot = StatusLine.slot()
+    self.slot = StatusLine.slot()
+    self:_place()
+end
+
+function Notification:_place()
+    if not self.ellipsis then self.text = StatusLine.clean(self.text) end
+    self.text = self.text:gsub("%s*\n%s*", " ")
+    local slot = self.slot
     local fits = Kit.textWidth(self.text, "caption") <= slot.w
     self.dimen = Geom:new{
         x = math.floor(fits and slot.x or slot.row_x), y = math.floor(slot.y),
@@ -112,6 +119,15 @@ function Notification:paintTo(bb)
     local w = math.min(Kit.textWidth(self.text, "caption"), d.w)
     Kit.text(bb, self.text, d.x + math.floor((d.w - w) / 2), d.y + math.floor(d.h / 2),
         { style = "caption", color = self.working and Kit.SECONDARY or nil, w = d.w })
+end
+
+--- Changes the text on the screen right now, for while something keeps UIManager from painting.
+function Notification:showNow(text)
+    self.text = text
+    self:_place()
+    self:paintTo(Screen.bb)
+    local d = self.dimen
+    Screen:refreshUI(d.x, d.y, d.w, d.h)
 end
 
 function Notification:registerKeyEvents()
