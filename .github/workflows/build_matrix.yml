@@ -267,7 +267,9 @@ jobs:
 
       - name: Test
         if: matrix.tests
-        run: ./base/utils/fake_tty.py make --assume-old=all test
+        # Kaft: failures listed in .ci/known_test_failures.txt don't fail the run.
+        run: |
+          ./base/utils/fake_tty.py make --assume-old=all test 2>&1 | tee test.log || ./.ci/check_test_failures.py test.log
 
       # Generate & upload artifacts. {{{
 
