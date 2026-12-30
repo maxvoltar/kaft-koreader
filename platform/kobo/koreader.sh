@@ -482,7 +482,7 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
         # User requested an USBMS session, setup the tool outside of onboard
         USBMS_HOME="/mnt/usbms"
         mkdir -p "${USBMS_HOME}"
-        # We're using a custom tmpfs in case /tmp is too small (mainly because we may need to import a large CJK font in there...)
+        # We're using a custom tmpfs in case /tmp is too small
         if ! mount -t tmpfs tmpfs ${USBMS_HOME} -o defaults,size=32M,mode=1777,noatime; then
             echo "Failed to create the USBMS tmpfs, restarting KOReader . . ." >>crash.log 2>&1
             continue
@@ -499,19 +499,11 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
             continue
         fi
 
-        # Then siphon KOReader's language for i18n...
-        if grep -q '\["language"\]' 'settings.reader.lua' 2>/dev/null; then
-            usbms_lang="$(grep '\["language"\]' 'settings.reader.lua' | cut -d'"' -f4)"
-        else
-            usbms_lang="C"
-        fi
-
-        # If the language is CJK, copy the CJK font, too...
-        case "${usbms_lang}" in
-            ja* | ko* | zh*)
-                cp -pf "${KOREADER_DIR}/fonts/noto/NotoSansCJKsc-Regular.otf" "${USBMS_HOME}/resources/fonts/NotoSansCJKsc-Regular.otf"
-                ;;
-        esac
+        # Kaft's screens (patches/kobo-usbms.patch) use these fonts. Without them, it still works, in plain text.
+        mkdir -p "${USBMS_HOME}/resources/fonts"
+        for font in icons title text; do
+            cp -pf "${KOREADER_DIR}/resources/kaft/start/${font}.ttf" "${USBMS_HOME}/resources/fonts/" >>crash.log 2>&1
+        done
 
         # Here we go!
         if ! cd "${USBMS_HOME}"; then
@@ -524,7 +516,7 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
             rm -rf "${USBMS_HOME}"
             continue
         fi
-        env LANGUAGE="${usbms_lang}" ./usbms
+        ./usbms
         fail=$?
         if [ ${fail} -ne 0 ]; then
             # NOTE: Early init failures return KO_RC_USBMS,

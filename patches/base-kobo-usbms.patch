@@ -1,0 +1,12 @@
+diff --git a/thirdparty/kobo-usbms/CMakeLists.txt b/thirdparty/kobo-usbms/CMakeLists.txt
+index 2e5e183..cb15728 100644
+--- a/thirdparty/kobo-usbms/CMakeLists.txt
++++ b/thirdparty/kobo-usbms/CMakeLists.txt
+@@ -15,6 +15,7 @@ append_install_commands(INSTALL_CMD ${CMAKE_BUILD_TYPE}/KoboUSBMS.tar.gz DESTINA
+ external_project(
+     DOWNLOAD GIT d1d916655b1406780f12ba0c2442b6a901e75929
+     https://github.com/koreader/KoboUSBMS.git
++    PATCH_FILES ../../../patches/kobo-usbms.patch
+     BUILD_COMMAND ${BUILD_CMD}
+     INSTALL_COMMAND ${INSTALL_CMD}
+ )

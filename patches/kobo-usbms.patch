@@ -1,0 +1,1164 @@
+diff --git a/Makefile b/Makefile
+index f12f94c..c6a2d9a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -152,13 +152,12 @@ ifeq (,$(findstring arm-,$(CC)))
+ endif
+ 
+ kobo: armcheck release
+-	mkdir -p Kobo/scripts Kobo/resources/img Kobo/resources/fonts
++	# Kaft's fonts come from its resources, koreader.sh copies them.
++	mkdir -p Kobo/scripts Kobo/resources/fonts
+ 	ln -sf $(CURDIR)/scripts/start-usbms.sh Kobo/scripts/start-usbms.sh
+ 	ln -sf $(CURDIR)/scripts/end-usbms.sh Kobo/scripts/end-usbms.sh
+ 	ln -sf $(CURDIR)/scripts/fuser-check.sh Kobo/scripts/fuser-check.sh
+ 	ln -sf $(CURDIR)/scripts/launch-klogd.sh Kobo/scripts/launch-klogd.sh
+-	ln -sf $(CURDIR)/resources/img/koreader.png Kobo/resources/img/koreader.png
+-	ln -sf $(CURDIR)/resources/fonts/CaskaydiaCove_NF.ttf Kobo/resources/fonts/CaskaydiaCove_NF.ttf
+ 	ln -sf $(CURDIR)/$(OUT_DIR)/usbms Kobo/usbms
+ 	ln -sf $(CURDIR)/l10n Kobo/l10n
+ 	tar --mtime=@$(USBMS_EPOCH) --owner=root --group=root --sort=name -cvzhf $(OUT_DIR)/KoboUSBMS.tar.gz -C Kobo .
+@@ -201,7 +200,7 @@ libevdev.built:
+ 
+ fbink.built:
+ 	cd FBInk && \
+-	$(MAKE) staticlib KOBO=1 MINIMAL=1 IMAGE=1 OPENTYPE=1 INPUT=1
++	$(MAKE) staticlib KOBO=1 MINIMAL=1 BITMAP=1 OPENTYPE=1 INPUT=1
+ 	touch fbink.built
+ 
+ release: libevdev.built fbink.built
+@@ -209,7 +208,7 @@ release: libevdev.built fbink.built
+ 
+ debug: libevdev.built
+ 	cd FBInk && \
+-	$(MAKE) staticlib DEBUG=1 KOBO=1 MINIMAL=1 IMAGE=1 OPENTYPE=1 INPUT=1
++	$(MAKE) staticlib DEBUG=1 KOBO=1 MINIMAL=1 BITMAP=1 OPENTYPE=1 INPUT=1
+ 	touch fbink.built
+ 	$(MAKE) all DEBUG=1
+ 
+diff --git a/kaft.h b/kaft.h
+new file mode 100644
+index 0000000..1e14ccb
+--- /dev/null
++++ b/kaft.h
+@@ -0,0 +1,211 @@
++/*
++	Kaft: the screens while the storage is on a computer (Figma 715:6608).
++	Every screen is complete: white, an icon, a title and a text, centered. Sizes are design px, the design is 556 wide.
++	The fonts come from Kaft's resources/kaft/start, koreader.sh puts them in resources/fonts.
++	SPDX-License-Identifier: GPL-3.0-or-later
++*/
++
++#ifndef __KAFT_H
++#define __KAFT_H
++
++#include <limits.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <string.h>
++
++// Characters in icons.ttf
++#define KAFT_ICON_USB    "U"
++#define KAFT_ICON_FAILED "X"
++
++#define KAFT_USB "USB drive"
++
++#define KAFT_PREPARING "Preparing"
++#define KAFT_CONNECT   "Connect this reader to your computer."
++
++// In text.ttf, "@" is the word Kaft with its f and t joined.
++#define KAFT_TURNS_OFF  "This reader turns off in 90 seconds."
++#define KAFT_PRESS_BACK "Press the power button to go back to @."
++
++typedef struct
++{
++	int           fbfd;
++	FBInkConfig*  cfg;
++	FBInkOTConfig icon;
++	FBInkOTConfig title;
++	FBInkOTConfig text;
++	unsigned int  width;
++	unsigned int  height;
++	unsigned int  unit;     // The short side, 556 in the design
++	bool          plain;    // Something is wrong with the fonts: use fbink's own instead
++	char          shown[256];
++} KaftScreens;
++
++static short int
++    kaft_px(const KaftScreens* k, unsigned int px)
++{
++	return (short int) ((px * k->unit + 278U) / 556U);
++}
++
++static bool
++    kaft_font(FBInkOTConfig* ot, const char* dir, const char* name)
++{
++	char path[PATH_MAX] = { 0 };
++	snprintf(path, sizeof(path), "%s/resources/fonts/%s.ttf", dir, name);
++	return fbink_add_ot_font_v2(path, FNT_REGULAR, ot) == EXIT_SUCCESS;
++}
++
++// Never fails: the storage has to work without these screens, too.
++static void
++    kaft_init(KaftScreens* k, int fbfd, FBInkConfig* cfg, const char* dir)
++{
++	FBInkState state = { 0 };
++	fbink_get_state(cfg, &state);
++	k->fbfd   = fbfd;
++	k->cfg    = cfg;
++	k->width  = state.view_width;
++	k->height = state.view_height;
++	k->unit   = k->width < k->height ? k->width : k->height;
++
++	// Placed by hand: centering would center the ink instead of the icon's box.
++	k->icon.size_px      = (unsigned short int) kaft_px(k, 96U);
++	k->icon.margins.left = (short int) ((k->width - k->icon.size_px) / 2U);
++
++	k->title.size_px      = (unsigned short int) kaft_px(k, 18U);
++	k->text.size_px       = (unsigned short int) kaft_px(k, 14U);
++	k->text.margins.left  = kaft_px(k, 64U);
++	k->text.margins.right = k->text.margins.left;
++
++	k->plain =
++	    !kaft_font(&k->icon, dir, "icons") || !kaft_font(&k->title, dir, "title") || !kaft_font(&k->text, dir, "text");
++}
++
++static void
++    kaft_free(KaftScreens* k)
++{
++	fbink_free_ot_fonts_v2(&k->icon);
++	fbink_free_ot_fonts_v2(&k->title);
++	fbink_free_ot_fonts_v2(&k->text);
++}
++
++static void
++    kaft_print(KaftScreens* k, FBInkOTConfig* ot, FG_COLOR_INDEX_T color, short int top, const char* string)
++{
++	ot->margins.top     = top;
++	// The icon is placed by its margin
++	k->cfg->is_centered = ot != &k->icon;
++	k->cfg->fg_color    = color;
++	fbink_update_pen_colors(k->cfg);
++	if (fbink_print_ot(k->fbfd, string, ot, k->cfg, NULL) < 0) {
++		k->plain = true;
++	}
++	k->cfg->is_centered = false;
++	k->cfg->fg_color    = FG_BLACK;
++	fbink_update_pen_colors(k->cfg);
++}
++
++// The title and the text in fbink's own font, which has no icons and no joined Kaft.
++static void
++    kaft_plain(KaftScreens* k, const char* title, const char* text)
++{
++	char         string[sizeof(k->shown) + 8U] = { 0 };
++	const char*  at                            = strchr(text, '@');
++	const size_t before                        = at ? (size_t) (at - text) : strlen(text);
++	snprintf(string,
++		 sizeof(string),
++		 "%s\n%.*s%s%s",
++		 title,
++		 (int) before,
++		 text,
++		 at ? "Kaft" : "",
++		 at ? at + 1 : "");
++	fbink_cls(k->fbfd, k->cfg, NULL, false);
++	k->cfg->is_halfway  = true;
++	k->cfg->is_centered = true;
++	fbink_print(k->fbfd, string, k->cfg);
++	k->cfg->is_halfway  = false;
++	k->cfg->is_centered = false;
++}
++
++// How many lines the text takes.
++static unsigned int
++    kaft_lines(KaftScreens* k, const char* text)
++{
++	FBInkOTFit fit       = { 0 };
++	k->text.margins.top  = 0;
++	k->text.compute_only = true;
++	fbink_print_ot(k->fbfd, text, &k->text, k->cfg, &fit);
++	k->text.compute_only = false;
++	return fit.computed_lines > 0U ? fit.computed_lines : 1U;
++}
++
++static void
++    kaft_draw(KaftScreens* k, const char* icon, const char* title, const char* text)
++{
++	// Icon 96, 16 apart, title 24, 4 apart, lines of 18. Centered in the screen without its lowest 8.
++	const int       block = kaft_px(k, 96U + 16U + 24U + 4U + 18U * kaft_lines(k, text));
++	const short int top   = (short int) (((int) k->height - kaft_px(k, 8U) - block) / 2);
++
++	fbink_cls(k->fbfd, k->cfg, NULL, false);
++	// The gray of Kaft's empty screens for the icon, and that of its second lines for the text.
++	kaft_print(k, &k->icon, FG_GRAY8, top, icon);
++	kaft_print(k, &k->title, FG_BLACK, (short int) (top + kaft_px(k, 96U + 16U + 4U)), title);
++	kaft_print(k, &k->text, FG_GRAY5, (short int) (top + kaft_px(k, 96U + 16U + 24U + 4U + 2U)), text);
++}
++
++// Does nothing when this screen is already there. The first one flashes, to wipe what was on the screen before.
++static void
++    kaft_screen(KaftScreens* k, const char* icon, const char* title, const char* text)
++{
++	char now[sizeof(k->shown)] = { 0 };
++	snprintf(now, sizeof(now), "%s%s\n%s", icon, title, text);
++	if (strcmp(now, k->shown) == 0) {
++		return;
++	}
++	const bool first = k->shown[0] == '\0';
++	memcpy(k->shown, now, sizeof(now));
++
++	k->cfg->no_refresh = true;
++	if (!k->plain) {
++		kaft_draw(k, icon, title, text);
++	}
++	if (k->plain) {
++		kaft_plain(k, title, text);
++	}
++	k->cfg->no_refresh  = false;
++	k->cfg->is_flashing = first;
++	fbink_refresh(k->fbfd, 0, 0, 0, 0, k->cfg);
++	k->cfg->is_flashing = false;
++}
++
++static void
++    kaft_usb(KaftScreens* k, const char* text)
++{
++	kaft_screen(k, KAFT_ICON_USB, KAFT_USB, text);
++}
++
++// It couldn't start, for a reason that Kaft or the reader can get out of.
++static void
++    kaft_not_started(KaftScreens* k, const char* text)
++{
++	kaft_screen(k, KAFT_ICON_FAILED, "Unable to start " KAFT_USB, text);
++}
++
++// It ends before the storage went to the computer. Kaft starts again, unless its storage is gone already.
++static void
++    kaft_leave(KaftScreens* k, bool turns_off, const char* why)
++{
++	char text[128] = { 0 };
++	snprintf(text,
++		 sizeof(text),
++		 "%s%s%s",
++		 why ? why : "",
++		 why ? " " : "",
++		 turns_off ? KAFT_TURNS_OFF : (why ? "Starting @." : "Starting @"));
++	if (why || turns_off) {
++		kaft_not_started(k, text);
++	} else {
++		kaft_usb(k, text);
++	}
++}
++
++#endif    // __KAFT_H
+diff --git a/usbms.c b/usbms.c
+index 42675b8..45af7bc 100644
+--- a/usbms.c
++++ b/usbms.c
+@@ -18,6 +18,7 @@
+ */
+ 
+ #include "usbms.h"
++#include "kaft.h"
+ 
+ // Wrapper function to use syslog as a libevdev log handler
+ // c.f., libevdev_dflt_log_func @ libevdev/libevdev.c
+@@ -298,35 +299,6 @@ static int
+ 	return is_plugged;
+ }
+ 
+-// Return a fancy battery icon given the charge percentage…
+-static const char*
+-    get_battery_icon(uint8_t charge)
+-{
+-	if (charge >= 100) {
+-		return "\U000f0079";
+-	} else if (charge >= 90) {
+-		return "\U000f0082";
+-	} else if (charge >= 80) {
+-		return "\U000f0081";
+-	} else if (charge >= 70) {
+-		return "\U000f0080";
+-	} else if (charge >= 60) {
+-		return "\U000f007f";
+-	} else if (charge >= 50) {
+-		return "\U000f007e";
+-	} else if (charge >= 40) {
+-		return "\U000f007d";
+-	} else if (charge >= 30) {
+-		return "\U000f007c";
+-	} else if (charge >= 20) {
+-		return "\U000f007b";
+-	} else if (charge >= 10) {
+-		return "\U000f007a";
+-	} else {
+-		return "\U000f0083";
+-	}
+-}
+-
+ // NOTE: Inspired from git's strtoul_ui @ git-compat-util.h
+ static int
+     strtoul_hhu(const char* str, uint8_t* restrict result)
+@@ -632,172 +604,6 @@ static bool
+ 	return false;
+ }
+ 
+-// We'll want to regularly update a display of the plug/charge status, and whether Wi-Fi is on or not
+-static void
+-    print_status(const USBMSContext* ctx)
+-{
+-	// Check if we're plugged in…
+-	bool usb_plugged = (*fxpIsUSBPlugged)(ctx->ntxfd, false);
+-
+-	// Get the battery charge %
+-	uint8_t batt_perc = 0U;
+-	FILE*   f         = fopen(BATT_CAP_SYSFS, "re");
+-	if (f) {
+-		char   batt_charge[8] = { 0 };
+-		size_t size           = fread(batt_charge, sizeof(*batt_charge), sizeof(batt_charge) - 1U, f);
+-		fclose(f);
+-		if (size > 0) {
+-			// Strip trailing LF
+-			if (batt_charge[size - 1U] == '\n') {
+-				batt_charge[size - 1U] = '\0';
+-			}
+-		}
+-
+-		if (strtoul_hhu(batt_charge, &batt_perc) < 0) {
+-			PFLOG(LOG_WARNING, "Could not convert battery charge value `%s` to an uint8_t!", batt_charge);
+-		}
+-	}
+-
+-	// Check if there's a PowerCover
+-	bool    has_aux_battery = false;
+-	uint8_t aux_batt_perc   = 0U;
+-	if (ctx->fbink_state.device_id == DEVICE_KOBO_SAGE) {
+-		has_aux_battery = is_aux_battery_connected();
+-
+-		if (has_aux_battery) {
+-			f = fopen(CILIX_BATT_CAP_SYSFS, "re");
+-			if (f) {
+-				char   cilix_charge[8] = { 0 };
+-				size_t size = fread(cilix_charge, sizeof(*cilix_charge), sizeof(cilix_charge) - 1U, f);
+-				fclose(f);
+-				if (size > 0) {
+-					// Strip trailing LF
+-					if (cilix_charge[size - 1U] == '\n') {
+-						cilix_charge[size - 1U] = '\0';
+-					}
+-				}
+-
+-				if (strtoul_hhu(cilix_charge, &aux_batt_perc) < 0) {
+-					PFLOG(LOG_WARNING,
+-					      "Could not convert cilix charge value `%s` to an uint8_t!",
+-					      cilix_charge);
+-				}
+-			}
+-		}
+-	}
+-
+-	// Check for Wi-Fi status
+-	// (c.f., https://github.com/koreader/koreader/blob/b5d33058761625111d176123121bcc881864a64e/frontend/device/kobo/device.lua#L451-L471)
+-	bool wifi_up            = false;
+-	char if_sysfs[PATH_MAX] = { 0 };
+-	snprintf(if_sysfs, sizeof(if_sysfs) - 1U, "/sys/class/net/%s/carrier", getenv("INTERFACE"));
+-	f = fopen(if_sysfs, "re");
+-	if (f) {
+-		char   carrier[8] = { 0 };
+-		size_t size       = fread(carrier, sizeof(*carrier), sizeof(carrier) - 1U, f);
+-		fclose(f);
+-		if (size > 0) {
+-			// Strip trailing LF
+-			if (carrier[size - 1U] == '\n') {
+-				carrier[size - 1U] = '\0';
+-			}
+-		}
+-
+-		// If there's a carrier, Wi-Fi is up.
+-		if (carrier[0] == '1') {
+-			wifi_up = true;
+-		}
+-	}
+-
+-	// Display the time
+-	time_t     t = time(NULL);
+-	struct tm  local_tm;
+-	struct tm* lt         = localtime_r(&t, &local_tm);
+-	char       sz_time[6] = { 0 };
+-	strftime(sz_time, sizeof(sz_time), "%H:%M", lt);
+-
+-	if (has_aux_battery) {
+-		fbink_printf(ctx->fbfd,
+-			     &ctx->ot_cfg,
+-			     &ctx->fbink_cfg,
+-			     NULL,
+-			     "%s • \uf017 %s • %s (%hhu%%) + %s (%hhu%%) • %s",
+-			     usb_plugged ? "\U000f06a5" : "\U000f06a6",
+-			     sz_time,
+-			     get_battery_icon(batt_perc),
+-			     batt_perc,
+-			     get_battery_icon(aux_batt_perc),
+-			     aux_batt_perc,
+-			     wifi_up ? "\U000f05a9" : "\U000f05aa");
+-	} else {
+-		fbink_printf(ctx->fbfd,
+-			     &ctx->ot_cfg,
+-			     &ctx->fbink_cfg,
+-			     NULL,
+-			     "%s • \uf017 %s • %s (%hhu%%) • %s",
+-			     usb_plugged ? "\U000f06a5" : "\U000f06a6",
+-			     sz_time,
+-			     get_battery_icon(batt_perc),
+-			     batt_perc,
+-			     wifi_up ? "\U000f05a9" : "\U000f05aa");
+-	}
+-}
+-
+-static void
+-    print_icon(const char* string, USBMSContext* ctx)
+-{
+-	ctx->fbink_cfg.is_halfway = true;
+-	fbink_print_ot(ctx->fbfd, string, &ctx->icon_cfg, &ctx->fbink_cfg, NULL);
+-	ctx->fbink_cfg.is_halfway = false;
+-}
+-
+-static int
+-    print_msg(const char* string, USBMSContext* ctx)
+-{
+-	return fbink_print_ot(ctx->fbfd, string, &ctx->msg_cfg, &ctx->fbink_cfg, NULL);
+-}
+-
+-static int
+-    print_countdown(time_t left, USBMSContext* ctx)
+-{
+-	if (ctx->fbink_state.device_id == DEVICE_KOBO_NIA) {
+-		// NOTE: Device is plagued by the random EPDC hangs, but *doesn't* allow poking the EPDC's PM via sysfs,
+-		//       so, skip the whole thing to avoid crashing...
+-		return ERRCODE(ENOSYS);
+-	}
+-
+-	const char* icon = NULL;
+-	switch (left % 3) {
+-		case 0:
+-			icon = "\U0000f251";
+-			break;
+-		case 1:
+-			icon = "\U0000f253";
+-			break;
+-		case 2:
+-			icon = "\U0000f252";
+-			break;
+-		default:
+-			icon = "\U0000f254";
+-			break;
+-	}
+-
+-	// NOTE: Because this turns out to be a very good test-case for that kernel issue ;).
+-	//       Plus, we're essentially a callback running from a timerfd, which offers us perfectly controlled timing.
+-	//       And given that we'll be plugged-in most of the rest of the time,
+-	//       this is the only place where we're at a *significant* risk of triggering the hang.
+-	//       (I mean, it took me relatively massive efforts to repro the issue on my Clara 2E when I originally looked into it,
+-	//       and this made it crash after 42s on the first try...).
+-	fbink_wakeup_epdc();
+-	return fbink_printf(ctx->fbfd, &ctx->countdown_cfg, &ctx->fbink_cfg, NULL, "%s %lld", icon, (long long int) left);
+-}
+-
+-static int
+-    clear_countdown(USBMSContext* ctx)
+-{
+-	return fbink_print_ot(ctx->fbfd, " ", &ctx->countdown_cfg, &ctx->fbink_cfg, NULL);
+-}
+-
+ // Poor man's grep in /proc/modules
+ __attribute((nonnull(1))) static bool
+     is_module_loaded(const char* needle)
+@@ -913,11 +719,11 @@ int
+ 	int                    rv       = EXIT_SUCCESS;
+ 	int                    pwd      = -1;
+ 	char*                  abs_pwd  = NULL;
+-	bool                   is_CJK   = false;
+ 	struct uevent_listener listener = { 0 };
+ 	listener.pfd.fd                 = -1;
+ 	struct libevdev* dev            = NULL;
+ 	USBMSContext     ctx            = { 0 };
++	KaftScreens      kaft           = { 0 };
+ 	int              evfd           = -1;
+ 	int              clockfd        = -1;
+ 	int              countdown_fd   = -1;
+@@ -979,63 +785,8 @@ int
+ 	snprintf(resource_path, sizeof(resource_path) - 1U, "%s/scripts/launch-klogd.sh", abs_pwd);
+ 	system(resource_path);
+ 
+-	// NOTE: The font we ship only covers LGC scripts. Blacklist a few languages where we know it won't work,
+-	//       based on KOReader's own language list (c.f., frontend/ui/language.lua).
+-	//       Because English is better than the replacement character ;p.
+-	//       We do jump through a few hoops to attempt to salvage CJK support…
+-	const char* lang = getenv("LANGUAGE");
+-	if (lang) {
+-		if (strncmp(lang, "he", 2U) == 0 || strncmp(lang, "ar", 2U) == 0 || strncmp(lang, "fa", 2U) == 0) {
+-			LOG(LOG_NOTICE, "Your language (%s) is unsupported (RTL), falling back to English", lang);
+-			setenv("LANGUAGE", "C", 1);
+-		} else if (strncmp(lang, "bn", 2U) == 0 || strncmp(lang, "hi", 2U) == 0) {
+-			LOG(LOG_NOTICE, "Your language (%s) is unsupported (!LGC), falling back to English", lang);
+-			setenv("LANGUAGE", "C", 1);
+-		} else if (strncmp(lang, "ja", 2U) == 0 || strncmp(lang, "ko", 2U) == 0 || strncmp(lang, "zh", 2U) == 0) {
+-			LOG(LOG_NOTICE, "Your language (%s) may be badly handled (CJK)!", lang);
+-
+-			// If we don't actually have a translation ready, don't set the CJK flag, and fallback to English.
+-			snprintf(
+-			    resource_path, sizeof(resource_path) - 1U, "%s/l10n/%s/LC_MESSAGES/usbms.mo", abs_pwd, lang);
+-			if (access(resource_path, F_OK) == 0) {
+-				is_CJK = true;
+-			} else {
+-				LOG(LOG_NOTICE,
+-				    "Your CJK language (%s) hasn't been translated yet, falling back to English",
+-				    lang);
+-				setenv("LANGUAGE", "C", 1);
+-			}
+-		}
+-	}
+-
+-	// NOTE: Setup gettext, with a rather nasty twist, because of Kobo's utter lack of sane locales setup:
+-	//       In order to translate stuff, gettext needs a valid setlocale call to a locale that *isn't* C or POSIX.
+-	//       Unfortunately, Kobo doesn't compile *any* locales…
+-	//       The minimal LC_* category we need for our translation is LC_MESSAGES.
+-	//       It requires SYS_LC_MESSAGES from the glibc (usually shipped in archive form on sane systems).
+-	//       So, we build one manually (via localedef) from the en_US definitions, and set-it up in a bogus custom locale,
+-	//       which we use for our LC_MESSAGES setlocale call.
+-	//       We of course ship it, and we enforce our own l10n directory as the global locale search path…
+-	//       Then, we can *finally* choose our translation language via the LANGUAGE env var…
+-	//       c.f., https://stackoverflow.com/q/36857863
+-	snprintf(resource_path, sizeof(resource_path) - 1U, "%s/l10n", abs_pwd);
+-	// We can't touch the rootfs, so, teach the glibc about our awful workaround…
+-	// (c.f., https://www.gnu.org/software/libc/manual/html_node/Locale-Names.html)
+-	setenv("LOCPATH", resource_path, 1);
+-	// Then, because gettext wants a setlocale call, let's give it one that's enough to get us translations,
+-	// and minimal enough that we don't have to ship a crazy amount of useless locale stuff…
+-	setlocale(LC_MESSAGES, "kobo");
+-	// And now stuff can more or less start looking like a classic gettext setup…
+-	bindtextdomain("usbms", resource_path);
+-	textdomain("usbms");
+-	// The whole locale shenanigan means more hand-holding is needed to enforce UTF-8…
+-	bind_textdomain_codeset("usbms", "UTF-8");
+-
+ 	// Setup FBInk
+-	ctx.fbink_cfg.row         = -5;
+-	ctx.fbink_cfg.is_centered = true;
+-	ctx.fbink_cfg.is_padded   = true;
+-	ctx.fbink_cfg.to_syslog   = true;
++	ctx.fbink_cfg.to_syslog = true;
+ 	// We'll want early errors to already go to syslog
+ 	fbink_update_verbosity(&ctx.fbink_cfg);
+ 
+@@ -1337,79 +1088,15 @@ int
+ 		goto cleanup;
+ 	}
+ 
+-	// Display our header
+-	ctx.fbink_cfg.no_refresh = true;
+-	fbink_cls(ctx.fbfd, &ctx.fbink_cfg, NULL, false);
+-	ctx.ot_cfg.margins.top = (short int) ctx.fbink_state.font_h;
+-	ctx.ot_cfg.size_px     = (unsigned short int) (ctx.fbink_state.font_h * 2U);
+-	snprintf(resource_path, sizeof(resource_path) - 1U, "%s/resources/fonts/CaskaydiaCove_NF.ttf", abs_pwd);
+-	if (fbink_add_ot_font_v2(resource_path, FNT_REGULAR, &ctx.icon_cfg) != EXIT_SUCCESS) {
+-		PFLOG(LOG_CRIT, "Could not load main font!");
+-		rv = USBMS_EARLY_EXIT;
+-		goto cleanup;
++	// Kaft: its screens instead of the header, the status bar, the icons and the messages
++	kaft_init(&kaft, ctx.fbfd, &ctx.fbink_cfg, abs_pwd);
++	if (kaft.plain) {
++		LOG(LOG_ERR, "Could not load Kaft's fonts, using plain text");
+ 	}
+-	// NOTE: Minor hackery: instead of the custom LGC Nerdfont we ship, for CJK, use KOReader's own CJK font…
+-	//       (The only remotely CJK-ish NerdFont available is M+, and it's more J than CJK ;)).
+-	if (is_CJK) {
+-		snprintf(
+-		    resource_path, sizeof(resource_path) - 1U, "%s/resources/fonts/NotoSansCJKsc-Regular.otf", abs_pwd);
+-		if (fbink_add_ot_font_v2(resource_path, FNT_REGULAR, &ctx.msg_cfg) != EXIT_SUCCESS) {
+-			PFLOG(LOG_CRIT, "Could not load CJK font!");
+-			rv = USBMS_EARLY_EXIT;
+-			goto cleanup;
+-		}
+-		// The first ot_cfg print (title bar) actually requires CJK support, so point it at our CJK font…
+-		ctx.ot_cfg.font = ctx.msg_cfg.font;
+-	} else {
+-		// If we don't need CJK support, we simply use the main font everywhere
+-		ctx.ot_cfg.font  = ctx.icon_cfg.font;
+-		ctx.msg_cfg.font = ctx.icon_cfg.font;
+-	}
+-	fbink_print_ot(ctx.fbfd, _("USB Mass Storage"), &ctx.ot_cfg, &ctx.fbink_cfg, NULL);
+-	if (is_CJK) {
+-		// Back to the main font, as this will only be used for the status bar from now on
+-		ctx.ot_cfg.font = ctx.icon_cfg.font;
+-	}
+-	ctx.fbink_cfg.ignore_alpha  = true;
+-	ctx.fbink_cfg.halign        = CENTER;
+-	ctx.fbink_cfg.scaled_height = (short int) (ctx.fbink_state.screen_height / 10U);
+-	ctx.fbink_cfg.row           = 3;
+-	snprintf(resource_path, sizeof(resource_path) - 1U, "%s/resources/img/koreader.png", abs_pwd);
+-	fbink_print_image(ctx.fbfd, resource_path, 0, 0, &ctx.fbink_cfg);
+-	ctx.fbink_cfg.no_refresh  = false;
+-	ctx.fbink_cfg.is_flashing = true;
+-	fbink_refresh(ctx.fbfd, 0, 0, 0, 0, &ctx.fbink_cfg);
+-	ctx.fbink_cfg.is_flashing = false;
+-
+-	// Display a minimal status bar on screen
+-	tzset();
+-	ctx.fbink_cfg.row      = -3;
+-	ctx.ot_cfg.size_px     = (unsigned short int) (ctx.fbink_state.font_h * 2.2f);
+-	ctx.ot_cfg.margins.top = (short int) -(ctx.fbink_state.font_h * 3U);
+-	ctx.ot_cfg.padding     = HORI_PADDING;
+-	print_status(&ctx);
+-
+-	// Setup the center icon display
+-	ctx.icon_cfg.size_px = (unsigned short int) (ctx.fbink_state.font_h * 30U);
+-	ctx.icon_cfg.padding = HORI_PADDING;
+ 
+ 	// The various lsmod checks will take a while, so, start with the initial cable status…
+ 	bool usb_plugged = (*fxpIsUSBPlugged)(ctx.ntxfd, true);
+-	print_icon(usb_plugged ? "\U000f0201" : "\U000f0202", &ctx);
+-
+-	// Setup the message area
+-	ctx.msg_cfg.size_px        = (unsigned short int) (ctx.fbink_state.font_h * 2U);
+-	ctx.fbink_cfg.row          = -14;
+-	ctx.msg_cfg.margins.top    = (short int) -(ctx.fbink_state.font_h * 14U);
+-	// We want enough space for 4 lines (+/- metrics shenanigans)
+-	ctx.msg_cfg.margins.bottom = (short int) (ctx.fbink_state.font_h * (14U - (4U * 2U) - 1U));
+-	ctx.msg_cfg.padding        = FULL_PADDING;
+-
+-	// Setup the countdown area
+-	ctx.countdown_cfg.font        = ctx.ot_cfg.font;
+-	ctx.countdown_cfg.size_px     = (unsigned short int) (ctx.fbink_state.font_h * 2U);
+-	ctx.countdown_cfg.margins.top = (short int) -(ctx.fbink_state.font_h * 6U);
+-	ctx.countdown_cfg.padding     = HORI_PADDING;
++	kaft_usb(&kaft, usb_plugged ? KAFT_PREPARING : KAFT_CONNECT);
+ 
+ 	// And now, on to the fun stuff!
+ 	bool need_early_abort = false;
+@@ -1421,10 +1108,7 @@ int
+ 		LOG(LOG_ERR, "Device is in USBNet mode, aborting");
+ 		need_early_abort = true;
+ 
+-		print_icon("\U000f0200", &ctx);
+-		print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-		    _("\uf071 Please disable USBNet manually!\nPress the power button to exit."),
+-		    &ctx);
++		kaft_not_started(&kaft, "Turn off USBNet first. " KAFT_PRESS_BACK);
+ 	}
+ 
+ 	// Same deal for USBSerial…
+@@ -1432,11 +1116,7 @@ int
+ 		LOG(LOG_ERR, "Device is in USBSerial mode, aborting");
+ 		need_early_abort = true;
+ 
+-		// NOTE: There's also U+fb5b for a serial cable icon
+-		print_icon("\ue795", &ctx);
+-		print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-		    _("\uf071 Please disable USBSerial manually!\nPress the power button to exit."),
+-		    &ctx);
++		kaft_not_started(&kaft, "Turn off USBSerial first. " KAFT_PRESS_BACK);
+ 	}
+ 
+ 	// Try to cobble something together for configfs devices...
+@@ -1465,10 +1145,7 @@ int
+ 				    gadget_state);
+ 				need_early_abort = true;
+ 
+-				print_icon("\U000f11f0", &ctx);
+-				print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-				    _("\uf071 Please disable your custom USB gadget manually!\nPress the power button to exit."),
+-				    &ctx);
++				kaft_not_started(&kaft, "Turn off your custom USB gadget first. " KAFT_PRESS_BACK);
+ 			}
+ 		}
+ 
+@@ -1485,10 +1162,7 @@ int
+ 				    "Device has a custom usb gadget setup (`%s`), aborting",
+ 				    namelist[n]->d_name);
+ 				need_early_abort = true;
+-				print_icon("\U000f11f0", &ctx);
+-				print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-				    _("\uf071 Please disable your custom USB gadget manually!\nPress the power button to exit."),
+-				    &ctx);
++				kaft_not_started(&kaft, "Turn off your custom USB gadget first. " KAFT_PRESS_BACK);
+ 
+ 				free(namelist[n]);
+ 			}
+@@ -1504,11 +1178,7 @@ int
+ 			LOG(LOG_ERR, "Device is inside a PowerCover, aborting");
+ 			need_early_abort = true;
+ 
+-			// NOTE: Shh, nobody can tell it's actually a sign-out icon... :D.
+-			print_icon("\uf426", &ctx);
+-			print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-			    _("\uf071 Please take the device out of the PowerCover!\nPress the power button to exit."),
+-			    &ctx);
++			kaft_not_started(&kaft, "Take this reader out of its PowerCover first. " KAFT_PRESS_BACK);
+ 		}
+ 	}
+ 
+@@ -1566,64 +1236,19 @@ int
+ 				    mount_points[i].name);
+ 			} else if (errno == EBUSY) {
+ 				LOG(LOG_WARNING, "%s storage partition is busy, can't export it!", mount_points[i].name);
+-				print_icon(mount_points[i].id == PARTITION_INTERNAL ? "\U000f02ca" : "\U000f07dc", &ctx);
+-
+-				// Start a little bit higher than usual to leave us some room…
+-				ctx.fbink_cfg.row       = -16;
+-				ctx.msg_cfg.margins.top = (short int) -(ctx.fbink_state.font_h * 16U);
+-				rc = print_msg(    // @translators: First unicode codepoint is an icon, leave it as-is.
+-				    _("\uf071 Filesystem is busy! Offending processes:"),
+-				    &ctx);
+-
+-				// And now, switch to a smaller font size when consuming the script's output…
+-				ctx.msg_cfg.padding              = HORI_PADDING;
+-				const unsigned short int size_px = ctx.msg_cfg.size_px;
+-				ctx.msg_cfg.size_px              = ctx.fbink_state.font_h;
+-				ctx.msg_cfg.margins.top          = (short int) rc;
+-				// Drop the bottom margin to allow stomping over the status bar…
+-				ctx.msg_cfg.margins.bottom       = 0;
+-
+ 				LOG(LOG_WARNING, "Listing all offending processes…");
+ 				snprintf(resource_path,
+ 					 sizeof(resource_path) - 1U,
+ 					 "%s/scripts/fuser-check.sh '%s'",
+ 					 abs_pwd,
+ 					 mount_points[i].mountpoint);
+-				FILE* f = popen(resource_path, "re");
+-				if (f) {
+-					char line[PIPE_BUF];
+-					while (fgets(line, sizeof(line), f)) {
+-						rc                      = print_msg(line, &ctx);
+-						ctx.msg_cfg.margins.top = (short int) rc;
+-					}
+-
+-					// Back to normal :)
+-					ctx.msg_cfg.size_px = size_px;
+-
+-					rc = pclose(f);
+-					if (rc != EXIT_SUCCESS) {
+-						// Hu oh… Print a giant warning, and abort.
+-						LOG(LOG_CRIT, "The fuser script failed (%d)!", rc);
+-						print_icon("\uf06a", &ctx);
+-						rc = print_msg(
+-						    // @translators: First unicode codepoint is an icon, leave it as-is. fuser is a program name, leave it as-is.
+-						    _("\uf071 The fuser script failed!"),
+-						    &ctx);
+-						ctx.msg_cfg.margins.top = (short int) rc;
+-					}
+-				} else {
+-					// Hu oh… Print a giant warning, and abort.
+-					LOG(LOG_CRIT, "Could not run fuser script!");
+-					print_icon("\uf06a", &ctx);
+-					rc = print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf071 Could not run the fuser script!"),
+-					    &ctx);
+-					ctx.msg_cfg.margins.top = (short int) rc;
++				rc = system(resource_path);
++				if (rc != EXIT_SUCCESS) {
++					LOG(LOG_CRIT, "The fuser script failed (%d)!", rc);
+ 				}
+ 
+ 				// We can still exit safely at that point
+-				print_msg(_("Press the power button to exit."), &ctx);
++				kaft_not_started(&kaft, "The storage is still in use. " KAFT_PRESS_BACK);
+ 				need_early_abort = true;
+ 				break;
+ 			} else {
+@@ -1660,7 +1285,6 @@ int
+ 		//       as the timerfd ticks on the actual second change (e.g., 1.000000),
+ 		//       while it's unlikely we'll be calling poll in sync with that ;).
+ 		time_t time_spent_polling = -1;
+-		print_countdown(30, &ctx);
+ 
+ 		while (true) {
+ 			int poll_num = poll(pfds, nfds, 5 * 1000);
+@@ -1678,22 +1302,8 @@ int
+ 				// Power button
+ 				if (pfds[0].revents & POLLIN) {
+ 					if (handle_evdev(dev)) {
+-						// Refresh the status bar
+-						print_status(&ctx);
+ 						LOG(LOG_NOTICE, "Caught a power button release");
+-						// Clear the countdown, it may be halfway inside msg's margins
+-						clear_countdown(&ctx);
+-						if (early_unmount) {
+-							print_msg(
+-							    // @translators: First unicode codepoint is an icon, leave it as-is.
+-							    _("\uf071 The device will shut down in 90 sec."),
+-							    &ctx);
+-						} else {
+-							print_msg(
+-							    // @translators: First unicode codepoint is an icon, leave it as-is.
+-							    _("\uf05a KOReader will now restart…"),
+-							    &ctx);
+-						}
++						kaft_leave(&kaft, early_unmount, NULL);
+ 						(*fxpWaitForUpdateComplete)(ctx.fbfd, LAST_MARKER);
+ 						break;
+ 					}
+@@ -1701,8 +1311,6 @@ int
+ 
+ 				// Clock
+ 				if (pfds[1].revents & POLLIN) {
+-					// Refresh the status bar
+-					print_status(&ctx);
+ 					// We don't actually care about the expiration count, so just read to clear the event
+ 					uint64_t exp;
+ 					read(clockfd, &exp, sizeof(exp));
+@@ -1711,8 +1319,6 @@ int
+ 				// Countdown
+ 				if (pfds[2].revents & POLLIN) {
+ 					time_spent_polling += 1;
+-					time_t left         = MAX(0, 30 - time_spent_polling);
+-					print_countdown(left, &ctx);
+ 					// We don't actually care about the expiration count, so just read to clear the event
+ 					uint64_t exp;
+ 					read(countdown_fd, &exp, sizeof(exp));
+@@ -1728,19 +1334,7 @@ int
+ 			// Give up afer 30 sec
+ 			if (done) {
+ 				LOG(LOG_NOTICE, "It's been 30 sec, giving up");
+-				// Clear the countdown, it may be halfway inside msg's margins
+-				clear_countdown(&ctx);
+-				if (early_unmount) {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf05a Gave up after 30 sec.\nThe device will shut down in 90 sec."),
+-					    &ctx);
+-				} else {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf05a Gave up after 30 sec.\nKOReader will now restart…"),
+-					    &ctx);
+-				}
++				kaft_leave(&kaft, early_unmount, NULL);
+ 				// Make sure this message will be visible…
+ 				(*fxpWaitForUpdateComplete)(ctx.fbfd, LAST_MARKER);
+ 				const struct timespec zzz = { 2L, 500000000L };
+@@ -1761,7 +1355,7 @@ int
+ 	// Check the standalone USB-C controller, too...
+ 	int usb_c_plugged   = is_usbc_plugged(true);
+ 	while (!usb_plugged) {
+-		print_msg(_("Waiting to be plugged in…\nOr, press the power button to exit."), &ctx);
++		kaft_usb(&kaft, KAFT_CONNECT);
+ 
+ 		LOG(LOG_INFO, "Waiting for a plug in event or a power button press…");
+ 		struct pollfd pfds[5] = { 0 };
+@@ -1784,7 +1378,6 @@ int
+ 
+ 		// Keep track of the time we've been polling via the countdown timerfd
+ 		time_t time_spent_polling = -1;
+-		print_countdown(60, &ctx);
+ 
+ 		struct uevent uev;
+ 		while (true) {
+@@ -1803,20 +1396,8 @@ int
+ 				// Power button
+ 				if (pfds[0].revents & POLLIN) {
+ 					if (handle_evdev(dev)) {
+-						// Refresh the status bar
+-						print_status(&ctx);
+ 						LOG(LOG_NOTICE, "Caught a power button release");
+-						if (early_unmount) {
+-							print_msg(
+-							    // @translators: First unicode codepoint is an icon, leave it as-is.
+-							    _("\uf071 The device will shut down in 90 sec."),
+-							    &ctx);
+-						} else {
+-							print_msg(
+-							    // @translators: First unicode codepoint is an icon, leave it as-is.
+-							    _("\uf05a KOReader will now restart…"),
+-							    &ctx);
+-						}
++						kaft_leave(&kaft, early_unmount, NULL);
+ 						need_early_abort = true;
+ 						// That's a direct user interaction with an expected result, don't dawdle.
+ 						sleep_on_abort   = false;
+@@ -1831,33 +1412,17 @@ int
+ 						// Now check if it's a plug in…
+ 						if (uev.action == UEVENT_ACTION_ADD && uev.devpath &&
+ 						    UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_PLUG)) {
+-							// Refresh the status bar
+-							print_status(&ctx);
+ 							LOG(LOG_WARNING,
+ 							    "Caught a plug in event, but to a plain power source, not a USB host");
+-							if (early_unmount) {
+-								print_msg(
+-								    // @translators: First unicode codepoint is an icon, leave it as-is.
+-								    _("\uf071 The device was plugged into a plain power source, not a USB host!\nThe device will shut down in 90 sec."),
+-								    &ctx);
+-							} else {
+-								print_msg(
+-								    // @translators: First unicode codepoint is an icon, leave it as-is.
+-								    _("\uf071 The device was plugged into a plain power source, not a USB host!\nKOReader will now restart…"),
+-								    &ctx);
+-							}
++							kaft_leave(&kaft, early_unmount, "The cable is connected to a charger, not a computer.");
+ 							need_early_abort = true;
+ 							break;
+ 						} else if (uev.action == UEVENT_ACTION_ADD && uev.devpath &&
+ 							   UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_HOST)) {
+-							// Refresh the status bar
+-							print_status(&ctx);
+ 							LOG(LOG_NOTICE, "Caught a plug in event (to a USB host)");
+ 							break;
+ 						} else if (uev.action == UEVENT_ACTION_CHANGE && uev.subsystem &&
+ 							   UE_STR_EQ(uev.subsystem, "power_supply")) {
+-							// Refresh the status bar
+-							print_status(&ctx);
+ 							// NOTE: Any meaningful change *should* be accompanied by the relevant usb_host/usb_plug event,
+ 							//       this one is just for the status bar's sake.
+ 							// NOTE: That said, if we ever encounter weird cable sensing failures,
+@@ -1885,8 +1450,6 @@ int
+ 
+ 				// Clock
+ 				if (pfds[3].revents & POLLIN) {
+-					// Refresh the status bar
+-					print_status(&ctx);
+ 					// We don't actually care about the expiration count, so just read to clear the event
+ 					uint64_t exp;
+ 					read(clockfd, &exp, sizeof(exp));
+@@ -1895,8 +1458,6 @@ int
+ 				// Countdown
+ 				if (pfds[4].revents & POLLIN) {
+ 					time_spent_polling += 1;
+-					time_t left         = MAX(0, 60 - time_spent_polling);
+-					print_countdown(left, &ctx);
+ 					// We don't actually care about the expiration count, so just read to clear the event
+ 					uint64_t exp;
+ 					read(countdown_fd, &exp, sizeof(exp));
+@@ -1932,17 +1493,7 @@ int
+ 			// Give up afer 60 sec
+ 			if (done) {
+ 				LOG(LOG_NOTICE, "It's been 60 sec, giving up");
+-				if (early_unmount) {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf05a Gave up after 60 sec.\nThe device will shut down in 90 sec."),
+-					    &ctx);
+-				} else {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf05a Gave up after 60 sec.\nKOReader will now restart…"),
+-					    &ctx);
+-				}
++				kaft_leave(&kaft, early_unmount, "No computer found.");
+ 				need_early_abort = true;
+ 				break;
+ 			}
+@@ -1956,22 +1507,16 @@ int
+ 			// Make sure the final message will be visible…
+ 			(*fxpWaitForUpdateComplete)(ctx.fbfd, LAST_MARKER);
+ 
+-			// Clear the countdown, it may be halfway inside msg's margins
+-			clear_countdown(&ctx);
+-
+ 			if (sleep_on_abort) {
+ 				const struct timespec zzz = { 2L, 500000000L };
+ 				nanosleep(&zzz, NULL);
+ 			}
+ 			rv = early_unmount ? EXIT_FAILURE : USBMS_EARLY_EXIT;
+ 			goto cleanup;
+-		} else {
+-			// Clear the countdown, it may be halfway inside msg's margins
+-			clear_countdown(&ctx);
+ 		}
+ 
+ 		// We've supposedly been plugged to a USB host...
+-		print_icon("\U000f051f", &ctx);
++		kaft_usb(&kaft, KAFT_PREPARING);
+ 		// Let things settle for a while, and actually double-check that...
+ 		// NOTE: We're being way more defensive than UIManager:_beforeCharging here,
+ 		//       because we have less granularity and precision than drivers/input/misc/usb_plug.c...
+@@ -1991,7 +1536,6 @@ int
+ 			LOG(LOG_WARNING,
+ 			    "Device appears to still be unplugged despite the plug in event! Going back to square one.");
+ 		}
+-		print_icon(usb_plugged ? "\U000f0201" : "\U000f0202", &ctx);
+ 	}
+ 
+ 	// NOTE: usb_plugged will be true if usbms was started while *already* plugged in,
+@@ -2074,17 +1618,7 @@ int
+ 			//       c.f., include/linux/power/ricoh619_battery.h
+ 			if (need_early_abort) {
+ 				LOG(LOG_ERR, "Charger type cannot enumerate, aborting");
+-				if (early_unmount) {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf071 The device is plugged into a plain power source, not a USB host!\nThe device will shut down in 90 sec."),
+-					    &ctx);
+-				} else {
+-					print_msg(
+-					    // @translators: First unicode codepoint is an icon, leave it as-is.
+-					    _("\uf071 The device is plugged into a plain power source, not a USB host!\nKOReader will now restart…"),
+-					    &ctx);
+-				}
++				kaft_leave(&kaft, early_unmount, "The cable is connected to a charger, not a computer.");
+ 
+ 				// We still haven't switched to USBMS, so we can (usually) exit safely…
+ 				// Make sure the final message will be visible…
+@@ -2102,8 +1636,7 @@ int
+ 
+ 	// We're plugged in, here comes the fun…
+ 	LOG(LOG_INFO, "Starting USBMS session…");
+-	print_icon("\uf287", &ctx);
+-	print_msg(_("Starting USBMS session…"), &ctx);
++	kaft_usb(&kaft, KAFT_PREPARING);
+ 
+ 	// NOTE: We need to figure out the frontlight intensity *before* we unmount onboard,
+ 	//       because, on < Mk. 7 devices, we'll have to get that from KOReader's config file…
+@@ -2132,11 +1665,7 @@ int
+ 			}
+ 			LOG(LOG_DEBUG, "Check `/usr/local/KoboUSBMS.log` for more details");
+ 		}
+-		print_icon("\uf06a", &ctx);
+-		print_msg(
+-		    // @translators: First unicode codepoint is an icon, leave it as-is.
+-		    _("\uf071 Could not start the USBMS session!\nThe device will shut down in 90 sec."),
+-		    &ctx);
++		kaft_not_started(&kaft, KAFT_TURNS_OFF);
+ 
+ 		rv = EXIT_FAILURE;
+ 		goto cleanup;
+@@ -2144,18 +1673,7 @@ int
+ 
+ 	// Now we're cooking with gas!
+ 	LOG(LOG_INFO, "USBMS session in progress");
+-	// Switch to nightmode for the duration of the session, as a nod to the stock behavior ;).
+-	ctx.fbink_cfg.no_refresh = true;
+-	if (ctx.fbink_state.can_hw_invert) {
+-		ctx.fbink_cfg.is_nightmode = true;
+-	} else {
+-		// Fake it ;).
+-		ctx.fbink_cfg.is_inverted = true;
+-		fbink_invert_screen(ctx.fbfd, &ctx.fbink_cfg);
+-	}
+-	print_msg(_("USBMS session in progress.\nPlease eject your device safely before unplugging it."), &ctx);
+-	ctx.fbink_cfg.no_refresh = false;
+-	fbink_refresh(ctx.fbfd, 0, 0, 0, 0, &ctx.fbink_cfg);
++	kaft_usb(&kaft, "Connected. Eject the drive on your computer before you unplug the cable.");
+ 
+ 	// And much like Nickel, gently turn the light off for the duration…
+ 	if (fl_intensity != 0U) {
+@@ -2205,21 +1723,15 @@ int
+ 					     (uev.modalias && UE_STR_EQ(uev.modalias, KOBO_USB_MODALIAS_CI)) ||
+ 					     UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_UDC) ||
+ 					     UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_MTK))) {
+-						// Refresh the status bar
+-						print_status(&ctx);
+ 						LOG(LOG_NOTICE, "Caught an eject event");
+ 						break;
+ 					} else if (uev.action == UEVENT_ACTION_REMOVE && uev.devpath &&
+ 						   (UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_PLUG) ||
+ 						    UE_STR_EQ(uev.devpath, KOBO_USB_DEVPATH_HOST))) {
+-						// Refresh the status bar
+-						print_status(&ctx);
+ 						LOG(LOG_NOTICE, "Caught an unplug event");
+ 						break;
+ 					} else if (uev.action == UEVENT_ACTION_CHANGE && uev.subsystem &&
+ 						   UE_STR_EQ(uev.subsystem, "power_supply")) {
+-						// Refresh the status bar
+-						print_status(&ctx);
+ 						LOG(LOG_NOTICE, "Caught a charge tick");
+ 					}
+ 				} else if (ue_rc == ERR_LISTENER_RECV) {
+@@ -2238,8 +1750,6 @@ int
+ 
+ 			// Clock
+ 			if (pfds[2].revents & POLLIN) {
+-				// Refresh the status bar
+-				print_status(&ctx);
+ 				// We don't actually care about the expiration count, so just read to clear the event
+ 				uint64_t exp;
+ 				read(clockfd, &exp, sizeof(exp));
+@@ -2250,14 +1760,6 @@ int
+ 	struct timespec eject_ts = { 0 };
+ 	clock_gettime(CLOCK_REALTIME, &eject_ts);
+ 
+-	if (ctx.fbink_state.can_hw_invert) {
+-		ctx.fbink_cfg.is_nightmode = false;
+-		fbink_refresh(ctx.fbfd, 0, 0, 0, 0, &ctx.fbink_cfg);
+-	} else {
+-		ctx.fbink_cfg.is_inverted = false;
+-		fbink_invert_screen(ctx.fbfd, &ctx.fbink_cfg);
+-	}
+-
+ 	// Turn frontlight back on
+ 	if (fl_intensity != 0U) {
+ 		LOG(LOG_INFO, "Turning frontlight back on…");
+@@ -2267,11 +1769,7 @@ int
+ 	// If ue_wait_for_event failed for some reason, abort with extreme prejudice…
+ 	if (rc != EXIT_SUCCESS) {
+ 		LOG(LOG_CRIT, "Could not detect an unlug event!");
+-		print_icon("\uf06a", &ctx);
+-		print_msg(
+-		    // @translators: First unicode codepoint is an icon, leave it as-is.
+-		    _("\uf071 Could not detect an unplug event!\nThe device will shut down in 90 sec."),
+-		    &ctx);
++		kaft_screen(&kaft, KAFT_ICON_FAILED, "Unable to disconnect " KAFT_USB, KAFT_TURNS_OFF);
+ 
+ 		rv = EXIT_FAILURE;
+ 		goto cleanup;
+@@ -2279,8 +1777,7 @@ int
+ 
+ 	// And now remount all the things!
+ 	LOG(LOG_INFO, "Ending USBMS session…");
+-	print_icon("\U000f0553", &ctx);
+-	print_msg(_("Ending USBMS session…"), &ctx);
++	kaft_usb(&kaft, "Disconnecting");
+ 
+ 	// Nearly there…
+ 	snprintf(
+@@ -2302,11 +1799,7 @@ int
+ 			}
+ 			LOG(LOG_DEBUG, "Check `/usr/local/KoboUSBMS.log` for more details");
+ 		}
+-		print_icon("\uf06a", &ctx);
+-		print_msg(
+-		    // @translators: First Unicode codepoint is an icon, leave it as-is.
+-		    _("\uf071 Could not end the USBMS session!\nThe device will shut down in 90 sec."),
+-		    &ctx);
++		kaft_screen(&kaft, KAFT_ICON_FAILED, "Unable to disconnect " KAFT_USB, KAFT_TURNS_OFF);
+ 
+ 		rv = EXIT_FAILURE;
+ 		goto cleanup;
+@@ -2449,32 +1942,14 @@ int
+ 
+ 	// Whee!
+ 	LOG(LOG_INFO, "Done :)");
+-	// NOTE: We batch the final screen, make it flash, and wait for completion of the refresh,
+-	//       all in order to make sure we won't lose a race with the refresh induced by KOReader's restart…
+-	//       (i.e., don't let it get optimized out by the EPDC).
+-	ctx.fbink_cfg.no_refresh = true;
+-	print_icon("\uf058", &ctx);
+-	print_msg(_("Done!\nKOReader will now restart…"), &ctx);
+-	// Refresh the status bar one last time
+-	print_status(&ctx);
+-	ctx.fbink_cfg.no_refresh  = false;
+-	ctx.fbink_cfg.is_flashing = true;
+-	fbink_refresh(ctx.fbfd, 0, 0, 0, 0, &ctx.fbink_cfg);
+-	ctx.fbink_cfg.is_flashing = false;
++	// NOTE: Wait for completion of the refresh, to make sure we won't lose a race with the refresh induced by Kaft's start…
++	kaft_usb(&kaft, "Disconnected, starting @");
+ 	(*fxpWaitForUpdateComplete)(ctx.fbfd, LAST_MARKER);
+ 
+ cleanup:
+ 	LOG(LOG_INFO, "Bye!");
+ 
+-	fbink_free_ot_fonts_v2(&ctx.icon_cfg);
+-	if (is_CJK) {
+-		fbink_free_ot_fonts_v2(&ctx.msg_cfg);
+-		ctx.ot_cfg.font = NULL;
+-	} else {
+-		// We share the same font everywhere, so just avoid dangling pointers
+-		ctx.msg_cfg.font = NULL;
+-		ctx.ot_cfg.font  = NULL;
+-	}
++	kaft_free(&kaft);
+ 	fbink_close(ctx.fbfd);
+ 
+ 	ue_destroy_listener(&listener);

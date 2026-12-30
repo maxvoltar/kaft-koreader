@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Makes the fonts of the start, install and crash screens, in resources/kaft/start.
+"""Makes the fonts of the start, install and crash screens, and of the Kobo's USB screens, in resources/kaft/start.
 
 Those screens are drawn by fbink, before Kaft runs. It knows no variable fonts and our build of it
 draws no pictures, so every weight is a small font of its own, and the icons are characters.
 
 fbink doesn't join letters or kern them either, so the word Kaft, with its joined f and t, is one character
-in the title and label fonts: "@".
+in the title, label and text fonts: "@".
 
 Needs fontTools and uharfbuzz. Run it from the top directory after changing Allo or one of the icons.
 """
@@ -30,7 +30,9 @@ OUT = "resources/kaft/start/"
 
 ASCII = range(0x20, 0x7F)
 LATIN = [*ASCII, *range(0xA0, 0x180), *range(0x2010, 0x2027)]
-WEIGHTS = {"title": (700, ASCII), "label": (600, ASCII), "heading": (500, ASCII), "body": (400, LATIN)}
+WEIGHTS = {"title": (700, ASCII), "label": (600, ASCII), "heading": (500, ASCII), "body": (400, LATIN), "text": (400, ASCII)}
+# Room between lines, in em: the reason of a crash is 15 with lines 22 apart, the text of a USB screen 14 with lines 18 apart.
+LINE_GAPS = {"body": 7 / 15, "text": 4 / 14}
 
 
 def kaft_glyph(font):
@@ -61,7 +63,7 @@ def text_font(name, weight, characters):
     subsetter = Subsetter(options)
     subsetter.populate(unicodes=characters)
     subsetter.subset(font)
-    if name in ("title", "label"):
+    if name in ("title", "label", "text"):
         at = font.getBestCmap()[ord("@")]
         word.recalcBounds(font["glyf"])
         font["glyf"][at] = word
@@ -71,8 +73,7 @@ def text_font(name, weight, characters):
     spare = hhea.ascent - hhea.descent - em
     hhea.ascent -= round(spare / 2)
     hhea.descent = hhea.ascent - em
-    # Only the reason of a crash has several lines, 22 apart at size 15.
-    hhea.lineGap = round(em * 7 / 15) if name == "body" else 0
+    hhea.lineGap = round(em * LINE_GAPS.get(name, 0))
     os2 = font["OS/2"]
     os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = hhea.ascent, hhea.descent, hhea.lineGap
     font.save(OUT + name + ".ttf")
@@ -81,7 +82,8 @@ def text_font(name, weight, characters):
 def icon_font():
     """The icons fill the em, like their pictures. The round ends of the progress bar are half a circle, as high as the em."""
     glyphs, widths = {".notdef": TTGlyphPen(None).glyph()}, {".notdef": 960}
-    for name, svg, mirrored in (("logo", "empty-logo", False), ("install", "empty-sync", True), ("failed", "error", False)):
+    for name, svg, mirrored in (("logo", "empty-logo", False), ("install", "empty-sync", True), ("failed", "error", False),
+                                ("usb", "empty-usb", False), ("clear", "clear", False)):
         with open(ICONS + svg + ".svg", encoding="utf-8") as file:
             picture = file.read()
         box = float(re.search(r'viewBox="0 0 (\d+) \1"', picture)[1])
@@ -101,7 +103,8 @@ def icon_font():
         glyphs[name], widths[name] = pen.glyph(), 480
     builder = FontBuilder(960, isTTF=True)
     builder.setupGlyphOrder(list(glyphs))
-    builder.setupCharacterMap({ord("L"): "logo", ord("I"): "install", ord("F"): "failed", ord("("): "left", ord(")"): "right"})
+    builder.setupCharacterMap({ord("L"): "logo", ord("I"): "install", ord("F"): "failed", ord("("): "left", ord(")"): "right",
+                               ord("U"): "usb", ord("X"): "clear"})
     builder.setupGlyf(glyphs)
     builder.setupHorizontalMetrics({name: (width, builder.font["glyf"][name].xMin if name != ".notdef" else 0)
                                     for name, width in widths.items()})
