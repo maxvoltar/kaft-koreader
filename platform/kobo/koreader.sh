@@ -91,55 +91,36 @@ if [ "${current_cpufreq_gov}" != "interactive" ]; then
     fi
 fi
 
+# Kaft: the screens while installing and starting. Without them everything else still has to work.
+if [ -f "${KOREADER_DIR}/resources/kaft/start/screens.sh" ]; then
+    # shellcheck source=/dev/null
+    . "${KOREADER_DIR}/resources/kaft/start/screens.sh"
+else
+    KS_PROGRESS="/dev/null"
+    ks_setup() { :; }
+    ks_installing() { :; }
+    ks_installed() { :; }
+    ks_start() { :; }
+    ks_crashed() { :; }
+fi
+ks_setup /tmp/kaft-start "${KOREADER_DIR}/fbink"
+
 # update to new version from OTA directory
 ko_update_check() {
     NEWUPDATE="${KOREADER_DIR}/ota/update.tar.xz"
     if [ -f "${NEWUPDATE}" ]; then
-        # Clear screen to delete UI leftovers
-        ./fbink --cls
-        ./fbink -q -y -7 -pmh "Updating Kaft"
+        ks_installing
         # Keep a copy of the old manifest for cleaning leftovers later.
         cp "${KOREADER_DIR}/ota/package.index" /tmp/
-        # Setup the FBInk daemon
-        export FBINK_NAMED_PIPE="/tmp/koreader.fbink"
-        rm -f "${FBINK_NAMED_PIPE}"
-        # We'll want to use REAGL on sunxi, because AUTO is slow, and fast merges are extremely broken outside of REAGL...
-        eval "$(./fbink -e | tr ';' '\n' | grep -e isSunxi | tr '\n' ';')"
-        # shellcheck disable=SC2154
-        if [ "${isSunxi}" = "1" ]; then
-            PBAR_WFM="REAGL"
-        else
-            PBAR_WFM="AUTO"
-        fi
-        FBINK_PID="$(./fbink --daemon 1 %KOREADER% -q -y -6 -P 0 -W ${PBAR_WFM})"
-        # Open a handle to the fifo ourselves too: this prevent writes to the
-        # fifo from hanging if fbink crashed (even with no one reading, its
-        # buffer should still be big enough to never be full either).
-        exec 3<>"${FBINK_NAMED_PIPE}"
-        (cd "${UNPACK_DIR}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >&3)
+        (cd "${UNPACK_DIR}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >"${KS_PROGRESS}")
         fail=$?
-        kill -TERM "${FBINK_PID}"
         # Cleanup behind us...
         if [ "${fail}" -eq 0 ]; then
             # Cleanup leftovers from previous install.
             (cd "${UNPACK_DIR}" && grep -xvFf "${KOREADER_DIR}/ota/package.index" /tmp/package.index | xargs -r rm -vf)
-            ./fbink -q -y -6 -pm "Update successful :)"
-            ./fbink -q -y -5 -pm "Kaft will start momentarily . . ."
-
-            # Warn if the startup script has been updated...
-            if [ "$(md5sum "/tmp/koreader.sh" | cut -f1 -d' ')" != "$(md5sum "${KOREADER_DIR}/koreader.sh" | cut -f1 -d' ')" ]; then
-                ./fbink -q -pmMh "Update contains a startup script update!"
-            fi
-        else
-            # Uh oh...
-            ./fbink -q -y -6 -pmh "Update failed :("
-            ./fbink -q -y -5 -pm "Kaft may fail to function properly!"
         fi
+        ks_installed "${fail}"
         rm -f /tmp/package.index "${NEWUPDATE}" # always purge newupdate to prevent update loops
-        # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).
-        exec 3>&-
-        rm -f "${FBINK_NAMED_PIPE}"
-        unset FBINK_NAMED_PIPE FBINK_PID
         # Ensure everything is flushed to disk before we restart. This *will* stall for a while on slow storage!
         sync
     fi
@@ -291,23 +272,10 @@ fi
 # will also enforce UR... (Only actually meaningful on sunxi).
 if [ "${PLATFORM}" = "b300-ntx" ]; then
     export FBINK_FORCE_ROTA=0
-    # On sunxi, non-REAGL waveform modes suffer from weird merging quirks...
-    FBINK_WFM="REAGL"
-    # And we also cannot use batched updates for the crash screen, as buffers are private,
-    # so each invocation essentially draws in a different buffer...
-    FBINK_BATCH_FLAG=""
-    # Same idea for backgroundless...
-    FBINK_BGLESS_FLAG="-B GRAY9"
-    # It also means we need explicit background padding in the OT codepath...
-    FBINK_OT_PADDING=",padding=BOTH"
 
     # Make sure we poke the right input device
     KOBO_TS_INPUT="/dev/input/by-path/platform-0-0010-event"
 else
-    FBINK_WFM="GL16"
-    FBINK_BATCH_FLAG="-b"
-    FBINK_BGLESS_FLAG="-O"
-    FBINK_OT_PADDING=""
     KOBO_TS_INPUT="/dev/input/event1"
 fi
 
@@ -420,6 +388,8 @@ KO_RC_USBMS=86
 KO_RC_HALT=88
 # Because we *want* an initial fbdepth pass ;).
 RETURN_VALUE=${KO_RC_RESTART}
+# By now Nickel or the change of bit depth may have drawn over the screen of an update.
+KS_AGAIN="again"
 while [ ${RETURN_VALUE} -ne 0 ]; do
     if [ ${RETURN_VALUE} -eq ${KO_RC_RESTART} ]; then
         # Do an update check now, so we can actually update KOReader via the "Restart KOReader" menu entry ;).
@@ -428,6 +398,12 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
         ko_do_fbdepth
         # Make sure we have a sane resolv.conf
         ko_do_dns
+    fi
+
+    # When it crashes over and over, leave the reason on screen.
+    if [ "${CRASH_COUNT}" -le 1 ]; then
+        ks_start "${KS_AGAIN}"
+        KS_AGAIN=""
     fi
 
     ./reader.lua "$@" >>crash.log 2>&1
@@ -452,36 +428,15 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
             ALWAYS_ABORT="false"
         fi
 
-        # Show a fancy bomb on screen
-        viewWidth=600
-        viewHeight=800
-        FONTH=16
-        eval "$(./fbink -e | tr ';' '\n' | grep -e viewWidth -e viewHeight -e FONTH | tr '\n' ';')"
-        # Compute margins & sizes relative to the screen's resolution, so we end up with a similar layout, no matter the device.
-        # Height @ ~56.7%, w/ a margin worth 1.5 lines
-        bombHeight=$((viewHeight / 2 + viewHeight / 15))
-        bombMargin=$((FONTH + FONTH / 2))
-        # Start with a big gray screen of death, and our friendly old school crash icon ;)
-        # U+1F4A3, the hard way, because we can't use \u or \U escape sequences...
-        # shellcheck disable=SC2039,SC3003,SC2086
-        ./fbink -q ${FBINK_BATCH_FLAG} -c -B GRAY9 -m -t regular=./fonts/freefont/FreeSerif.ttf,px=${bombHeight},top=${bombMargin} -W ${FBINK_WFM} -- $'\xf0\x9f\x92\xa3'
-        # With a little notice at the top of the screen, on a big gray screen of death ;).
-        # shellcheck disable=SC2086
-        ./fbink -q ${FBINK_BATCH_FLAG} ${FBINK_BGLESS_FLAG} -m -y 1 -W ${FBINK_WFM} -- "Don't Panic! (Crash n°${CRASH_COUNT} -> ${RETURN_VALUE})"
-        if [ ${CRASH_COUNT} -eq 1 ]; then
-            # Warn that we're waiting on a tap to continue...
-            # shellcheck disable=SC2086
-            ./fbink -q ${FBINK_BATCH_FLAG} ${FBINK_BGLESS_FLAG} -m -y 2 -W ${FBINK_WFM} -- "Tap the screen to continue."
+        # Kaft: say so on screen, with the reason. The rest is in crash.log.
+        if [ "${ALWAYS_ABORT}" = "true" ] || [ "${CRASH_COUNT}" -ge 5 ]; then
+            ks_crashed "Crashed" crash.log "${RETURN_VALUE}"
+        elif [ "${CRASH_COUNT}" -eq 1 ]; then
+            ks_crashed "Crashed, tap to continue" crash.log "${RETURN_VALUE}"
+        else
+            ks_crashed "Crashed, starting" crash.log "${RETURN_VALUE}"
         fi
-        # And then print the tail end of the log on the bottom of the screen...
-        crashLog="$(tail -n 25 crash.log | sed -e 's/\t/    /g')"
-        # The idea for the margins being to leave enough room for an fbink -Z bar, small horizontal margins, and a font size based on what 6pt looked like @ 265dpi
-        # shellcheck disable=SC2086
-        ./fbink -q ${FBINK_BATCH_FLAG} ${FBINK_BGLESS_FLAG} -t regular=./fonts/droid/DroidSansMono.ttf,top=$((viewHeight / 2 + FONTH * 2 + FONTH / 2)),left=$((viewWidth / 60)),right=$((viewWidth / 60)),px=$((viewHeight / 64))${FBINK_OT_PADDING} -W ${FBINK_WFM} -- "${crashLog}"
-        if [ "${PLATFORM}" != "b300-ntx" ]; then
-            # So far, we hadn't triggered an actual screen refresh, do that now, to make sure everything is bundled in a single flashing refresh.
-            ./fbink -q -f -s
-        fi
+
         # Cue a lemming's faceplant sound effect!
 
         {
@@ -527,7 +482,7 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
         # User requested an USBMS session, setup the tool outside of onboard
         USBMS_HOME="/mnt/usbms"
         mkdir -p "${USBMS_HOME}"
-        # We're using a custom tmpfs in case /tmp is too small (mainly because we may need to import a large CJK font in there...)
+        # We're using a custom tmpfs in case /tmp is too small
         if ! mount -t tmpfs tmpfs ${USBMS_HOME} -o defaults,size=32M,mode=1777,noatime; then
             echo "Failed to create the USBMS tmpfs, restarting KOReader . . ." >>crash.log 2>&1
             continue
@@ -544,19 +499,11 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
             continue
         fi
 
-        # Then siphon KOReader's language for i18n...
-        if grep -q '\["language"\]' 'settings.reader.lua' 2>/dev/null; then
-            usbms_lang="$(grep '\["language"\]' 'settings.reader.lua' | cut -d'"' -f4)"
-        else
-            usbms_lang="C"
-        fi
-
-        # If the language is CJK, copy the CJK font, too...
-        case "${usbms_lang}" in
-            ja* | ko* | zh*)
-                cp -pf "${KOREADER_DIR}/fonts/noto/NotoSansCJKsc-Regular.otf" "${USBMS_HOME}/resources/fonts/NotoSansCJKsc-Regular.otf"
-                ;;
-        esac
+        # Kaft's screens (patches/kobo-usbms.patch) use these fonts. Without them, it still works, in plain text.
+        mkdir -p "${USBMS_HOME}/resources/fonts"
+        for font in icons title text; do
+            cp -pf "${KOREADER_DIR}/resources/kaft/start/${font}.ttf" "${USBMS_HOME}/resources/fonts/" >>crash.log 2>&1
+        done
 
         # Here we go!
         if ! cd "${USBMS_HOME}"; then
@@ -569,7 +516,7 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
             rm -rf "${USBMS_HOME}"
             continue
         fi
-        env LANGUAGE="${usbms_lang}" ./usbms
+        ./usbms
         fail=$?
         if [ ${fail} -ne 0 ]; then
             # NOTE: Early init failures return KO_RC_USBMS,
@@ -605,6 +552,8 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
         break
     fi
 done
+
+rm -rf /tmp/kaft-start
 
 # If we requested a reboot/shutdown, no need to bother with this...
 if [ ${RETURN_VALUE} -ne ${KO_RC_HALT} ]; then

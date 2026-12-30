@@ -163,11 +163,11 @@ endif
 
 base: base-all
 
-# Kaft's changes to the book engine, before it is built.
+# Kaft's changes to koreader-base and the book engine, before they are built.
 base-all: patch-engine
 
 patch-engine:
-	./tools/patch_engine.sh $(KOR_BASE)/thirdparty/kpvcrlib/crengine
+	./tools/patch_engine.sh $(KOR_BASE)
 
 ifeq (,$(wildcard $(KOR_BASE)/Makefile $(KOR_BASE)/Makefile.defs))
 $(KOR_BASE)/Makefile $(KOR_BASE)/Makefile.defs: fetchthirdparty

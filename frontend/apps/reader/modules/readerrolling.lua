@@ -1330,6 +1330,7 @@ end
 
 local ENGINE_PROGRESS_INITIAL_DELAY = time.s(2)
 local ENGINE_PROGRESS_UPDATE_DELAY = time.ms(500)
+local ENGINE_PROGRESS_TEXT_UPDATE_DELAY = time.s(1) -- gray text takes the screen about half a second
 
 function ReaderRolling:showEngineProgress(percent)
     if G_reader_settings and G_reader_settings:isFalse("cre_show_progress") then
@@ -1349,6 +1350,18 @@ function ReaderRolling:showEngineProgress(percent)
             -- Start showing the progress widget only if load or re-rendering
             -- have not yet finished after 2 seconds
             self.engine_progress_update_not_before = now + ENGINE_PROGRESS_INITIAL_DELAY
+            return
+        end
+
+        -- While a book opens, the percentage goes in the message that is already there.
+        local message = self.ui.opening_message
+        if message then
+            -- A book in another orientation has turned the screen, but not what's on it:
+            -- the message then stays as it is.
+            if message.rotation == Screen:getRotationMode() then
+                message:showNow(T(message.progress_text, math.floor(percent * 100)))
+            end
+            self.engine_progress_update_not_before = now + ENGINE_PROGRESS_TEXT_UPDATE_DELAY
             return
         end
 

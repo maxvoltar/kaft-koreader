@@ -525,6 +525,7 @@ function ReaderUI:init()
     end
     self.postReaderReadyCallback = nil
     self.reloading = nil
+    self.opening_message = nil
     if self.after_open_callback then
         self:after_open_callback()
         self.after_open_callback = nil
@@ -716,12 +717,19 @@ function ReaderUI:showReaderCoroutine(file, provider, seamless)
     -- for seamless reloads too, it's not a toast, which any input closes, and it stays until
     -- the book is open.
     local message = Notification:new{
-        text = self.reloading and _("One moment") or _("Opening this book"),
+        text = self.reloading and _("One moment") or _("Opening book…"),
         working = true,
+        ellipsis = true,
         toast = false,
         timeout = false,
         invisible = seamless,
     }
+    -- What ReaderRolling adds the percentage to, when the engine reports one.
+    if not seamless then
+        message.rotation = Screen:getRotationMode()
+        message.progress_text = self.reloading and _("One moment (%1%)") or _("Opening book (%1%)")
+        self.opening_message = message
+    end
     UIManager:show(message)
     -- doShowReader might block for a long time, so force repaint here
     UIManager:forceRePaint()
@@ -782,11 +790,13 @@ function ReaderUI:doShowReader(file, provider, seamless)
         covers_fullscreen = true, -- hint for UIManager:_repaint()
         document = document,
         reloading = self.reloading,
+        opening_message = self.opening_message,
         after_open_callback = self.after_open_callback,
         md5_checksum = self.md5_checksum,
         arc_settings_data = self.arc_settings_data,
     }
     self.reloading = nil
+    self.opening_message = nil
     self.after_open_callback = nil
     self.md5_checksum = nil
     self.arc_settings_data = nil

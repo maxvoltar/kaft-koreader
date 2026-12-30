@@ -1288,7 +1288,7 @@ function OPDSBrowser:getDownloadButtons(item, close_parent_dialog)
                         close_parent_dialog()
                         local local_path = self:getLocalDownloadPath(self.download_filename, filetype, acquisition.href)
                         self:checkDownloadFile(local_path, acquisition.href, self.root_catalog_username, self.root_catalog_password,
-                            self.file_downloaded_callback, self.file_read_now_callback)
+                            self.file_downloaded_callback, self.file_read_now_callback, item.title)
                     end,
                     hold_callback = function()
                         close_parent_dialog()
@@ -1477,10 +1477,16 @@ function OPDSBrowser:getLocalDownloadPath(filename, filetype, remote_url)
     return filename
 end
 
-function OPDSBrowser:checkDownloadFile(local_path, remote_url, username, password, caller_callback, read_now_callback)
+-- Kaft: messages name the book, never its path. Without a title, the file name stands in for it.
+local function bookTitle(title, local_path)
+    if title and title ~= "" then return title end
+    return (util.splitFileNameSuffix(ffiUtil.basename(local_path)))
+end
+
+function OPDSBrowser:checkDownloadFile(local_path, remote_url, username, password, caller_callback, read_now_callback, title)
     local function download()
         UIManager:scheduleIn(1, function()
-            self:downloadFile(local_path, remote_url, username, password, caller_callback)
+            self:downloadFile(local_path, remote_url, username, password, caller_callback, title)
         end)
         Notification:notify(_("Downloading…"), Notification.SOURCE_ALWAYS_SHOW)
     end
@@ -1494,7 +1500,7 @@ function OPDSBrowser:checkDownloadFile(local_path, remote_url, username, passwor
             },
         }}
         UIManager:show(ConfirmBox:new{
-            text = T(_("The file %1 already exists."), BD.filepath(local_path)),
+            text = T(_("%1\nYou already have this book."), bookTitle(title, local_path)),
             ok_text = _("Overwrite"),
             ok_callback = function()
                 download()
@@ -1506,7 +1512,7 @@ function OPDSBrowser:checkDownloadFile(local_path, remote_url, username, passwor
     end
 end
 
-function OPDSBrowser:downloadFile(local_path, remote_url, username, password, caller_callback)
+function OPDSBrowser:downloadFile(local_path, remote_url, username, password, caller_callback, title)
     logger.dbg("Downloading file", local_path, "from", remote_url)
     local code, headers, status, block_timeout, total_timeout
     local parsed = url.parse(remote_url)
@@ -1530,7 +1536,7 @@ function OPDSBrowser:downloadFile(local_path, remote_url, username, password, ca
     if code == 200 then
         logger.dbg("File downloaded to", local_path)
         if caller_callback then
-            caller_callback(local_path)
+            caller_callback(local_path, bookTitle(title, local_path))
         end
         return true
     elseif code == 302 and remote_url:match("^https") and headers.location:match("^http[^s]") then
@@ -1544,12 +1550,21 @@ function OPDSBrowser:downloadFile(local_path, remote_url, username, password, ca
         logger.warn("OPDSBrowser:downloadFile: Request failed:", remote_url, status or code,
                     "block_timeout:", block_timeout, "total_timeout:", total_timeout)
         logger.dbg("OPDSBrowser:downloadFile: Response headers:", headers)
-        UIManager:show(InfoMessage:new {
-            text = T(_("Could not save file to:\n%1\n%2"),
-                BD.filepath(local_path),
+        local text
+        if code == 401 then
+            -- Kaft: the catalog opened, but its server refuses the book itself.
+            if username and username ~= "" then
+                text = _("This account may not be allowed to download books. Check your account on the server.")
+            else
+                text = _("Authentication required for catalog. Please add a username and password.")
+            end
+        else
+            text = T(_("%1\nCould not save this book.\n%2"),
+                bookTitle(title, local_path),
                 socketutil.describe_error(code, block_timeout, total_timeout)
-                    or status or code or _("Network unreachable.")),
-        })
+                    or status or code or _("Network unreachable."))
+        end
+        UIManager:show(InfoMessage:new{ text = text })
     end
 end
 

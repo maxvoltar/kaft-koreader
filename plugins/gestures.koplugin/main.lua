@@ -925,9 +925,15 @@ function Gestures:addToMainMenu(menu_items)
     self:addIntervals(menu_items)
 end
 
+-- In a book, Kaft's own side swipes do this (ui/kaft/sideswipe.lua), with their own setting.
+local kaft_side_swipes = {
+    one_finger_swipe_left_edge_down = true, one_finger_swipe_left_edge_up = true,
+    one_finger_swipe_right_edge_down = true, one_finger_swipe_right_edge_up = true,
+}
+
 function Gestures:initGesture()
     for ges, _ in pairs(gestures_list) do
-        self:setupGesture(ges)
+        if self.is_docless or not kaft_side_swipes[ges] then self:setupGesture(ges) end
     end
 end
 

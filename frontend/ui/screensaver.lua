@@ -30,8 +30,7 @@ if G_reader_settings:hasNot("screensaver_show_message") then
     G_reader_settings:makeFalse("screensaver_show_message")
 end
 if G_reader_settings:hasNot("screensaver_type") then
-    G_reader_settings:saveSetting("screensaver_type", "disable")
-    G_reader_settings:makeTrue("screensaver_show_message")
+    G_reader_settings:saveSetting("screensaver_type", "cover") -- Kaft: KOReader's default is a message
 end
 if G_reader_settings:hasNot("screensaver_img_background") then
     G_reader_settings:saveSetting("screensaver_img_background", "black")
@@ -57,7 +56,7 @@ end
 if G_reader_settings:hasNot("kaft_cover_size") then
     -- Kaft: book covers shared the setting above before they could tile. Fit was a choice; keep it.
     G_reader_settings:saveSetting("kaft_cover_size",
-        G_reader_settings:isTrue("screensaver_images_crop_to_fit") and "tiled" or "fit")
+        G_reader_settings:isTrue("screensaver_images_crop_to_fit") and "fill" or "fit")
 end
 if G_reader_settings:hasNot("screensaver_rotate_auto_for_best_fit") then
     G_reader_settings:makeFalse("screensaver_rotate_auto_for_best_fit")
@@ -402,6 +401,7 @@ function Screensaver:setup(event, event_message)
         self.screensaver_type = "cover"
         is_document_cover = true
     end
+    local no_book_cover = false -- Kaft: no book opened yet, or a book without a cover
     if self.screensaver_type == "cover" then
         local excluded
         if not is_document_cover and lastfile then
@@ -443,8 +443,12 @@ function Screensaver:setup(event, event_message)
             -- Fallback to random images if this book cover is excluded
             self.screensaver_type = "random_image"
         end
-        if not is_document_cover and self.screensaver_type == "cover" then -- Kaft
-            self.cover_size = G_reader_settings:readSetting("kaft_cover_size")
+        if not is_document_cover then -- Kaft
+            if self.screensaver_type == "cover" then
+                self.cover_size = G_reader_settings:readSetting("kaft_cover_size")
+            else
+                no_book_cover = not excluded
+            end
         end
     end
     if self.screensaver_type == "bookstatus" then
@@ -463,7 +467,15 @@ function Screensaver:setup(event, event_message)
     if self.screensaver_type == "random_image" then
         local screensaver_dir = G_reader_settings:readSetting(self.prefix .. "screensaver_dir")
                              or G_reader_settings:readSetting("screensaver_dir")
-        self.image_file = _getRandomImage(screensaver_dir) or "resources/koreader.png" -- Fallback image
+        self.image_file = _getRandomImage(screensaver_dir)
+        if not self.image_file then
+            if no_book_cover then -- Kaft: the message on the page, not KOReader's logo
+                self.screensaver_type = "disable"
+                self.show_message = true
+            else
+                self.image_file = "resources/koreader.png" -- Fallback image
+            end
+        end
     end
 
     -- Use the right background setting depending on the effective mode, now that fallbacks have kicked in.
