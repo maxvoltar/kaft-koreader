@@ -115,6 +115,32 @@ function Updates.check(path, release, model)
     return true
 end
 
+--- The version in a package that did not come straight from GitHub, or nil and why it can't be installed here.
+-- Reads all of it: the start script would unpack a damaged one up to the damage.
+function Updates.examine(path, model)
+    local damaged = _("The file is damaged. Copy it again.")
+    local reader = require("ffi/archiver").Reader:new()
+    if not reader:open(path) then return nil, damaged end
+    local rev, version, whole
+    for entry in reader:iterate() do
+        if entry.mode == "file" and entry.size > 0 then
+            local data = reader:extractToMemory(entry.index)
+            if not data then
+                reader:close()
+                return nil, damaged
+            end
+            if entry.path == "koreader/git-rev" then rev = data end
+            if entry.path == "koreader/frontend/ui/kaft/version.lua" then version = data:match('return%s+"([^"]+)"') end
+            if entry.path == "koreader/reader.lua" then whole = true end
+        end
+    end
+    local err = reader.err
+    reader:close()
+    if err or not (rev and version and whole) then return nil, damaged end
+    if rev:match("_([a-z][^_%s]*)%s*$") ~= model then return nil, _("This file is for another reader.") end
+    return version
+end
+
 --- Downloads and checks the release, then puts it where the start script looks. Runs in its own process.
 -- Returns true, or false and why not. Whatever goes wrong, nothing is left to install.
 function Updates.fetch(release, model)
@@ -157,6 +183,7 @@ local Screen = Panel:extend{
     state = "checking", -- "none", "found", "loading", "failed" or "ready"
     release = nil,
     detail = nil, -- why it failed, if the reader can do something about it
+    here = false, -- the package is already on the reader, as update.part
     done = 0, -- bytes
 }
 
@@ -221,7 +248,27 @@ function Screen:stayAwake(on)
     end
 end
 
+-- Installs a package that is already on the reader.
+function Screen:install()
+    local version = io.open(Updates.DIR .. "update.version", "w")
+    if version then
+        version:write(self.release.version, "\n")
+        version:close()
+    end
+    local ok, err = os.rename(Updates.DIR .. "update.part", Updates.DIR .. "update.tar.xz")
+    if not ok then
+        logger.warn("Kaft update:", err)
+        self:become("failed")
+        return
+    end
+    self.here = false
+    ffiUtil.fsyncDirectory(Updates.DIR)
+    self:become("ready")
+    UIManager:scheduleIn(3, Updates.restart) -- long enough to read it
+end
+
 function Screen:download()
+    if self.here then return self:install() end
     util.makePath(Updates.DIR)
     local free = util.diskUsage(Updates.DIR).available
     if free and free < Updates.NEEDS then
@@ -278,6 +325,7 @@ end
 -- Stops a download that is still running.
 function Screen:onCloseWidget()
     self:stayAwake(false)
+    if self.here then os.remove(Updates.DIR .. "update.part") end
     if not self.pid then return end
     UIManager:unschedule(self.watch)
     ffiUtil.terminateSubProcess(self.pid)
@@ -329,6 +377,13 @@ function Updates.show()
     else -- the device asks by itself, or shows its own Wi-Fi settings
         NetworkMgr:beforeWifiAction(open)
     end
+end
+
+--- Offers the package that is waiting as update.part, or says why there is nothing to install.
+function Updates.offer(version, why)
+    UIManager:show(Screen:new{
+        state = version and "found" or "failed", detail = why, release = { version = version }, here = version ~= nil,
+    }, "ui")
 end
 
 --- Whether the start script of this device can install an update.

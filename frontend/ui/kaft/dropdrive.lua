@@ -8,8 +8,10 @@ is paused while Kaft runs, so nothing else uses the cable. A restart of the Kind
 ]]
 
 local ffi = require("ffi")
+local ffiUtil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
+local util = require("util")
 
 pcall(ffi.cdef, "int truncate(const char *path, long length);")
 pcall(ffi.cdef, "void sync(void);")
@@ -22,10 +24,11 @@ local Drive = {
     GADGETS = "/sys/kernel/config/usb_gadget",
     UDC = "/sys/class/udc",
     MOUNT = "/var/tmp/kaft-drive",
-    NAME = "KAFT", -- of the drive on the computer
+    NAME = "Kaft", -- of the drive on the computer
     MAX = 2000 * MB, -- under 2 GB, the longest file a 32-bit program can make
     MIN = 64 * MB,
     KEEP_FREE = 100 * MB,
+    SPARE = 20 * MB, -- stays free after adding a book
 }
 
 local function read(path)
@@ -226,11 +229,15 @@ function Drive.unmount()
     return ok
 end
 
---- Every file someone put on the drive: { path, name, size }. Leaves out what computers add by themselves.
-function Drive.files(dir, list)
-    list = list or {}
-    dir = dir or Drive.MOUNT
-    local names = {}
+--- Every file someone put on the drive: { path, name, folder, size }, folder being "" or like "Series/Part 1".
+-- Leaves out what computers add by themselves. An unpacked Kaft package is not books either: the second result says so.
+function Drive.files(folder, list)
+    folder, list = folder or "", list or {}
+    local dir = Drive.MOUNT .. (folder == "" and "" or "/" .. folder)
+    if lfs.attributes(dir .. "/koreader/reader.lua", "mode") or lfs.attributes(dir .. "/reader.lua", "mode") then
+        return list, true
+    end
+    local names, unpacked = {}, false
     for name in lfs.dir(dir) do
         if name:sub(1, 1) ~= "." and name ~= "System Volume Information" and name ~= "$RECYCLE.BIN" then
             table.insert(names, name)
@@ -241,12 +248,77 @@ function Drive.files(dir, list)
         local path = dir .. "/" .. name
         local info = lfs.attributes(path)
         if info and info.mode == "directory" then
-            Drive.files(path, list)
+            local found = select(2, Drive.files(folder == "" and name or folder .. "/" .. name, list))
+            unpacked = unpacked or found
         elseif info and info.mode == "file" then
-            table.insert(list, { path = path, name = name, size = info.size })
+            table.insert(list, { path = path, name = name, folder = folder, size = info.size })
         end
     end
-    return list
+    return list, unpacked
+end
+
+-- Adding the books -----------------------------------------------------------
+
+local CHUNK = 256 * 1024
+
+local function sameContent(a, b)
+    if lfs.attributes(a, "size") ~= lfs.attributes(b, "size") then return false end
+    local one, two = io.open(a, "rb"), io.open(b, "rb")
+    local same = one ~= nil and two ~= nil
+    while same do
+        local x, y = one:read(CHUNK), two:read(CHUNK)
+        same = x == y
+        if not x then break end
+    end
+    if one then one:close() end
+    if two then two:close() end
+    return same
+end
+
+--- Copies a file and makes sure it is stored. It has another name until it is complete.
+function Drive.copy(from, to, size)
+    local free = util.diskUsage((ffiUtil.dirname(to))).available
+    if free and free < size + Drive.SPARE then return false, "not enough space" end
+    local part = to .. ".part"
+    local source, err = io.open(from, "rb")
+    if not source then return false, err end
+    local target
+    target, err = io.open(part, "wb")
+    if not target then
+        source:close()
+        return false, err
+    end
+    local copied, ok = 0, true
+    while ok do
+        local chunk = source:read(CHUNK)
+        if not chunk then break end
+        ok, err = target:write(chunk)
+        copied = copied + #chunk
+    end
+    source:close()
+    ok = ok and ffiUtil.fsyncOpenedFile(target)
+    ok = target:close() and ok
+    if ok and copied ~= size then ok, err = false, "cannot read all of it" end
+    if ok then ok, err = os.rename(part, to) end
+    if ok then return true end
+    os.remove(part)
+    return false, err or "cannot write"
+end
+
+--- Copies one book into `dir`. Never replaces a book: another one with the same name gets a number.
+function Drive.addBook(file, dir)
+    if not util.makePath(dir) then return false, "cannot make the folder" end
+    local ext = file.name:match("%.[^.]+%.[zZ][iI][pP]$") or file.name:match("%.[^.]+$") or ""
+    local base = file.name:sub(1, #file.name - #ext)
+    local to, n = dir .. "/" .. file.name, 1
+    while lfs.attributes(to, "mode") do
+        if sameContent(file.path, to) then return true end -- it's already there
+        n = n + 1
+        to = ("%s/%s (%d)%s"):format(dir, base, n, ext)
+    end
+    local ok, err = Drive.copy(file.path, to, file.size)
+    if ok then ffiUtil.fsyncDirectory(dir) end
+    return ok, err
 end
 
 return Drive

@@ -55,6 +55,16 @@ function Books.isBook(file)
     return EXTENSIONS[name:match("%.([^.]+)$") or ""] == true
 end
 
+--- The folder in the library for a book from a folder on another drive: the same one, unless the library skips it.
+function Books.folderFor(folder)
+    local depth = 0
+    for name in folder:gmatch("[^/]+") do
+        depth = depth + 1
+        if name:lower() == "koreader" or name:match("%.sdr$") or KINDLE_FOLDERS[name:lower()] then return "" end
+    end
+    return depth <= MAX_DEPTH and folder or ""
+end
+
 function Books.home()
     return ffiUtil.realpath(G_reader_settings:readSetting("home_dir") or filemanagerutil.getDefaultDir())
 end

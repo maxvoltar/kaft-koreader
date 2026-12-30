@@ -15,6 +15,7 @@ local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
+local UsbDrive = require("ui/kaft/usbdrive")
 local T = require("ffi/util").template
 local _ = require("gettext")
 local px = Kit.px
@@ -357,6 +358,8 @@ function Library:showAdd()
                     elseif usb.callback then
                         usb.callback()
                     end
+                end or UsbDrive.isSupported() and function()
+                    UsbDrive.show(function() page:back() end)
                 end)
                 return rows
             end,
