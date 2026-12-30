@@ -24,7 +24,6 @@ describe("device module", function()
                     scaleByDPI = fb.scaleByDPI,
                     scaleBySize = fb.scaleBySize,
                     setWindowTitle = function() end,
-                    clear = function() end,
                     refreshFull = function() end,
                     getHWNightmode = function() return false end,
                     setupDithering = function() end,
@@ -33,6 +32,9 @@ describe("device module", function()
         }
         require("commonrequire")
         disable_plugins()
+        -- The fake screen above can't draw a book cover, Kaft's default sleep screen.
+        G_reader_settings:saveSetting("screensaver_type", "disable")
+        G_reader_settings:makeTrue("screensaver_show_message")
         ffi = require("ffi")
         C = ffi.C
         require("ffi/linux_input_h")
