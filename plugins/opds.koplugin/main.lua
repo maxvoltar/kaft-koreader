@@ -1,4 +1,3 @@
-local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
@@ -6,9 +5,9 @@ local LuaSettings = require("luasettings")
 local OPDSBrowser = require("opdsbrowser")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local ffiUtil = require("ffi/util")
 local util = require("util")
 local _ = require("gettext")
-local T = require("ffi/util").template
 
 local OPDS = WidgetContainer:extend{
     name = "opds",
@@ -100,8 +99,8 @@ function OPDS:setupOPDSBrowser()
         is_borderless = true,
         title_bar_fm_style = true,
         _manager = self,
-        file_downloaded_callback = function(file)
-            self:showFileDownloadedDialog(file)
+        file_downloaded_callback = function(file, title)
+            self:showFileDownloadedDialog(file, title)
         end,
         file_read_now_callback = function(file)
             self:openDownloadedFile(file)
@@ -149,10 +148,14 @@ function OPDS:onSyncAllOPDSCatalogs(is_force)
     return true
 end
 
-function OPDS:showFileDownloadedDialog(file)
+-- title: the book's title; without one, the file name stands in for it.
+function OPDS:showFileDownloadedDialog(file, title)
     self.last_downloaded_file = file
+    if not title or title == "" then
+        title = util.splitFileNameSuffix(ffiUtil.basename(file))
+    end
     local confirm_box = ConfirmBox:new{
-        text = T(_("File saved to:\n%1\nWould you like to read the downloaded book now?"), BD.filepath(file)),
+        text = title .. "\n" .. _("Would you like to read the downloaded book now?"),
         ok_text = _("Read now"),
         ok_callback = function()
             self:openDownloadedFile(file)
