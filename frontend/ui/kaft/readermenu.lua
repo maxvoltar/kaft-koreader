@@ -21,6 +21,7 @@ local PageTurning = require("ui/kaft/pageturning")
 local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
+local SideSwipe = require("ui/kaft/sideswipe")
 local StatusBar = require("ui/kaft/statusbar")
 local Sync = require("ui/kaft/sync")
 local TapTargets = require("ui/kaft/taptargets")
@@ -781,6 +782,16 @@ function ReaderMenu:advanced()
             { text = _("Status bar"), value = _("Customize"), tap = function() self:statusBar() end },
             { text = _("Page turning"), value = T(_("%1 options"), #self:pageTurningRows()), tap = function() self:pageTurning() end },
         }
+        if SideSwipe.available() then
+            local on = SideSwipe.enabled()
+            table.insert(rows, { text = _("Side swipes"), toggle = on,
+                desc = Device:hasNaturalLight()
+                    and _("Swipe up or down on the left side for brightness, on the right side for warmth if auto warmth is off.")
+                    or _("Swipe up or down on the left side for brightness."), tap = function()
+                SideSwipe.setEnabled(not on)
+                self:redraw("ui")
+            end })
+        end
         if rolling then
             local css = self:config("embedded_css") == 1
             table.insert(rows, { text = _("Embedded style"), toggle = css,
