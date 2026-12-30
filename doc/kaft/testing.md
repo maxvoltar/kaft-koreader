@@ -2,7 +2,7 @@
 
 On these readers, Kaft is a new interface on top of KOReader, a free reading app. You install Kaft over KOReader, and you can go back at any time.
 
-Tested on a Kindle Paperwhite (12th generation). Nobody has tried it on the other readers on this page yet, so please tell us how it goes.
+Tested on a Kindle Paperwhite (12th generation). Testers also use it on a Kobo Libra 2. We don't know of anyone who has tried the other readers on this page yet, so please tell us how it goes.
 
 Do you have a Metalio E-Ink 4 Plus, an Xteink X4 Pro or another small reader? [Find your reader here](https://github.com/maxvoltar/kaft#downloads).
 
