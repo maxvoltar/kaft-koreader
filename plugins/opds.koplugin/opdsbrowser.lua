@@ -1544,12 +1544,21 @@ function OPDSBrowser:downloadFile(local_path, remote_url, username, password, ca
         logger.warn("OPDSBrowser:downloadFile: Request failed:", remote_url, status or code,
                     "block_timeout:", block_timeout, "total_timeout:", total_timeout)
         logger.dbg("OPDSBrowser:downloadFile: Response headers:", headers)
-        UIManager:show(InfoMessage:new {
+        local text
+        if code == 401 then
+            -- Kaft: the catalog opened, but its server refuses the book itself.
+            if username and username ~= "" then
+                text = _("This account may not be allowed to download books. Check your account on the server.")
+            else
+                text = _("Authentication required for catalog. Please add a username and password.")
+            end
+        else
             text = T(_("Could not save file to:\n%1\n%2"),
                 BD.filepath(local_path),
                 socketutil.describe_error(code, block_timeout, total_timeout)
-                    or status or code or _("Network unreachable.")),
-        })
+                    or status or code or _("Network unreachable."))
+        end
+        UIManager:show(InfoMessage:new{ text = text })
     end
 end
 

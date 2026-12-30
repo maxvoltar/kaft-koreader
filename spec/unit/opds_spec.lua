@@ -775,6 +775,54 @@ describe("OPDS module", function()
             assert.are.same(1, #browser.paths)
         end)
 
+        describe("a refused download", function()
+            local UIManager, shown, status, original_show
+
+            setup(function()
+                UIManager = require("ui/uimanager")
+            end)
+
+            before_each(function()
+                shown = {}
+                original_show = UIManager.show
+                UIManager.show = function(_, widget) table.insert(shown, widget.text) end
+            end)
+
+            after_each(function()
+                UIManager.show = original_show
+            end)
+
+            local function download(code, username)
+                status = "HTTP/1.1 " .. code
+                local browser = {
+                    getHttpClient = function()
+                        return { request = function() return code, {}, status end }
+                    end,
+                }
+                local path = os.tmpname()
+                assert.is_nil(OPDSBrowser.downloadFile(browser, path, "https://example.com/book.epub", username, "secret"))
+                assert.is_nil(io.open(path)) -- nothing left behind
+                assert.are.equal(1, #shown)
+                return shown[1]
+            end
+
+            it("should say that the account may not be allowed to download", function()
+                local text = download(401, "reader")
+                assert.are.equal("This account may not be allowed to download books. Check your account on the server.", text)
+            end)
+
+            it("should ask for an account when there is none", function()
+                local text = download(401, nil)
+                assert.are.equal("Authentication required for catalog. Please add a username and password.", text)
+                shown = {}
+                assert.are.equal(text, download(401, ""))
+            end)
+
+            it("should keep the status for other errors", function()
+                assert.truthy(download(500, "reader"):find("HTTP/1.1 500", 1, true))
+            end)
+        end)
+
         describe("sync settings", function()
             it("should resolve sync paths for each catalog without a global folder", function()
                 local browser = OPDSBrowser:extend{
