@@ -11,18 +11,21 @@ local MovableContainer = require("ui/widget/container/movablecontainer")
 local Screen = require("device").screen
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
+-- The band with a button or tabs at the bottom of a screen, in design px. It has a line along its top.
+local BAND = 72
+
 -- The paper: as wide as the screen, with the content in the middle.
-local Paper = WidgetContainer:extend{ pad = 0 }
+local Paper = WidgetContainer:extend{ pad = 0, min_h = 0 }
 
 function Paper:getSize()
-    return Geom:new{ w = Screen:getWidth(), h = self[1]:getSize().h + 2 * self.pad }
+    return Geom:new{ w = Screen:getWidth(), h = math.max(self[1]:getSize().h + 2 * self.pad, self.min_h) }
 end
 
 function Paper:paintTo(bb, x, y)
     local size, content = self:getSize(), self[1]:getSize()
     self.dimen = Geom:new{ x = x, y = y, w = size.w, h = size.h }
     bb:paintRect(x, y, size.w, size.h, Blitbuffer.COLOR_WHITE)
-    self[1]:paintTo(bb, x + math.floor((size.w - content.w) / 2), y + self.pad)
+    self[1]:paintTo(bb, x + math.floor((size.w - content.w) / 2), y + math.floor((size.h - content.h) / 2))
 end
 
 local Sheet = WidgetContainer:extend{ veil = false }
@@ -49,7 +52,8 @@ function Sheet.wrap(owner, frame, opts)
     owner.movable = MovableContainer:new{
         unmovable = true,
         is_movable_with_keys = false,
-        Paper:new{ pad = opts.pad or 0, frame },
+        -- Without a veil, a lower sheet would show the line of a band just above its own.
+        Paper:new{ pad = opts.pad or 0, min_h = opts.veil and 0 or Kit.px(BAND), frame },
     }
     owner.kaft_veil = opts.veil -- UIManager repaints what is behind first, so the veil never adds up
     owner[1] = Sheet:new{

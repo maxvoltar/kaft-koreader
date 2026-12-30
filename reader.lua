@@ -159,7 +159,24 @@ end
 local Device = require("device")
 
 -- Kaft: stay clear of the edges a case covers
-require("ui/kaft/insets").apply()
+require("ui/kaft/insets").apply(os.getenv("KAFT_START_SCREEN") ~= nil)
+
+-- Kaft: the start script draws its screens before Kaft runs, and not every reader tells it their size
+do
+    local w, h = Device.screen:getScreenWidth(), Device.screen:getScreenHeight()
+    local size = string.format("width=%d;height=%d;\n", math.min(w, h), math.max(w, h))
+    local path = require("datastorage"):getSettingsDir() .. "/kaft_screen_size"
+    local saved = io.open(path)
+    local known = saved and saved:read("*a")
+    if saved then saved:close() end
+    if known ~= size then
+        saved = io.open(path, "w")
+        if saved then
+            saved:write(size)
+            saved:close()
+        end
+    end
+end
 
 -- Document renderers canvas
 local CanvasContext = require("document/canvascontext")

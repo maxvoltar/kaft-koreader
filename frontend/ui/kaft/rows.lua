@@ -37,8 +37,9 @@ local function hasLead(row)
     return row.icon or row.child or row.radio ~= nil
 end
 
+-- The lines below the label also run under the switch (Tim, 29 Dec 2026).
 local function descWidth(row, w)
-    return w - px(2 * PAD) - (hasLead(row) and px(LEAD) or 0) - (row.toggle ~= nil and px(52) or 0)
+    return w - px(2 * PAD) - (hasLead(row) and px(LEAD) or 0)
 end
 
 --- Height of a row with its divider.

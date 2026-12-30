@@ -131,6 +131,12 @@ function Updates.fetch(release, model)
         if not synced or not closed then return false, "cannot write the download" end
         local ok, why = Updates.check(part, release, model)
         if not ok then return false, why end
+        -- Only for the screen while installing, so it doesn't matter when this fails.
+        local version = io.open(Updates.DIR .. "update.version", "w")
+        if version then
+            version:write(release.version, "\n")
+            version:close()
+        end
         ok, err = os.rename(part, Updates.DIR .. "update.tar.xz")
         if ok then ffiUtil.fsyncDirectory(Updates.DIR) end
         return ok, err
@@ -138,6 +144,7 @@ function Updates.fetch(release, model)
     local ran, ok, why = pcall(run)
     if ran and ok then return true end
     os.remove(part)
+    os.remove(Updates.DIR .. "update.version")
     return false, tostring(ran and why or ok)
 end
 
@@ -278,6 +285,7 @@ function Screen:onCloseWidget()
     self.pid, self.pipe = nil, nil
     -- Stopped at the very last moment: then there is nothing to install either.
     os.remove(Updates.DIR .. "update.part")
+    os.remove(Updates.DIR .. "update.version")
     os.remove(Updates.DIR .. "update.tar.xz")
 end
 
