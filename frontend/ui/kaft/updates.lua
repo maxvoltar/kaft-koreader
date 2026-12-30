@@ -160,7 +160,7 @@ local Screen = Panel:extend{
     done = 0, -- bytes
 }
 
-local function megabytes(bytes) return string.format("%.1f", bytes / 1000000) end
+local function megabytes(bytes) return string.format("%.2f", bytes / 1024 ^ 2) end
 
 function Screen:draw(bb)
     bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
@@ -177,7 +177,7 @@ function Screen:draw(bb)
     elseif state == "loading" then
         local bar = px(8)
         local y = self:drawEmpty(bb, top, bottom, "empty-sync", _("Updating"),
-            T(_("%1 of %2 MB"), megabytes(self.done), megabytes(self.release.size)), nil, px(16) + bar)
+            T("%1 / %2 MB", megabytes(self.done), megabytes(self.release.size)), nil, px(16) + bar)
         local w = math.min(px(278), self.w - px(32))
         Kit.progress(bb, (self.w - w) / 2, y + px(16), w, bar, self.done / self.release.size)
     elseif state == "none" then
