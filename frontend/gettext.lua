@@ -53,7 +53,14 @@ local keep_name = {
     "KOReader server", "KOReader Wiki", "KOReader users", "based on KOReader",
     "KOReader Notes", "KOReader is up to date",
 }
+-- Kaft's own English for KOReader's messages. The msgid stays, so other languages keep their translation.
+local wording = {
+    ["Connecting to network %1…"] = "Connecting to %1",
+    ["Connected to network %1"] = "Connected to %1",
+    ["Already connected to network %1."] = "Already connected to %1",
+}
 local function rename(msgid, text)
+    if text == msgid and wording[msgid] then return wording[msgid] end
     if type(text) ~= "string" or not text:find("K[Oo][Rr]eader") or msgid == "KOReader" then return text end
     for _, name in ipairs(keep_name) do
         if msgid:find(name, 1, true) then return text end
