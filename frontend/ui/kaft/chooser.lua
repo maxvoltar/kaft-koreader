@@ -30,7 +30,7 @@ function Chooser.show(opts)
         return {
             path = path, title = trail[#trail].text,
             empty = { "empty-file", _("No files found"), opts.files and _("There is nothing to choose in this folder.")
-                or _("There are no folders in this one.") },
+                or _("There are no folders in here.") },
             -- Back goes up a folder, also above the one it started in.
             on_back = function()
                 if #page.stack > 1 or #trail == 1 then return end

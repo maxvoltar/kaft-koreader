@@ -617,7 +617,7 @@ end
 
 -- Layout choices KOReader keeps as style tweaks: one of each set at a time.
 local ALIGN = { { _("Justify"), "text_align_most_justify" }, { _("Left"), "text_align_most_left" },
-                { _("Center"), "text_align_most_center" }, { _("Right"), "text_align_most_right" }, { _("Book's style"), "" } }
+                { _("Center"), "text_align_most_center" }, { _("Right"), "text_align_most_right" }, { _("Book’s style"), "" } }
 -- Every tweak a choice here takes the place of, with those from before these choices.
 local INDENT_ALL = { { "", "paragraph_no_indent" }, { "", "paragraph_indent" }, { "", "paragraph_indent_1" },
                      { "", "paragraph_indent_2" }, { "", "paragraph_indent_3" }, { "", "paragraph_indent_4" },
@@ -795,7 +795,7 @@ function ReaderMenu:advanced()
         if rolling then
             local css = self:config("embedded_css") == 1
             table.insert(rows, { text = _("Embedded style"), toggle = css,
-                desc = _("Use the book's own styles, like alignment, spacing and indents."), tap = function()
+                desc = _("Use the book’s own styles, like alignment, spacing and indents."), tap = function()
                 self:set("embedded_css", css and 0 or 1, "ToggleEmbeddedStyleSheet", not css)
             end })
             if css then -- without the book's styles there is nothing to ask its fonts for
@@ -955,7 +955,7 @@ function ReaderMenu:screenshot()
     UIManager:forceRePaint()
     local name = os.date("Screenshot_%Y-%m-%d_%H%M%S.png")
     local saved = Screen:shot(ui.screenshot:getScreenshotDir() .. "/" .. name)
-    Notification:notify(saved and _("Screenshot saved") or _("Could not save the screenshot"), Notification.SOURCE_ALWAYS_SHOW)
+    Notification:notify(saved and _("Screenshot saved") or _("Couldn’t save the screenshot"), Notification.SOURCE_ALWAYS_SHOW)
 end
 
 function ReaderMenu:pageText()

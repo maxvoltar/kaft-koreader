@@ -80,7 +80,7 @@ function Library:draw(bb)
     elseif #shelf == 0 then
         local empty = ({
             reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
-            unread = { "empty-unread", _("No unread books"), _("Add new books to your device and they'll show up here") },
+            unread = { "empty-unread", _("No unread books"), _("Add new books to your device and they’ll show up here") },
             finished = { "empty-finished", _("No finished books"), _("Finished books will be listed here") },
         })[key]
         self:drawEmpty(bb, top, bottom, unpack(empty))
@@ -382,7 +382,7 @@ end
 
 function Library.open(fm, file)
     if not require("document/documentregistry"):hasProvider(file, nil, true) then
-        Picker.show{ title = _("This file can't be opened"), text = file:match("[^/]+$"), options = {} }
+        Picker.show{ title = _("This file can’t be opened"), text = file:match("[^/]+$"), options = {} }
         return
     end
     fm:openFile(file)

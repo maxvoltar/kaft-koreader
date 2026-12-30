@@ -185,7 +185,7 @@ function Screen:draw(bb)
     elseif state == "failed" then
         self:drawEmpty(bb, top, bottom, "empty-settings", _("Update failed"), self.detail or "")
     elseif state == "ready" then
-        self:drawEmpty(bb, top, bottom, "empty-logo", _("Installing the update"), _("Kaft starts again when it is done."))
+        self:drawEmpty(bb, top, bottom, "empty-logo", _("Installing the update"), _("Kaft restarts when it’s done."))
     end
 end
 
@@ -198,7 +198,7 @@ function Screen:check()
     local ok, release = pcall(Updates.newer, get, Updates.running(), (Device:otaModel()))
     if not ok then logger.warn("Kaft update:", release) end
     if not ok or release == nil then
-        self:become("failed", _("Could not check for updates"))
+        self:become("failed", _("Couldn’t check for updates"))
     elseif release then
         self.release = release
         self:become("found")
@@ -225,7 +225,7 @@ function Screen:download()
     util.makePath(Updates.DIR)
     local free = util.diskUsage(Updates.DIR).available
     if free and free < Updates.NEEDS then
-        self:become("failed", _("There is not enough free space. Remove some books and try again."))
+        self:become("failed", _("Not enough space. Remove some books and try again."))
         return
     end
     self.done = 0
