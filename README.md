@@ -34,7 +34,6 @@ Get the file for your device from the [releases page](https://github.com/maxvolt
 | Bookeen | `bookeen` |
 | Android | `android-arm64` for most devices, `android-arm` for older ones |
 | Linux | `linux`, as `.AppImage`, `.deb` or `.tar.xz` |
-| Mac | `macos-10.15-x86_64` for Intel. The app for Apple silicon comes with the next version |
 
 ## Install
 
@@ -45,14 +44,11 @@ On these devices, Kaft is built on [KOReader](https://github.com/koreader/koread
 [reMarkable](https://github.com/koreader/koreader/wiki/Installation-on-reMarkable) •
 [Cervantes](https://github.com/koreader/koreader/wiki/Installation-on-BQ-devices) •
 [Android](https://github.com/koreader/koreader/wiki/Installation-on-Android-devices) •
-[Linux](https://github.com/koreader/koreader/wiki/Installation-on-desktop-Linux) •
-[Mac](https://github.com/koreader/koreader/wiki/Installation-on-MacOS)
+[Linux](https://github.com/koreader/koreader/wiki/Installation-on-desktop-Linux)
 
 **If you already have KOReader**, Kaft replaces it. Your settings and reading positions are kept, and some defaults change to Kaft's. Copy your `koreader` folder somewhere safe first, so you can go back. On a Mac, hold Option while you drag the new folder over the old one and choose Merge. Replace removes your settings.
 
 **On Android**, remove KOReader before you install Kaft. Android sees them as the same app from two different makers, and doesn't accept that.
-
-**On a Mac**, the app hasn't been checked by Apple, so it is blocked the first time. You can allow it under System Settings → Privacy & Security.
 
 Settings > System > Check for updates downloads and installs the newest version on Kindle, Kobo, PocketBook, reMarkable, Cervantes and Bookeen (from Kaft 1.2.0 on). On other devices, install the newer file over the old one. Don't use KOReader's own updates: they would replace Kaft.
 
