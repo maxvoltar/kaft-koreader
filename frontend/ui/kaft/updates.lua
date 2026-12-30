@@ -12,6 +12,7 @@ local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local Kit = require("ui/kaft/kit")
+local NetworkMgr = require("ui/network/manager")
 local Panel = require("ui/kaft/panel")
 local PluginShare = require("pluginshare")
 local Rows = require("ui/kaft/rows")
@@ -309,16 +310,25 @@ function Updates.restart()
     end))
 end
 
-function Updates.show()
-    require("ui/network/manager"):runWhenOnline(function()
-        local screen = Screen:new{}
-        require("ui/network/manager"):holdWifi(function()
-            return UIManager:isWidgetShown(screen) and (screen.state == "checking" or screen.state == "found" or screen.state == "loading")
-        end)
-        UIManager:show(screen, "ui")
-        UIManager:forceRePaint()
-        UIManager:nextTick(function() if not screen.closed then screen:check() end end)
+local function open()
+    local screen = Screen:new{}
+    NetworkMgr:holdWifi(function()
+        return UIManager:isWidgetShown(screen) and (screen.state == "checking" or screen.state == "found" or screen.state == "loading")
     end)
+    UIManager:show(screen, "ui")
+    UIManager:forceRePaint()
+    UIManager:nextTick(function() if not screen.closed then screen:check() end end)
+end
+
+--- Turns Wi-Fi on without asking (Tim); if it was off, it goes off again afterwards.
+function Updates.show()
+    if NetworkMgr:isConnected() then
+        open()
+    elseif Device:hasSeamlessWifiToggle() then
+        NetworkMgr:turnOnWifiAndWaitForConnection(open)
+    else -- the device asks by itself, or shows its own Wi-Fi settings
+        NetworkMgr:beforeWifiAction(open)
+    end
 end
 
 --- Whether the start script of this device can install an update.
