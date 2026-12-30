@@ -228,24 +228,25 @@ function Settings.show(fm, on_close)
                 end)
             end } },
             rows = function(page)
+                -- Books first, then connections, then the reader itself, as on CrossPoint.
                 local rows = {
                     { icon = "settings-files", color = Kit.SECONDARY, text = _("Browse files"), tap = function()
                         Files.show(fm, page)
                     end },
                     open(page, "plugins", _("Plugins"), function() return { title = _("Plugins"), rows = pluginRows(fm) } end),
-                    open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),
-                    { icon = "advanced", color = Kit.SECONDARY, text = _("System"), value = T(_("Version %1"), Version),
-                        tap = function() page:push(systemLevel(tabs)) end },
-                    open(page, "settings-display", _("Display"), function()
-                        return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
-                    end),
                     open(page, "settings-library", _("Library"), function()
                         return { title = _("Library"), rows = libraryRows(fm) }
                     end),
+                    open(page, "refresh", _("Progress sync"), function() return Sync.level(fm.kosync) end),
+                    open(page, "settings-display", _("Display"), function()
+                        return { title = _("Display"), rows = function(p) return displayRows(p, fm) end }
+                    end),
+                    { icon = "advanced", color = Kit.SECONDARY, text = _("System"), value = T(_("Version %1"), Version),
+                        tap = function() page:push(systemLevel(tabs)) end },
                 }
                 -- Only on a reader made to keep its Wi-Fi on; the others turn it on when something needs it.
                 if Device:hasWifiToggle() then
-                    table.insert(rows, 3, open(page, "settings-wifi", _("Wi-Fi"), function()
+                    table.insert(rows, 4, open(page, "settings-wifi", _("Wi-Fi"), function()
                         return Wifi.level{ more = function(p) return Menus.rows(p, Menus.pick(tabs, { "network_restore" })) end }
                     end))
                 end
