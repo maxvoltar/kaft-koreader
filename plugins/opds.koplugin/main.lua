@@ -5,7 +5,6 @@ local LuaSettings = require("luasettings")
 local OPDSBrowser = require("opdsbrowser")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local ffiUtil = require("ffi/util")
 local util = require("util")
 local _ = require("gettext")
 
@@ -148,12 +147,8 @@ function OPDS:onSyncAllOPDSCatalogs(is_force)
     return true
 end
 
--- title: the book's title; without one, the file name stands in for it.
 function OPDS:showFileDownloadedDialog(file, title)
     self.last_downloaded_file = file
-    if not title or title == "" then
-        title = util.splitFileNameSuffix(ffiUtil.basename(file))
-    end
     local confirm_box = ConfirmBox:new{
         text = title .. "\n" .. _("Would you like to read the downloaded book now?"),
         ok_text = _("Read now"),

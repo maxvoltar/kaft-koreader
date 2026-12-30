@@ -75,8 +75,8 @@ end
 local function download(browser, item, file)
     browser.download_filename = browser:getFileName(item)
     browser:checkDownloadFile(browser:getLocalDownloadPath(browser.download_filename, file.type, file.href), file.href,
-        browser.root_catalog_username, browser.root_catalog_password,
-        function(path) browser.file_downloaded_callback(path, item.title) end, browser.file_read_now_callback)
+        browser.root_catalog_username, browser.root_catalog_password, browser.file_downloaded_callback,
+        browser.file_read_now_callback, item.title)
 end
 
 -- A tap on a book downloads it; with a few kinds of file to choose from, it asks which one.
