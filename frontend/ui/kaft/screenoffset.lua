@@ -58,7 +58,7 @@ function ScreenOffset:draw(bb)
     local x = left_x + box + pad
     local w = right_x - pad - x
     local hint = { style = "body", color = Kit.SECONDARY, align = "center", line = 18 }
-    local hint_text = _("Nudge the edges so they're just out of view")
+    local hint_text = _("Nudge the edges so they’re just out of view")
     local hint_h = Kit.paragraphHeight(hint_text, w, hint)
     local room_top, room_bottom = top_y + box + px(16), bottom_y - px(24)
     local stack = px(24 + 4 + 16 + 40 + 16 + 34) + hint_h

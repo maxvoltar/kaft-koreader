@@ -1559,7 +1559,7 @@ function OPDSBrowser:downloadFile(local_path, remote_url, username, password, ca
                 text = _("Authentication required for catalog. Please add a username and password.")
             end
         else
-            text = T(_("%1\nCould not save this book.\n%2"),
+            text = T(_("%1\nCouldn’t save this book.\n%2"),
                 bookTitle(title, local_path),
                 socketutil.describe_error(code, block_timeout, total_timeout)
                     or status or code or _("Network unreachable."))

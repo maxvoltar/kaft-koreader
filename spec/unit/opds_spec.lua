@@ -813,7 +813,7 @@ describe("OPDS module", function()
 
             it("should ask for an account when there is none", function()
                 local text = download(401, nil)
-                assert.are.equal("Authentication required for catalog. Please add a username and password.", text)
+                assert.are.equal("This catalog needs a username and password. Add them to the server.", text)
                 shown = {}
                 assert.are.equal(text, download(401, ""))
             end)

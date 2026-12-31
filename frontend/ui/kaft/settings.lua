@@ -59,7 +59,7 @@ local function scaleRow(page)
     return Options.choice(page, _("Scale"), options, now, function(size)
         if size == now then return end
         G_reader_settings:saveSetting("kaft_scale", size)
-        UIManager:askForRestart(T(_("Scale set to %1. This will take effect after restarting."), size))
+        UIManager:askForRestart(T(_("Scale changes to %1 after a restart."), size))
     end)
 end
 
@@ -129,8 +129,8 @@ local function displayRows(page, fm)
         local unknown = Device.specialOffersUnknown
         table.insert(rows, { text = _("Sleep screen"), value = _("Set by the Kindle"), tap = function()
             Picker.show{ title = _("Sleep screen"), options = {}, text = unknown
-                and _("Kaft could not find out whether this Kindle shows ads on its lock screen, so it leaves the sleep screen to the Kindle.")
-                or _("This Kindle shows ads on its lock screen, so it decides what you see while it sleeps. Once the ads are removed from your Kindle, you can choose a book cover here.") }
+                and _("Kaft couldn’t tell whether this Kindle shows ads, so the Kindle decides what you see while it sleeps.")
+                or _("Your Kindle shows ads while it sleeps. Remove the ads from your Kindle to choose a book cover here.") }
         end })
     elseif Device:supportsScreensaver() then
         table.insert(rows, Options.sleepScreenRow(page))

@@ -355,6 +355,19 @@ if pidof reader.lua >/dev/null 2>&1; then
     killall -TERM reader.lua
 fi
 
+# Kaft: take the USB drive away if Kaft stopped while showing it, so the cable is free for the Kindle (see dropdrive.lua)
+KAFT_DRIVE="/sys/kernel/config/usb_gadget/kaft"
+if [ -d "${KAFT_DRIVE}" ]; then
+    logmsg "Stopping the USB drive . . ."
+    echo "" >"${KAFT_DRIVE}/UDC"
+    rm -f "${KAFT_DRIVE}/configs/c.1/mass_storage.0"
+    rmdir "${KAFT_DRIVE}/configs/c.1/strings/0x409" "${KAFT_DRIVE}/configs/c.1" \
+        "${KAFT_DRIVE}/functions/mass_storage.0" "${KAFT_DRIVE}/strings/0x409" "${KAFT_DRIVE}"
+fi
+if grep -q " /var/tmp/kaft-drive " /proc/mounts; then
+    umount /var/tmp/kaft-drive
+fi
+
 # Resume cvm (only if we stopped it)
 if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "sysv" ]; then
     logmsg "Resuming cvm . . ."

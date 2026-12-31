@@ -15,6 +15,7 @@ local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
+local UsbDrive = require("ui/kaft/usbdrive")
 local T = require("ffi/util").template
 local _ = require("gettext")
 local px = Kit.px
@@ -80,7 +81,7 @@ function Library:draw(bb)
     elseif #shelf == 0 then
         local empty = ({
             reading = { "empty-book", _("Nothing being read"), _("Open a book from the Unread tab to start reading") },
-            unread = { "empty-unread", _("No unread books"), _("Add new books to your device and they'll show up here") },
+            unread = { "empty-unread", _("No unread books"), _("Add new books to your device and they’ll show up here") },
             finished = { "empty-finished", _("No finished books"), _("Finished books will be listed here") },
         })[key]
         self:drawEmpty(bb, top, bottom, unpack(empty))
@@ -347,7 +348,7 @@ function Library:showAdd()
                     if tap then table.insert(rows, { icon = icon, color = Kit.SECONDARY, text = text, desc = desc, tap = tap }) end
                 end
                 local calibre, usb = Options.calibreRow(page, item("calibre")), item("mass_storage_actions")
-                add("library", calibre and calibre.text, _("Use Calibre wireless device transfers"), calibre and calibre.tap)
+                add("library", calibre and calibre.text, _("Send books from Calibre on your computer"), calibre and calibre.tap)
                 add("cloud", _("OPDS browser"), _("Download books from your OPDS servers"), fm.opds and function()
                     page:push(Opds.level(fm.opds))
                 end)
@@ -357,6 +358,8 @@ function Library:showAdd()
                     elseif usb.callback then
                         usb.callback()
                     end
+                end or UsbDrive.isSupported() and function()
+                    UsbDrive.show(function() page:back() end)
                 end)
                 return rows
             end,
@@ -382,7 +385,7 @@ end
 
 function Library.open(fm, file)
     if not require("document/documentregistry"):hasProvider(file, nil, true) then
-        Picker.show{ title = _("This file can't be opened"), text = file:match("[^/]+$"), options = {} }
+        Picker.show{ title = _("This file can’t be opened"), text = file:match("[^/]+$"), options = {} }
         return
     end
     fm:openFile(file)

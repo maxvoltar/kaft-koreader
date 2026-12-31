@@ -197,9 +197,9 @@ function Opds.level(plugin)
         local format = formatNow()
         for _i, f in ipairs(FORMATS) do
             if f[2] == format then
-                table.insert(rows, { icon = "file-other", color = Kit.SECONDARY, text = _("Filename format"), value = f[1],
+                table.insert(rows, { icon = "file-other", color = Kit.SECONDARY, text = _("File name format"), value = f[1],
                     tap = function()
-                        page:push(Page.choices(_("Filename format"), FORMATS, format, function(value)
+                        page:push(Page.choices(_("File name format"), FORMATS, format, function(value)
                             G_reader_settings:saveSetting("kaft_opds_filename", value)
                         end))
                     end })

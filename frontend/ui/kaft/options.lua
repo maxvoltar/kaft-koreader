@@ -404,19 +404,19 @@ function Options.warmth(ui)
             end
         end } }
         if warm then
-            table.insert(rows, warmth(_("Default warmth level"), "day"))
-            table.insert(rows, time(_("Transition start time"), s.start, s.reset + 1, 23, function(h)
+            table.insert(rows, warmth(_("Daytime warmth"), "day"))
+            table.insert(rows, time(_("Starts warming at"), s.start, s.reset + 1, 23, function(h)
                 s.start = h
                 s.peak = math.max(s.peak, h)
             end))
         end
-        table.insert(rows, time(warm and _("Peak warmth level time") or _("Turns on"), s.peak, warm and s.start or s.reset + 1, 24,
+        table.insert(rows, time(warm and _("Warmest at") or _("Turns on"), s.peak, warm and s.start or s.reset + 1, 24,
             function(h)
                 s.peak = h
                 s.start = math.min(s.start, h)
             end))
-        if warm then table.insert(rows, warmth(_("Peak warmth level"), "night")) end
-        table.insert(rows, time(warm and _("Warmth reset time") or _("Turns off"), s.reset, 0, s.start - 1, function(h)
+        if warm then table.insert(rows, warmth(_("Evening warmth"), "night")) end
+        table.insert(rows, time(warm and _("Back to daytime at") or _("Turns off"), s.reset, 0, s.start - 1, function(h)
             s.dawn = math.max(0, h - (s.reset - s.dawn)) -- as gradual as it was
             s.reset = h
         end))

@@ -139,7 +139,7 @@ local function promptLogin()
 end
 
 local function showSyncError()
-    Notification:notify(_("Could not sync progress, try again later"), Notification.SOURCE_ALWAYS_SHOW)
+    Notification:notify(_("Couldn’t sync progress. Try again later."), Notification.SOURCE_ALWAYS_SHOW)
 end
 
 local function validate(entry)
@@ -531,7 +531,7 @@ function KOSync:login(menu)
                             UIManager:scheduleIn(0.5, function()
                                 self:doRegister(username, password, menu)
                             end)
-                            Notification:notify(_("Making your account"), Notification.SOURCE_ALWAYS_SHOW)
+                            Notification:notify(_("Creating your account"), Notification.SOURCE_ALWAYS_SHOW)
                         end
                     end,
                 },
@@ -568,7 +568,7 @@ function KOSync:doRegister(username, password, menu)
             menu:updateItems()
         end
         self.updated = true
-        Notification:notify(_("Account made"), Notification.SOURCE_ALWAYS_SHOW)
+        Notification:notify(_("Account created"), Notification.SOURCE_ALWAYS_SHOW)
     else
         Notification:notify(body and body.message or _("Unknown server error"), Notification.SOURCE_ALWAYS_SHOW)
     end

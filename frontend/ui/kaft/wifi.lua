@@ -64,7 +64,7 @@ function Wifi.level(opts)
         networks, err = during(_("Finding Wi-Fi"), function() return NetworkMgr:getNetworkList(true) end)
         if not networks then
             networks = {}
-            Notification:notify(err or _("Could not look for networks"), Notification.SOURCE_ALWAYS_SHOW)
+            Notification:notify(err or _("Couldn’t look for networks"), Notification.SOURCE_ALWAYS_SHOW)
         end
         refresh()
     end
@@ -142,7 +142,7 @@ function Wifi.level(opts)
     local function join(network)
         stopJoining()
         if (network.flags or ""):find("WEP") then
-            Picker.show{ title = _("This network can't be used"), text = _("It uses WEP, an old kind of security."), options = {} }
+            Picker.show{ title = _("This network can’t be used"), text = _("It uses WEP, an old kind of security."), options = {} }
         elseif network.password or network.saved or not secured(network) then
             if not network.password and not network.saved then
                 network.password = ""

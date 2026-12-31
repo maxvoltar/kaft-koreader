@@ -14,7 +14,7 @@ local _ = require("gettext")
 
 local Sync = {}
 
-local MATCHING = { { _("Binary"), 0 }, { _("Filename"), 1 } } -- KOReader's CHECKSUM_METHOD
+local MATCHING = { { _("File contents"), 0 }, { _("File name"), 1 } } -- KOReader's CHECKSUM_METHOD
 local DEFAULT_SERVER = "sync.koreader.rocks"
 
 function Sync.level(plugin)
@@ -30,7 +30,7 @@ function Sync.level(plugin)
         local function account(fn, waiting)
             return function()
                 if username == "" or password == "" then
-                    Notification:notify(_("Fill in a username and a password first"), Notification.SOURCE_ALWAYS_SHOW)
+                    Notification:notify(_("Enter a username and password first"), Notification.SOURCE_ALWAYS_SHOW)
                     return
                 end
                 NetworkMgr:runWhenOnline(function()
@@ -61,7 +61,7 @@ function Sync.level(plugin)
                     plugin:setCustomServer(text ~= "https://" and text or "")
                     plugin.updated = true
                 end) },
-            Options.choice(page, _("Document matching"), MATCHING, settings.checksum_method, function(method)
+            Options.choice(page, _("Match books by"), MATCHING, settings.checksum_method, function(method)
                 plugin:setChecksumMethod(method)
                 plugin.updated = true
             end),
@@ -84,7 +84,7 @@ function Sync.level(plugin)
                 changed()
             end })
         else
-            table.insert(rows, { text = _("Sign up"), tap = account(plugin.doRegister, _("Making your account")) })
+            table.insert(rows, { text = _("Sign up"), tap = account(plugin.doRegister, _("Creating your account")) })
             table.insert(rows, { text = _("Sign in"), tap = account(plugin.doLogin, _("Signing in")) })
         end
         return rows
