@@ -142,6 +142,12 @@ function Panel:onKaftNext() self:onSwiped("north", 0, { x = 0, y = 0 }) return t
 function Panel:onKaftPrev() self:onSwiped("south", 0, { x = 0, y = 0 }) return true end
 function Panel:back() self:close() end
 
+-- The Home button goes home from every screen, as the swipe from the bottom edge does.
+function Panel:onHome()
+    require("ui/kaft/edgeswipe").goHome()
+    return true
+end
+
 -- The screen was rotated or resized.
 function Panel:onSetDimensions()
     self:measure()
