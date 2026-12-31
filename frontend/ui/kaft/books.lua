@@ -528,7 +528,7 @@ function Books.drawStack(bb, books, x, y, w, h, step, radius)
     end
 end
 
---- Draws a book's cover, or a plate with an icon while there is none.
+--- Draws a book's cover; without one a plate with a clock (still being read) or the Kaft logo (no cover).
 function Books.drawCover(bb, file, x, y, w, h, radius, fade)
     local img, why = Books.cover(file, w, h, fade)
     if img then
@@ -538,7 +538,7 @@ function Books.drawCover(bb, file, x, y, w, h, radius, fade)
     end
     Kit.plate(bb, x, y, w, h, radius, Kit.PLATE)
     local size = h > px(120) and 48 or 18
-    Kit.icon(bb, why == "pending" and "time" or "image", x + (w - px(size)) / 2, y + (h - px(size)) / 2, size,
+    Kit.icon(bb, why == "pending" and "time" or "logo", x + (w - px(size)) / 2, y + (h - px(size)) / 2, size,
         fade and Kit.TERTIARY or Kit.SECONDARY)
 end
 
