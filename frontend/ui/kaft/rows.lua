@@ -5,6 +5,7 @@ A row is a table:
   text, value, desc            label, text at the right, smaller lines below
   author, cover                a book: second line and cover drawing (kind = "book")
   icon, color                  24 px icon before the label and its gray
+  number                       a number in a gray circle instead of the icon
   child, radio (bool)          indented option, choice in a set
   toggle (bool)                on/off switch at the right
   mark                         gray icon at the far right
@@ -39,7 +40,7 @@ local BULLET_W = 14
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
-    return row.icon or row.child or row.radio ~= nil
+    return row.icon or row.number or row.child or row.radio ~= nil
 end
 
 -- The lines below the label also run under the switch (Tim, 29 Dec 2026).
@@ -67,7 +68,7 @@ function Rows.height(row, w)
     end
     if row.desc and row.desc ~= "" then
         row.desc_h = Kit.paragraphHeight(row.desc, descWidth(row, w), DESC)
-        return math.max(px(80), px(24 + 24) + row.desc_h) + px(1)
+        return math.max(px(80), px(24 + (row.number and 2 * PAD or 24)) + row.desc_h) + px(1)
     end
     return px(57)
 end
@@ -284,8 +285,13 @@ function Rows.draw(panel, bb, row, y, opts)
         if row.desc and row.desc ~= "" then
             local block = px(24) + row.desc_h
             local top = y + math.floor((body - block) / 2)
+            local desc_y = top + px(24)
+            if row.number then -- Figma 752:41197: from the top, a single line in a 24 px box
+                top = y + px(PAD)
+                desc_y = top + px(24) + math.max(0, math.floor((px(24) - row.desc_h) / 2))
+            end
             line_cy = top + px(12)
-            Kit.paragraph(bb, row.desc, x + (hasLead(row) and px(LEAD) or 0), top + px(24), descWidth(row, w), DESC)
+            Kit.paragraph(bb, row.desc, x + (hasLead(row) and px(LEAD) or 0), desc_y, descWidth(row, w), DESC)
         end
         if hasLead(row) then
             local icon, color = row.icon, row.color
@@ -294,7 +300,11 @@ function Rows.draw(panel, bb, row, y, opts)
             elseif row.child then
                 icon, color = "child", Kit.TERTIARY
             end
-            Kit.icon(bb, icon, x, line_cy - px(12), 24, color)
+            if row.number then
+                Kit.count(bb, row.number, x + px(2), line_cy, Kit.SECONDARY)
+            else
+                Kit.icon(bb, icon, x, line_cy - px(12), 24, color)
+            end
             x = x + px(LEAD)
         end
         if row.toggle ~= nil then
