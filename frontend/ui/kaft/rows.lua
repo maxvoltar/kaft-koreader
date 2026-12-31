@@ -32,7 +32,7 @@ local Rows = {}
 local PAD, LEAD, LINE = 16, 36, 20
 local FIELD_H, KEYS_H = 112, 188
 local INTO = 57 -- width of the cell that goes into a folder
-local STARS, STAR = 5, 24
+local STARS, STAR, STAR_GAP = 5, 24, 8
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
@@ -111,8 +111,6 @@ function Rows.slider(panel, bb, x, y, w, s)
     return cy
 end
 
-Rows.STAR_PITCH = 40 -- from star to star: each is a touch area
-
 --- The rating after a tap on a star: the whole star, and half of it on the next tap.
 -- A tap on a half first star removes the rating.
 function Rows.rate(rating, star)
@@ -121,15 +119,15 @@ function Rows.rate(rating, star)
     return star
 end
 
---- Five stars from x, each in the middle of a touch area of pitch x h.
+--- Five stars of `size` from x, each in the middle of a touch area of pitch x h.
 -- s: get() returns the rating, set(rating) keeps the new one; both 0.5 to 5, or nil
-function Rows.stars(panel, bb, x, y, pitch, h, s)
-    local rating, half = s.get() or 0, math.floor(px(STAR) / 2)
+function Rows.stars(panel, bb, x, y, pitch, h, size, s)
+    local rating, half = s.get() or 0, math.floor(px(size) / 2)
     local cy = y + math.floor(h / 2)
     for i = 1, STARS do
         local left = x + (i - 1) * pitch
         local icon = rating >= i and "star-filled" or rating > i - 1 and "star-half" or "star"
-        Kit.icon(bb, icon, left + math.floor(pitch / 2) - half, cy - half, STAR)
+        Kit.icon(bb, icon, left + math.floor(pitch / 2) - half, cy - half, size)
         panel:hit(left, y, pitch, h, function(pos)
             s.set(Rows.rate(s.get(), i))
             -- Only the stars change. A row cut off at the bottom was drawn elsewhere, so go by the tap.
@@ -313,12 +311,10 @@ function Rows.draw(panel, bb, row, y, opts)
                 color = row.disabled and Kit.TERTIARY or Kit.SECONDARY, w = right - x - label_w - px(12) }) - px(12)
         end
         if row.stars then
-            -- The last star ends where values do. They move closer together next to a wide label.
-            local room = right - x - Kit.textWidth(row.text) - px(12) - px(STAR)
-            local pitch = math.max(math.min(px(Rows.STAR_PITCH), math.floor(room / (STARS - 1))), px(STAR))
-            local left = right - math.floor((px(STAR) + pitch) / 2) - (STARS - 1) * pitch
-            Rows.stars(panel, bb, left, y, pitch, h, row.stars)
-            right = left + math.floor((pitch - px(STAR)) / 2) - px(12)
+            local pitch = px(STAR + STAR_GAP)
+            local left = right + math.floor(px(STAR_GAP) / 2) - STARS * pitch -- the last star ends where values do
+            Rows.stars(panel, bb, left, y, pitch, h, STAR, row.stars)
+            right = left - px(12)
         end
         if row.clear then right = w - px(8 + 40 + 4) end
         local tw = Kit.text(bb, row.text, x, line_cy, { color = ink, w = right - x })
