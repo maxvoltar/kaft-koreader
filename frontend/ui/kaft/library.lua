@@ -22,7 +22,7 @@ local px = Kit.px
 
 local TABS = { "reading", "unread", "finished" }
 local BAND = 72
-local MARGIN = 24 -- least room between the books and the header or the tabs
+local MARGIN = 24 -- least room between the front book on Reading and the header or the tabs
 
 local Library = Panel:extend{
     name = "kaft_library",
@@ -227,11 +227,11 @@ function Library:drawGrid(bb, shelf, top, bottom)
     end
     local cell = ch + px(8 + 20 + 20 + (third and 20 or 0)) + pad
     local total = math.ceil(#shelf / cols)
-    local fit = math.max(1, math.floor((bottom - top - px(2 * MARGIN) + pad) / cell)) -- the last row has no gap under it
+    local fit = math.max(1, math.floor((bottom - top - pad) / cell)) -- each cell includes the gap under it
     self.last_first = math.max(1, total - fit + 1)
     self.first = math.min(self.first, self.last_first)
     self.shown, self.row_h, self.columns = fit, cell, cols
-    local y = top + px(MARGIN)
+    local y = top + pad
     for line = self.first, total do
         if y >= bottom then break end
         for c = 1, cols do
