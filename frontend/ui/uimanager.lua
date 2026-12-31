@@ -1361,6 +1361,7 @@ function UIManager:_repaint()
     -- flag in which we will record if we did any repaints at all
     -- will trigger a refresh if set.
     local dirty = false
+    local OffScreen = require("ui/kaft/offscreen")
     -- remember if any of our repaints were dithered
     local dithered = false
 
@@ -1417,6 +1418,7 @@ function UIManager:_repaint()
             -- the widget can use this to decide which parts should be refreshed
             logger.dbg("painting widget:", widget.name or widget.id or tostring(widget))
             Screen:beforePaint()
+            OffScreen.start() -- Kaft: some Kobos may still be copying the last picture from the screen
             -- NOTE: Nothing actually seems to use the final argument?
             --       Could be used by widgets to know whether they're being repainted because they're actually dirty (it's true),
             --       or because something below them was (it's nil).
@@ -1435,6 +1437,8 @@ function UIManager:_repaint()
             end
         end
     end
+
+    OffScreen.finish()
 
     -- execute pending refresh functions
     for _, refreshfunc in ipairs(self._refresh_func_stack) do
@@ -1474,6 +1478,7 @@ function UIManager:_repaint()
             refresh.region.x, refresh.region.y,
             refresh.region.w, refresh.region.h,
             refresh.dither)
+        OffScreen.sent()
     end
 
     -- Don't trigger afterPaint if we did not, in fact, paint anything
