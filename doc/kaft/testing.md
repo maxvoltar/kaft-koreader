@@ -73,7 +73,7 @@ Use it to read for a few days. If you have half an hour, try these:
 
 ## If progress sync doesn't work
 
-Progress sync uses KOReader's own server unless you choose another, and that server has been down on and off since August 2026. If signing in fails, go to Settings > Progress sync, set Sync server URL to `https://sync.crosspointreader.com`, and sign up there. Kaft on small readers uses that server too.
+Progress sync uses KOReader's own server unless you choose another, and that server has been down on and off since August 2026. If signing in fails, go to Settings > Progress sync, set Server to CrossPoint Sync, and create an account there. Kaft on small readers uses that server too.
 
 ## Report a problem
 

@@ -63,7 +63,7 @@ KOSync.default_settings = {
     sync_forward = SYNC_STRATEGY.PROMPT,
     sync_backward = SYNC_STRATEGY.DISABLE,
     checksum_method = CHECKSUM_METHOD.BINARY,
-    send_metadata = false,
+    send_metadata = true, -- Kaft: book apps need the title and author; only for settings that start from here
 }
 
 function KOSync:loadSettings()
