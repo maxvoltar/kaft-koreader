@@ -703,4 +703,23 @@ function Books.setStatus(file, status)
     BookList.setBookInfoCache(file, settings)
 end
 
+--- The reader's own rating of a book: 0.5 to 5 stars in half steps, nil without one.
+function Books.rating(file)
+    local rating = BookList.getBookInfo(file).rating
+    return rating and rating > 0 and rating or nil
+end
+
+--- Kept where KOReader keeps its whole stars. rating: 0.5 to 5, or nil to remove it.
+-- doc_settings: those of the open book, which would write over a second copy when it closes.
+function Books.setRating(file, rating, doc_settings)
+    local DocSettings = require("docsettings")
+    local unread = not doc_settings and BookList.getBookStatus(file) == "new"
+    local settings = doc_settings or DocSettings:open(file)
+    local summary = settings:readSetting("summary") or {}
+    summary.rating = rating
+    if unread then summary.status = "new" end -- a rating alone does not start the book
+    filemanagerutil.saveSummary(settings, summary)
+    BookList.setBookInfoCacheProperty(file, "rating", rating)
+end
+
 return Books

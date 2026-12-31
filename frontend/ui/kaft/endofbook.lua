@@ -1,17 +1,19 @@
 --[[--
-What shows after the last page: the book is finished, and the next unread books in its folder.
+What shows after the last page: the book is finished, its rating, and the next unread books in its folder.
 ]]
 
 local Books = require("ui/kaft/books")
 local Kit = require("ui/kaft/kit")
 local Panel = require("ui/kaft/panel")
+local Rows = require("ui/kaft/rows")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local px = Kit.px
 
 local COVERS = 3
 local BAND = 72
-local MESSAGE_H = 200 -- room the message keeps above the covers
+local MESSAGE_H = 248 -- room the message and the stars keep above the covers
+local STARS_H = 8 + Rows.STAR_PITCH -- the stars and the gap above them
 
 local EndOfBook = Panel:extend{
     name = "end_document",
@@ -55,8 +57,13 @@ function EndOfBook:draw(bb)
             self:hit(x, bottom, w, h + gap + px(40), function() self:open(book.file) end)
         end
     end
-    self:drawEmpty(bb, top, bottom, upright and "empty-finished" or nil,
-        _("Finished reading"), _("On to the next one!"))
+    local pitch, file = px(Rows.STAR_PITCH), self.ui.document.file
+    local stars_y = gap + self:drawEmpty(bb, top, bottom, upright and "empty-finished" or nil,
+        _("Finished reading"), _("On to the next one!"), nil, px(STARS_H))
+    Rows.stars(self, bb, math.floor((self.w - 5 * pitch) / 2), stars_y, pitch, pitch, {
+        get = function() return Books.rating(file) end,
+        set = function(rating) Books.setRating(file, rating, self.ui.doc_settings) end,
+    })
 
     -- One callback per screen, so covers that arrive redraw it once.
     self.on_covers = self.on_covers or function()

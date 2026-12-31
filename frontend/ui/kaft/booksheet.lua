@@ -92,6 +92,10 @@ local function detailRows(page, file, isbn, changed)
     local status = BookList.getBookStatus(file)
     add(_("Status"), status == "complete" and _("Finished") or status == "new" and _("Unread")
         or T(_("Reading (%1%)"), math.floor((state.percent_finished or 0) * 100 + 0.5)))
+    table.insert(rows, { text = _("Rating"), stars = {
+        get = function() return Books.rating(file) end,
+        set = function(rating) Books.setRating(file, rating) end,
+    } })
     add(_("File name"), (file:match("[^/]+$")))
     add(_("Language"), raw.language and (Languages.english(raw.language) or raw.language))
     local series, number = Books.series(file)
