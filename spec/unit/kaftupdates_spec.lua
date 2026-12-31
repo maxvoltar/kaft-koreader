@@ -41,6 +41,14 @@ describe("Kaft updates", function()
         assert.is_false(Updates.newer(function() return nil, 404 end, "1.2.0", "kindlehf"))
     end)
 
+    it("reads the short list from the top of the release text", function()
+        assert.is.same({ "Scale: a larger interface", "Fixed: old text" }, Updates.whatsNew(
+            "Intro\r\n- not this\r\n\r\n## What’s new\r\n\r\nFor all:\r\n- **Scale:** a larger interface\r\n* Fixed: old text\r\n\r\n### Details\r\n- nor this"))
+        assert.is.same({ "One" }, Updates.whatsNew("# What's new\n- One"))
+        assert.is_nil(Updates.whatsNew("## New\n- One"))
+        assert.is_nil(Updates.whatsNew(nil))
+    end)
+
     describe("check", function()
         local path, release
         before_each(function()

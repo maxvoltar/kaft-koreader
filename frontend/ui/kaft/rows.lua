@@ -17,6 +17,7 @@ A row is a table:
   line (bool)                  a divider below a heading or segments
   labels, caption              kind = "segments": labels or icons, and a line below
   tiles, cols, h               kind = "tiles": how many next to each other (all of them if not given), height of one
+  kind = "title" | "bullet"     a heading in the text, and an item of the list below it
   kind = "heading" | "slider" | "segments" | "button" | "book" | "note" | "keypad" | "tiles"
 ]]
 
@@ -34,6 +35,7 @@ local FIELD_H, KEYS_H = 112, 188
 local INTO = 57 -- width of the cell that goes into a folder
 local STARS, STAR, STAR_GAP = 5, 24, 8
 local DETAIL = { style = "body", color = Kit.SECONDARY, line = LINE }
+local BULLET_W = 14
 local DESC = { style = "value", color = Kit.INK, line = LINE }
 
 local function hasLead(row)
@@ -57,6 +59,8 @@ function Rows.height(row, w)
         local lines = row.cols and math.ceil(#row.tiles / row.cols) or 1
         return lines * (row.h or px(98)) + px(8 * (lines - 1) + 2 * PAD) + px(1)
     end
+    if row.kind == "title" then return px(PAD + 24 + 8) end
+    if row.kind == "bullet" then return Kit.paragraphHeight(row.text, w - px(2 * PAD + BULLET_W), DESC) end
     if row.kind == "note" then
         return Kit.paragraphHeight(row.text, w - px(2 * PAD), DETAIL)
             + px(16) + px(17)
@@ -205,6 +209,13 @@ function Rows.draw(panel, bb, row, y, opts)
         return h
     elseif row.kind == "note" then
         Kit.paragraph(bb, row.text, pad, y + px(16), w - 2 * pad, DETAIL)
+        return h
+    elseif row.kind == "title" then
+        Kit.text(bb, row.text, pad, y + pad + px(12), { w = w - 2 * pad })
+        return h
+    elseif row.kind == "bullet" then
+        Kit.paragraph(bb, "•", pad, y, px(BULLET_W), DESC)
+        Kit.paragraph(bb, row.text, pad + px(BULLET_W), y, w - 2 * pad - px(BULLET_W), DESC)
         return h
     elseif row.kind == "slider" then
         Rows.slider(panel, bb, pad, y + px(12), w - 2 * pad, row)

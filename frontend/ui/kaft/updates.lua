@@ -64,7 +64,27 @@ local function isNewer(latest, running)
     return running:find("-rc", 1, true) ~= nil and latest ~= running
 end
 
---- The newest release if it is newer than `running` and has a package for `model`: { version, url, size, sha256 }.
+--- The list under the heading "What's new" of a release text, or nil without one. Same rules as on CrossPoint,
+-- which reads only the first 2 KB of the text.
+function Updates.whatsNew(body)
+    if type(body) ~= "string" then return end
+    local list, inside = {}, false
+    for line in body:gmatch("[^\r\n]+") do
+        line = util.trim(line)
+        if line:sub(1, 1) == "#" then
+            if inside then break end
+            local heading = line:gsub("^#+%s*", ""):gsub("’", "'")
+            inside = heading == "What's new" or heading == "What's New"
+        elseif inside then
+            local item = (line:match("^[-*]%s+(.+)$") or ""):gsub("%*%*", "")
+            if item ~= "" then table.insert(list, item) end
+        end
+    end
+    return #list > 0 and list or nil
+end
+
+--- The newest release if it is newer than `running` and has a package for `model`:
+-- { version, url, size, sha256, published (as GitHub writes it), whats_new (a list, or nil) }.
 -- False when there is none, nil when GitHub cannot be reached. fetch(url) gives an answer of GitHub as a table.
 function Updates.newer(fetch, running, model)
     local release, err = fetch(Updates.LATEST)
@@ -79,7 +99,8 @@ function Updates.newer(fetch, running, model)
     for _i, asset in ipairs(release.assets or {}) do
         if asset.name == name then
             local sha256 = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
-            return { version = tag, url = asset.browser_download_url, size = asset.size, sha256 = sha256 and sha256:lower() }
+            return { version = tag, url = asset.browser_download_url, size = asset.size, sha256 = sha256 and sha256:lower(),
+                published = release.published_at, whats_new = Updates.whatsNew(release.body) }
         end
     end
     logger.warn("Kaft update: release", tag, "has no", name)
@@ -185,17 +206,44 @@ local Screen = Panel:extend{
     detail = nil, -- why it failed, if the reader can do something about it
     here = false, -- the package is already on the reader, as update.part
     done = 0, -- bytes
+    first = 1, -- row at the top, when what's new doesn't fit
 }
+
+-- "31 December 2026", or nil
+local function date(published)
+    local y, m, d = tostring(published):match("^(%d+)-(%d+)-(%d+)")
+    if not y then return end
+    local month = os.date("%B", os.time{ year = y, month = m, day = d, hour = 12 }) -- always English
+    return string.format("%d %s %d", d, require("datetime").longMonthTranslation[month] or month, y)
+end
+
+-- The version, its date and the short list from its release page, above the button (Figma 747:38145).
+function Screen:drawNewVersion(bb, top, bottom)
+    bottom = bottom - px(72)
+    Rows.draw(self, bb, { kind = "button", strong = true, text = _("Download and install"), tap = function() self:download() end }, bottom)
+    local rows = { { text = _("New version"), value = self.release.version } }
+    local released = date(self.release.published)
+    if released then table.insert(rows, { text = _("Released"), value = released }) end
+    if self.release.whats_new then
+        table.insert(rows, { kind = "title", text = _("What’s new") })
+        for _i, item in ipairs(self.release.whats_new) do table.insert(rows, { kind = "bullet", text = item }) end
+    end
+    self.last_first = math.min(Rows.lastFirst(rows, self.w, bottom - top), #rows)
+    self.first = math.min(self.first, self.last_first)
+    self.shown = Rows.scrolled(self, bb, rows, self.first, top, bottom)
+end
 
 local function megabytes(bytes) return string.format("%.2f", bytes / 1024 ^ 2) end
 
 function Screen:draw(bb)
     bb:paintRect(0, 0, self.w, self.h, Kit.PAPER)
     self:drawStatusRow(bb)
-    self:drawHeader(bb, { title = _("Update"), left = { "chevron-left", function() self:back() end } })
+    self:drawHeader(bb, { title = _("Software update"), left = { "chevron-left", function() self:back() end } })
     local top, bottom, state = px(Panel.HEADER_H), self.h, self.state
     if state == "checking" then
         self:drawEmpty(bb, top, bottom, "empty-logo", _("Checking for updates"), "")
+    elseif state == "found" and not self.here then
+        self:drawNewVersion(bb, top, bottom)
     elseif state == "found" then
         bottom = bottom - px(72)
         Rows.draw(self, bb, { kind = "button", text = _("Update"), tap = function() self:download() end }, bottom)
@@ -342,8 +390,18 @@ function Screen:back()
     if self.state ~= "ready" then self:close() end
 end
 
-function Screen:onSwiped(direction)
-    if direction == "east" then self:back() end
+function Screen:onSwiped(direction, distance)
+    if direction == "east" then
+        self:back()
+    elseif self.state == "found" and self.last_first and (direction == "north" or direction == "south") then
+        local n = math.max(self.shown, 1)
+        if distance > 0 then n = math.min(math.max(math.floor(distance / px(20)), 1), n) end
+        local first = math.min(math.max(self.first + (direction == "north" and n or -n), 1), self.last_first)
+        if first ~= self.first then
+            self.first = first
+            self:redraw("ui")
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
