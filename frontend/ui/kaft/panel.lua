@@ -213,8 +213,21 @@ function Panel.showBatteryPercent(reading)
     return show == "always" or show == "library" and not reading
 end
 
+--- Redraws the status row when the minute changes, or the clock would show when the screen was last drawn.
+-- Every drawing of the row starts the wait again. Under another screen nothing is redrawn.
+function Panel:followClock()
+    self.next_minute = self.next_minute or function()
+        if not UIManager:isWidgetShown(self) then return end
+        if UIManager:getTopmostVisibleWidget() == self then self:onCharging() end
+        self:followClock()
+    end
+    UIManager:unschedule(self.next_minute)
+    UIManager:scheduleIn(61 - os.time() % 60, self.next_minute)
+end
+
 function Panel:drawStatusRow(bb)
     self.status_slot = StatusLine.header()
+    self:followClock()
     local pad, top, icon = px(18), px(16), px(18)
     local cy = top + math.floor(icon / 2)
     if Device:hasBattery() then
