@@ -40,7 +40,7 @@ local function prepare()
         os.remove(Drive.IMAGE)
         local free = util.diskUsage((ffiUtil.dirname(Drive.IMAGE))).available
         local size = free and Drive.sizeFor(free)
-        if not size then return false, _("There is not enough free space. Remove some books and try again.") end
+        if not size then return false, _("Not enough space. Remove some books and try again.") end
         local ok, err = Drive.format(Drive.IMAGE, size)
         if not ok then
             logger.warn("Kaft USB drive:", err)
@@ -60,7 +60,7 @@ local function takePackage(file, model)
     util.makePath(Updates.DIR)
     local free = util.diskUsage(Updates.DIR).available
     if free and free < Updates.NEEDS then
-        return nil, _("There is not enough free space. Remove some books and try again.")
+        return nil, _("Not enough space. Remove some books and try again.")
     end
     local version, why = Updates.examine(file.path, model)
     if not version then return nil, why end
