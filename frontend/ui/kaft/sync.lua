@@ -19,9 +19,10 @@ local Sync = {}
 local MATCHING = { { _("File contents"), 0 }, { _("File name"), 1 } } -- KOReader's CHECKSUM_METHOD
 
 -- The servers offered by name; any other address is Custom. More can be added here.
+-- book_changes: takes finished marks and star ratings, the way CrossPoint Sync does.
 local SERVERS = {
     { "KOReader", nil }, -- the plugin's default
-    { "CrossPoint Sync", "https://sync.crosspointreader.com" },
+    { "CrossPoint Sync", "https://sync.crosspointreader.com", book_changes = true },
 }
 
 -- A server's name, or the address of one that has none, and its place in SERVERS.
@@ -32,6 +33,11 @@ local function serverName(url)
         if server[2] == address then return server[1], i end
     end
     return (address:gsub("^%a+://", ""))
+end
+
+function Sync.takesBookChanges(url)
+    local _, i = serverName(url)
+    return i ~= nil and SERVERS[i].book_changes == true
 end
 
 local function ask(page, title, input, done, secret)

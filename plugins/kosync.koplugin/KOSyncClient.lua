@@ -153,6 +153,24 @@ function KOSyncClient:update_progress(
     socketutil:reset_timeout()
 end
 
+--- Kaft: any signed-in request of api.json; callback(true) when the server took it.
+function KOSyncClient:request(credentials, method, params, callback)
+    self.client:reset_middlewares()
+    self.client:enable("Format.JSON")
+    self.client:enable("GinClient")
+    self.client:enable("KOSyncAuth", credentials)
+    socketutil:set_timeout(PROGRESS_TIMEOUTS[1], PROGRESS_TIMEOUTS[2])
+    local co = coroutine.create(function()
+        local ok, res = pcall(function() return self.client[method](self.client, params) end)
+        if not ok then logger.dbg("KOSyncClient:", method, "failure:", res) end
+        callback(ok and res.status == 200)
+    end)
+    self.client:enable("AsyncHTTP", {thread = co})
+    coroutine.resume(co)
+    if UIManager.looper then UIManager:setInputTimeout() end
+    socketutil:reset_timeout()
+end
+
 function KOSyncClient:get_progress(
         username,
         password,

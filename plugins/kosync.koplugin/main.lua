@@ -770,6 +770,7 @@ function KOSync:updateProgress(ensure_networking, interactive, on_suspend)
     end
 
     if on_suspend then
+        self:sendBookChanges() -- Kaft: while there is Wi-Fi
         -- NOTE: We want to murder Wi-Fi once we're done in this specific case (i.e., Suspend),
         --       because some of our hasWifiManager targets will horribly implode when attempting to suspend with the Wi-Fi chip powered on,
         --       and they'll have attempted to kill Wi-Fi well before *we* run (e.g., in `Device:onPowerEvent`, *before* actually sending the Suspend Event)...
@@ -1005,6 +1006,7 @@ function KOSync:_onNetworkConnected()
     logger.dbg("KOSync: onNetworkConnected")
     UIManager:scheduleIn(0.5, function()
         -- Drain any queued progress updates first
+        self:sendBookChanges() -- Kaft
         self:drainQueue(function()
             -- Pull only after queued uploads have completed.
             self:getProgress(false, false)
@@ -1085,6 +1087,72 @@ function KOSync:onKOSyncToggleAutoSync(toggle, from_menu)
     return true
 end
 
+-- Kaft: the account that finished marks and ratings are kept for, nil when the server does not take them.
+function KOSync:bookChangesAccount()
+    local url = self.settings.custom_server
+    if self:isSignedIn() and require("ui/kaft/sync").takesBookChanges(url) then
+        return self.settings.username .. "@" .. url
+    end
+end
+
+-- Kaft: a book was marked as finished, that mark was removed, or its rating changed (see KOSyncBookChanges).
+function KOSync:onBookChanged(file, change)
+    local account = self:bookChangesAccount()
+    if not account then return end
+    local open = self.ui.document and self.ui.document.file == file
+    local document
+    if self.settings.checksum_method == CHECKSUM_METHOD.FILENAME then
+        document = md5(select(2, util.splitFilePathName(file)))
+    else
+        local settings = open and self.ui.doc_settings or require("docsettings"):open(file)
+        document = settings:readSetting("partial_md5_checksum") or util.partialMD5(file)
+    end
+    if not document then return end
+    local metadata
+    if self.settings.send_metadata then
+        local props = open and self.ui.doc_props
+        local info = not props and require("ui/kaft/books").info(file)
+        metadata = props and { title = props.display_title, authors = props.authors }
+            or { title = info.title, authors = info.author }
+    end
+    require("KOSyncBookChanges"):note(account, document, metadata, change)
+    -- A moment later, as a rating often takes more than one tap.
+    self.send_book_changes_task = self.send_book_changes_task or function() self:sendBookChanges() end
+    UIManager:unschedule(self.send_book_changes_task)
+    UIManager:scheduleIn(4, self.send_book_changes_task)
+end
+
+function KOSync:sendBookChanges()
+    local account = self:bookChangesAccount()
+    if not account or not NetworkMgr:isOnline() then return end
+    local client = require("KOSyncClient"):new{
+        custom_url = self.settings.custom_server,
+        service_spec = self.path .. "/api.json"
+    }
+    require("KOSyncBookChanges"):send(client,
+        { username = self.settings.username, userkey = self.settings.userkey }, account,
+        self.settings.send_metadata)
+end
+
+-- Kaft: these two run where registerEvents() put nothing in their place: in the library, and in a book
+-- without Sync on sleep.
+function KOSync:onNetworkConnected()
+    UIManager:scheduleIn(0.5, function() self:sendBookChanges() end)
+end
+
+function KOSync:onSuspend()
+    if self.ui.document or not self.settings.kaft_sync_on_sleep then return end
+    local account = self:bookChangesAccount()
+    local changes = require("KOSyncBookChanges")
+    if not account or #changes:load(account) == 0 then return end
+    if not NetworkMgr:isOnline() then
+        if G_reader_settings:readSetting("wifi_enable_action") ~= "turn_on" or not changes:takeTry(account) then return end
+        if NetworkMgr:willRerunWhenOnline(function() self:onSuspend() end) then return end
+    end
+    self:sendBookChanges()
+    if Device:hasWifiManager() then NetworkMgr:disableWifi() end -- as updateProgress() does before sleep
+end
+
 -- Kaft, "Sync on sleep": sends the place in the book, or keeps it for when there is Wi-Fi again.
 function KOSync:_onSleep()
     if not self:isSignedIn() then return end
@@ -1096,7 +1164,10 @@ function KOSync:_onSleep()
 end
 
 function KOSync:_onConnectedAfterSleep()
-    UIManager:scheduleIn(0.5, function() self:drainQueue() end)
+    UIManager:scheduleIn(0.5, function()
+        self:drainQueue()
+        self:sendBookChanges()
+    end)
 end
 
 function KOSync:registerEvents()
@@ -1121,6 +1192,10 @@ end
 function KOSync:onCloseWidget()
     UIManager:unschedule(self.periodic_push_task)
     self.periodic_push_task = nil
+    if self.send_book_changes_task then
+        UIManager:unschedule(self.send_book_changes_task)
+        self:sendBookChanges() -- what a rating or mark just before leaving was waiting for
+    end
 end
 
 return KOSync

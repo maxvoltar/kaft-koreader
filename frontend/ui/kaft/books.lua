@@ -9,6 +9,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local BookList = require("ui/widget/booklist")
 local DataStorage = require("datastorage")
 local Device = require("device")
+local Event = require("ui/event")
 local Hidden = require("ui/kaft/hidden")
 local Kit = require("ui/kaft/kit")
 local RenderImage = require("ui/renderimage")
@@ -698,9 +699,13 @@ function Books.setStatus(file, status)
     local DocSettings = require("docsettings")
     local settings = DocSettings:open(file)
     local summary = settings:readSetting("summary") or {}
+    local finished = summary.status == "complete"
     summary.status = status
     filemanagerutil.saveSummary(settings, summary)
     BookList.setBookInfoCache(file, settings)
+    if finished ~= (status == "complete") then
+        UIManager:broadcastEvent(Event:new("BookChanged", file, { finished = not finished })) -- for progress sync
+    end
 end
 
 --- The reader's own rating of a book: 0.5 to 5 stars in half steps, nil without one.
@@ -720,6 +725,7 @@ function Books.setRating(file, rating, doc_settings)
     if unread then summary.status = "new" end -- a rating alone does not start the book
     filemanagerutil.saveSummary(settings, summary)
     BookList.setBookInfoCacheProperty(file, "rating", rating)
+    UIManager:broadcastEvent(Event:new("BookChanged", file, { rating = rating or false })) -- for progress sync
 end
 
 return Books

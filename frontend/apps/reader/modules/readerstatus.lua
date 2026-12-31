@@ -1,6 +1,7 @@
 local BookList = require("ui/widget/booklist")
 local BookStatusWidget = require("ui/widget/bookstatuswidget")
 local Device = require("device")
+local Event = require("ui/event") -- Kaft
 local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
@@ -143,9 +144,13 @@ end
 -- Otherwise we change status from reading/abandoned to complete or from complete to reading.
 function ReaderStatus:markBook(mark_read)
     local summary = self.ui.doc_settings:readSetting("summary")
+    local finished = summary.status == "complete" -- Kaft
     summary.status = (not mark_read and summary.status == "complete") and "reading" or "complete"
     summary.modified = os.date("%Y-%m-%d", os.time())
     BookList.setBookInfoCacheProperty(self.document.file, "status", summary.status)
+    if finished ~= (summary.status == "complete") then -- Kaft: for progress sync
+        self.ui:handleEvent(Event:new("BookChanged", self.document.file, { finished = not finished }))
+    end
 end
 
 local end_actions = {

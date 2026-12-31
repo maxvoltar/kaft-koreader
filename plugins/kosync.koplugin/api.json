@@ -43,6 +43,27 @@
             ],
             "expected_status" : [200, 202, 401]
         },
+        "update_documents" : {
+            "path" : "/api/v1/documents",
+            "method" : "PUT",
+            "required_params" : [ "items" ],
+            "payload" : [ "items" ],
+            "expected_status" : [200, 401]
+        },
+        "update_status" : {
+            "path" : "/api/v1/documents/:document/status",
+            "method" : "PUT",
+            "required_params" : [ "document", "status" ],
+            "payload" : [ "status" ],
+            "expected_status" : [200, 401]
+        },
+        "update_rating" : {
+            "path" : "/api/v1/documents/:document/rating",
+            "method" : "PUT",
+            "required_params" : [ "document", "rating" ],
+            "payload" : [ "rating" ],
+            "expected_status" : [200, 401]
+        },
         "get_progress" : {
             "path" : "/syncs/progress/:document",
             "method" : "GET",
