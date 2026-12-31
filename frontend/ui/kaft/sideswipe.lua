@@ -1,5 +1,6 @@
 --[[--
-Swipes along the sides of a book's page: up or down on the left for brightness, on the right for warmth.
+Swipes along the sides of a book's page and of the Reading shelf: up or down on the left for brightness,
+on the right for warmth.
 The light follows the finger and nothing is drawn. UIManager asks here before any widget gets the gesture.
 ]]
 
@@ -25,6 +26,12 @@ function SideSwipe.setEnabled(on)
     G_reader_settings:saveSetting("kaft_side_swipes", on)
 end
 
+--- True where a finger that goes up or down is for the light.
+function SideSwipe.onSide(pos)
+    local w = Screen:getWidth()
+    return pos.x < w * SideSwipe.SIDE or pos.x >= w * (1 - SideSwipe.SIDE)
+end
+
 -- What a finger on this side changes: where it is now, how many levels there are and how to set one.
 local function brightness()
     local powerd = Device:getPowerDevice()
@@ -41,17 +48,17 @@ local function warmth()
         set = function(i) powerd:setWarmth(i * Light.WARMTH_STEP) end }
 end
 
--- The book's page, when it is on top and doesn't need the finger for something else.
-local function pageIsOpen()
-    local reader = require("apps/reader/readerui").instance
-    if not reader or not reader.document then return false end
-    local UIManager = require("ui/uimanager")
-    for widget in UIManager:topdown_widgets_iter() do
-        if not widget.toast then
-            if widget ~= reader.dialog then return false end
-            break
-        end
+-- True on a book's page and on the Reading shelf, when they don't need the finger for something else.
+local function worksHere()
+    local top
+    for widget in require("ui/uimanager"):topdown_widgets_iter() do
+        if not widget.toast then top = widget break end
     end
+    if not top then return false end
+    local library = require("ui/kaft/library").instance
+    if top == library then return library:onReading() end
+    local reader = require("apps/reader/readerui").instance
+    if not reader or not reader.document or top ~= reader.dialog then return false end
     local view, paging = reader.view, reader.paging
     if view.view_mode == "scroll" or view.page_scroll then return false end -- there the finger moves the text
     if paging and (paging.page_flipping_mode or paging.bookmark_flipping_mode) then return false end
@@ -66,10 +73,10 @@ local function begin(start, pos)
     if dy < 2 * dx then return end -- slanted: a page turn often starts with such a curve
     -- The top and bottom edges have swipes of their own.
     if start.y <= h * EdgeSwipe.BAND or start.y >= h * (1 - EdgeSwipe.BAND) then return false end
-    local left, right = start.x < w * SideSwipe.SIDE, start.x >= w * (1 - SideSwipe.SIDE)
-    if not left and not right or not SideSwipe.enabled() then return false end
-    if not pageIsOpen() then return false end
-    local light = left and brightness() or right and warmth()
+    if not SideSwipe.enabled() or not SideSwipe.onSide(start) then return false end
+    if not worksHere() then return false end
+    local light
+    if start.x < w / 2 then light = brightness() else light = warmth() end
     if not light then return false end
     light.y = start.y
     light.step = h * SideSwipe.TRAVEL / (light.max - light.min)

@@ -64,7 +64,7 @@ function UIManager:init()
     self.event_handlers = {
         __default__ = function(input_event)
             -- Kaft: the edge swipes work on every screen, so they go before the widgets. The side
-            -- swipes work on a book's page, before its own gestures.
+            -- swipes work on a book's page and the Reading shelf, before their own gestures.
             if input_event.handler == "onGesture" and not UIManager._input_gestures_disabled
                     and (require("ui/kaft/edgeswipe").handle(input_event.args[1])
                         or require("ui/kaft/sideswipe").handle(input_event.args[1])) then return end

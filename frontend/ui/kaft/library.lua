@@ -14,6 +14,7 @@ local Page = require("ui/kaft/page")
 local Panel = require("ui/kaft/panel")
 local Picker = require("ui/kaft/picker")
 local Rows = require("ui/kaft/rows")
+local SideSwipe = require("ui/kaft/sideswipe")
 local UIManager = require("ui/uimanager")
 local UsbDrive = require("ui/kaft/usbdrive")
 local T = require("ffi/util").template
@@ -264,12 +265,20 @@ function Library:drawGrid(bb, shelf, top, bottom)
     end
 end
 
-function Library:onSwiped(direction, distance)
+--- True on the Reading shelf.
+function Library:onReading()
+    return not self.series_name and TABS[self.tab] == "reading"
+end
+
+function Library:onSwiped(direction, distance, pos)
     if self.series_name and direction == "east" then
         self:back()
         return
     end
-    if not self.series_name and TABS[self.tab] == "reading" then
+    if self:onReading() then
+        -- Up and down on the sides is for the light, also when it can't change now. Buttons have no distance.
+        if (direction == "north" or direction == "south") and distance > 0
+            and SideSwipe.enabled() and SideSwipe.onSide(pos) then return end
         if direction == "west" or direction == "north" then self:step(1)
         elseif direction == "east" or direction == "south" then self:step(-1) end
         return
