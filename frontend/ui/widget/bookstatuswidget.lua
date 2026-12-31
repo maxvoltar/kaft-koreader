@@ -227,6 +227,7 @@ function BookStatusWidget:setStar(num)
         BookList.setBookInfoCacheProperty(self.ui.document.file, "rating", num)
         self.updated = true
 
+        num = math.floor(num) -- Kaft rates in half stars; this screen shows whole ones
         for i = 1, num do
             local star = self.star:new{
                 icon = "star.full",

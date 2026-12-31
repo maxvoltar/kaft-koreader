@@ -502,7 +502,9 @@ function BookList.getBookStatusString(status, with_prefix, singular)
 end
 
 function BookList.getBookRatingString(rating)
-    return ({ "☆☆☆☆☆", "★☆☆☆☆", "★★☆☆☆", "★★★☆☆", "★★★★☆", "★★★★★" })[rating + 1]
+    local whole = math.floor(rating)
+    local half = rating > whole and 1 or 0 -- Kaft rates in half stars
+    return ("★"):rep(whole) .. ("½"):rep(half) .. ("☆"):rep(5 - whole - half)
 end
 
 return BookList
