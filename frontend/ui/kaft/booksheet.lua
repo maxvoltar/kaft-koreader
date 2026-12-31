@@ -3,6 +3,7 @@ What a long press on a book offers, and the book's details.
 ]]
 
 local Books = require("ui/kaft/books")
+local Contents = require("ui/kaft/contents")
 local Entry = require("ui/kaft/entry")
 local Hidden = require("ui/kaft/hidden")
 local Languages = require("ui/kaft/languages")
@@ -30,7 +31,8 @@ local function isbnIn(identifiers)
     end
 end
 
--- What only the book itself knows: its ISBN and, when asked for, its chapters.
+-- What only the book itself knows: its ISBN and its chapters. A book the engine has to lay out before it knows
+-- the chapters gives them only when asked for (`chapters`), because that can take a while.
 local function readBook(file, chapters)
     local DocumentRegistry = require("document/documentregistry")
     local provider = DocumentRegistry:getProvider(file)
@@ -41,10 +43,8 @@ local function readBook(file, chapters)
         local loaded = not doc.loadDocument or doc:loadDocument(chapters and true or false)
         if not loaded then return end
         found.isbn = isbnIn(doc:getProps().identifiers)
-        if chapters then
-            if doc.render then doc:render() end -- the engine finds the chapters while it lays the book out
-            found.chapters = doc:getToc() or {}
-        end
+        if chapters and doc.render then doc:render() end
+        if chapters or not doc.render then found.chapters = doc:getToc() or {} end
     end)
     if not ok then logger.warn("Kaft: could not read the book:", err) end
     doc:close()
@@ -73,8 +73,21 @@ local function numberLevel(now, done)
     }
 end
 
--- The Information tab. changed() runs after the title or the number was changed.
-local function detailRows(page, file, isbn, changed)
+-- The book's chapters, as rows that do nothing.
+local function chaptersLevel(chapters)
+    local rows = {}
+    for i, entry in ipairs(chapters) do
+        rows[i] = { text = entry.title, child = entry.depth and entry.depth > 1 or nil }
+    end
+    return {
+        title = _("Chapters"),
+        empty = { "empty-list", _("No chapters"), _("This book has no table of contents.") },
+        rows = function() return rows end,
+    }
+end
+
+-- known: what readBook found. changed() runs after the title or the number was changed.
+local function detailRows(page, file, known, changed)
     local info = Books.info(file, true)
     local raw = info.raw or {}
     local state = BookList.getBookInfo(file)
@@ -96,6 +109,20 @@ local function detailRows(page, file, isbn, changed)
         get = function() return Books.rating(file) end,
         set = function(rating) Books.setRating(file, rating) end,
     } })
+    -- Without a number as long as only the engine can tell. A book without chapters has no row.
+    if not known.chapters or #known.chapters > 0 then
+        table.insert(rows, { text = _("Chapters"), value = known.chapters and tostring(#known.chapters), arrow = true, tap = function()
+            if not known.chapters then
+                local Notification = require("ui/widget/notification")
+                local note = Notification:new{ text = _("Reading the chapters"), working = true, timeout = false }
+                UIManager:show(note)
+                UIManager:forceRePaint()
+                known.chapters = readBook(file, true).chapters or {}
+                UIManager:close(note)
+            end
+            page:push(chaptersLevel(known.chapters))
+        end })
+    end
     add(_("File name"), (file:match("[^/]+$")))
     add(_("Language"), raw.language and (Languages.english(raw.language) or raw.language))
     local series, number = Books.series(file)
@@ -109,42 +136,26 @@ local function detailRows(page, file, isbn, changed)
             end))
         end })
     end
-    add(_("ISBN"), isbn)
+    add(_("ISBN"), known.isbn)
     if raw.description and raw.description ~= "" then
         table.insert(rows, { text = _("Description"), desc = util.htmlToPlainTextIfHtml(raw.description) })
     end
     return rows
 end
 
---- Details of a book: what is known about it, and its chapters. Its title and its number in a series
+--- Details of a book: what is known about it, with its chapters one level deeper. Its title and its number in a series
 -- can be changed here; changed() runs when the screen closes after that.
 function BookSheet.details(file, changed)
-    local isbn = readBook(file).isbn
-    local tab, chapters, edited = 1, nil, false
-    local page, level
-    level = {
+    local known = readBook(file)
+    known.chapters = Contents.read(file) or known.chapters
+    local edited, page = false, nil
+    local level = {
         title = _("Book details"),
-        tabs = { labels = { _("Information"), _("Chapters") }, current = function() return tab end, set = function(i)
-            tab, level.first = i, 1
-            if i == 2 and not chapters then
-                local Notification = require("ui/widget/notification")
-                local note = Notification:new{ text = _("Reading the chapters"), working = true, timeout = false }
-                UIManager:show(note)
-                UIManager:forceRePaint()
-                chapters = {}
-                for _i, entry in ipairs(readBook(file, true).chapters or {}) do
-                    table.insert(chapters, { text = entry.title, child = entry.depth and entry.depth > 1 or nil })
-                end
-                UIManager:close(note)
-            end
-            page:refresh()
-        end },
-        empty = { "empty-list", _("No chapters"), _("This book has no table of contents.") },
         rows = function()
-            return tab == 1 and detailRows(page, file, isbn, function()
+            return detailRows(page, file, known, function()
                 edited = true
                 page:refresh()
-            end) or chapters
+            end)
         end,
     }
     page = Page:new{ level = level, onCloseWidget = function() if edited then changed() end end }
