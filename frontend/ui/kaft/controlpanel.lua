@@ -155,7 +155,7 @@ end
 -- plain menu refresh. Where the panel was, everything is drawn anew anyway, so that part gets the page turn's
 -- refresh, which clears shadows. The page below only loses its dots and stays calm.
 function ControlPanel:dismiss()
-    if not Device:isREAGL() or Screen.night_mode or not self.panel_h then return self:close() end
+    if not (Device.isREAGL and Device:isREAGL()) or Screen.night_mode or not self.panel_h then return self:close() end
     UIManager:close(self, "[partial]", Geom:new{ x = 0, y = 0, w = self.w, h = self.panel_h })
     self.closed = true
     UIManager:forceRePaint() -- on its own: refreshes that touch are merged into one
