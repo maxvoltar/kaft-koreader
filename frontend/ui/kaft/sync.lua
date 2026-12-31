@@ -43,7 +43,7 @@ end
 
 local function serverChoices(page, plugin)
     local settings = plugin.settings
-    local _name, now = serverName(settings.custom_server)
+    local now = select(2, serverName(settings.custom_server))
     local options = {}
     for i, server in ipairs(SERVERS) do options[i] = { server[1], i } end
     table.insert(options, { _("Custom"), "custom" })
