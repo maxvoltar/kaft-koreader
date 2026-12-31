@@ -372,10 +372,17 @@ function Library:back()
     if self.series_name then
         self.series_name, self.first = nil, self.series_first or 1
         self:redraw("ui")
-    elseif self.tab ~= 1 then
-        self.tab, self.first = 1, 1
-        self:redraw("ui")
+    else
+        self:showReading()
     end
+end
+
+--- Shows the Reading tab, and closes an open series. False when it was already there.
+function Library:showReading()
+    if self.tab == 1 and not self.series_name then return false end
+    self.tab, self.first, self.series_name = 1, 1, nil
+    self:redraw("ui")
+    return true
 end
 
 -- Coming back from sleep: battery and clock moved on.

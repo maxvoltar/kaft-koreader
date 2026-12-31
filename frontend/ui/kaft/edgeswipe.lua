@@ -44,18 +44,24 @@ local function dismiss(UIManager, widget)
     return true
 end
 
---- Closes whatever is open and shows the library. False when there was nothing to do.
+--- Closes whatever is open and shows the library. A book's sheet or a series leads back to its shelf,
+-- anything else to Reading. False when there was nothing to do.
 function EdgeSwipe.goHome()
     local UIManager = require("ui/uimanager")
     local reader = require("apps/reader/readerui").instance
     local library = require("ui/kaft/library").instance
     local base = reader and reader.dialog or library
     if not base or not UIManager:isWidgetShown(base) or reader and not reader.document then return false end
-    local closed, reload = false, false
+    local closed, reload, sheet, away = false, false, false, false
     while true do
         local widget = topWidget(UIManager)
         if widget == base then break end
         if widget.on_close then reload = true end -- it may have added or changed books
+        if widget.covers_fullscreen then
+            away = true
+        elseif widget.name ~= "kaft_control_panel" then
+            sheet = true
+        end
         if not dismiss(UIManager, widget) then return true end
         closed = true
     end
@@ -65,10 +71,11 @@ function EdgeSwipe.goHome()
         return true
     end
     if reload then library:reload() end
-    if library.series_name then
+    if not away and library.series_name then
         library:back()
         return true
     end
+    if away or not sheet then return library:showReading() or closed end
     return closed
 end
 
