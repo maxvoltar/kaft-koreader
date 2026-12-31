@@ -12,8 +12,8 @@ local px = Kit.px
 
 local COVERS = 3
 local BAND = 72
-local MESSAGE_H = 248 -- room the message and the stars keep above the covers
-local STARS_H = 8 + Rows.STAR_PITCH -- the stars and the gap above them
+local MESSAGE_H = 256 -- room the message and the stars keep above the covers
+local STAR, STAR_W, STAR_H = 32, 40, 48 -- a star and its touch area
 
 local EndOfBook = Panel:extend{
     name = "end_document",
@@ -57,10 +57,10 @@ function EndOfBook:draw(bb)
             self:hit(x, bottom, w, h + gap + px(40), function() self:open(book.file) end)
         end
     end
-    local pitch, file = px(Rows.STAR_PITCH), self.ui.document.file
+    local star_w, file = px(STAR_W), self.ui.document.file
     local stars_y = gap + self:drawEmpty(bb, top, bottom, upright and "empty-finished" or nil,
-        _("Finished reading"), _("On to the next one!"), nil, px(STARS_H))
-    Rows.stars(self, bb, math.floor((self.w - 5 * pitch) / 2), stars_y, pitch, pitch, {
+        _("Finished reading"), _("On to the next one!"), nil, gap + px(STAR_H))
+    Rows.stars(self, bb, math.floor((self.w - 5 * star_w) / 2), stars_y, star_w, px(STAR_H), STAR, {
         get = function() return Books.rating(file) end,
         set = function(rating) Books.setRating(file, rating, self.ui.doc_settings) end,
     })
