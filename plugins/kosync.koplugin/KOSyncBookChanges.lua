@@ -58,7 +58,7 @@ function BookChanges:takeTry(account)
     return true
 end
 
---- Sends what is waiting; what fails stays for the next time.
+--- Sends what is waiting; what fails stays for the next time, unless the server refuses it.
 -- client: a KOSyncClient. credentials: { username, userkey }. with_details: title and authors may go along.
 function BookChanges:send(client, credentials, account, with_details)
     if self.sending then return end
@@ -85,8 +85,9 @@ function BookChanges:send(client, credentials, account, with_details)
         end
         local function step(i)
             if not requests[i] then return done(true) end
-            client:request(credentials, requests[i][1], requests[i][2], function(ok)
-                if ok then step(i + 1) else done(false) end
+            client:request(credentials, requests[i][1], requests[i][2], function(ok, refused)
+                -- A refused change is dropped: it would hold up the books behind it each time.
+                if ok or refused then step(i + 1) else done(false) end
             end)
         end
         step(1)

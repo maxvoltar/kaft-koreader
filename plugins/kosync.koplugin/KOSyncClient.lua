@@ -7,6 +7,8 @@ local _ = require("gettext")
 local PROGRESS_TIMEOUTS = { 2,  5 }
 -- Login/Register
 local AUTH_TIMEOUTS     = { 5, 10 }
+-- Kaft
+local REFUSED = { [400] = true, [403] = true, [404] = true, [422] = true }
 
 -- What went wrong, for the reader: no answer at all, or an answer that makes no sense.
 local function failure(what, res)
@@ -153,7 +155,8 @@ function KOSyncClient:update_progress(
     socketutil:reset_timeout()
 end
 
---- Kaft: any signed-in request of api.json; callback(true) when the server took it.
+--- Kaft: any signed-in request of api.json; callback(true) when the server took it, callback(false, true) when
+-- the server itself refused it, so that asking again gives the same answer.
 function KOSyncClient:request(credentials, method, params, callback)
     self.client:reset_middlewares()
     self.client:enable("Format.JSON")
@@ -163,7 +166,9 @@ function KOSyncClient:request(credentials, method, params, callback)
     local co = coroutine.create(function()
         local ok, res = pcall(function() return self.client[method](self.client, params) end)
         if not ok then logger.dbg("KOSyncClient:", method, "failure:", res) end
-        callback(ok and res.status == 200)
+        local answer = not ok and type(res) == "table" and res.response
+        -- A page instead of JSON comes from something in between, such as a hotspot's sign-in.
+        callback(ok and res.status == 200, answer and REFUSED[answer.status] and type(answer.body) == "table")
     end)
     self.client:enable("AsyncHTTP", {thread = co})
     coroutine.resume(co)
