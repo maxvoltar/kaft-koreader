@@ -55,7 +55,9 @@ end
 local function scaleRow(page)
     local now = Scale.current()
     local options = {}
-    for i, size in ipairs(Scale.SIZES) do options[i] = { size[1], size[1] } end
+    for i, size in ipairs(Scale.SIZES) do
+        options[i] = { size[1], size[1], value = size[1] == Scale.DEFAULT and _("Default") or nil }
+    end
     return Options.choice(page, _("Scale"), options, now, function(size)
         if size == now then return end
         G_reader_settings:saveSetting("kaft_scale", size)
