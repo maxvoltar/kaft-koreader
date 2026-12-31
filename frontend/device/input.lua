@@ -1483,7 +1483,9 @@ function Input:handleMiscGyroEv(ev)
             UIManager:onRotation()
         end
     else
-        if rotation and rotation ~= old_rotation then
+        -- Kaft: earlier turns that came in at the same time aren't handled yet
+        if rotation and rotation ~= (self.turned_to or old_rotation) then
+            self.turned_to = rotation
             -- NOTE: We do *NOT* send a broadcast manually, and instead rely on the main loop's sendEvent:
             --       this ensures that only widgets that actually know how to handle a rotation will do so ;).
             return Event:new("SetRotationMode", rotation)
@@ -1780,6 +1782,7 @@ function Input:waitEvent(now, deadline)
 
     if ok and ev then
         local handled = {}
+        self.turned_to = nil
         -- We're guaranteed that ev is an array of event tables. Might be an array of *one* event, but an array nonetheless ;).
         for __, event in ipairs(ev) do
             if DEBUG.is_on then

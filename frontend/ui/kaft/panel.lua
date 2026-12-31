@@ -6,6 +6,7 @@ so what you see and what reacts always match.
 ]]
 
 local Device = require("device")
+local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -146,6 +147,15 @@ function Panel:onSetDimensions()
     self:measure()
     self:redraw("full")
 end
+
+-- The reader was turned. The library or the book below turns the picture after this, and tells nobody else.
+function Panel:onSetRotationMode()
+    local before = Screen:getRotationMode()
+    UIManager:nextTick(function()
+        if Screen:getRotationMode() ~= before then UIManager:broadcastEvent(Event:new("KaftTurned")) end
+    end)
+end
+function Panel:onKaftTurned() self:onSetDimensions() end
 
 -- The cable went in or out, or Wi-Fi came or went: only the status row changes, so only that part is refreshed.
 function Panel:onCharging()
