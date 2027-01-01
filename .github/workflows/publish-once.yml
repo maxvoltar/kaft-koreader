@@ -1,0 +1,46 @@
+name: Publish 1.2.7 once
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      V: 1.2.7
+      SHA: 7669ebe57ff1a7d9f0b7880ca4bed27c4b2ff4f8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop if 1.2.7 exists, also as a draft
+        run: '[ -z "$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[]|select(.tag_name==\"$V\")|.id")" ]'
+      - name: Download and name the files
+        run: |
+          gh run download 53166486094 --dir in
+          mkdir out
+          find in -type f | while read -r f; do
+            b=$(basename "$f"); e=${b##*.}; case $b in *.tar.xz) e=tar.xz;; esac
+            case $b in
+              *kindle-legacy*) continue;;
+              *_amd64.deb) p=linux-amd64;; *_arm64.deb) p=linux-arm64;; *_armhf.deb) p=linux-armhf;;
+              *-x86_64.AppImage) p=linux-x86_64;; *-aarch64.AppImage) p=linux-aarch64;; *-armhf.AppImage) p=linux-armhf;;
+              koreader-*-v2026*) p=${b#koreader-}; p=${p%%-v2026*};;
+              *) echo "unknown: $b"; exit 1;;
+            esac
+            case $b in *g7669ebe*) ;; *) echo "wrong build: $b"; exit 1;; esac
+            mv -n "$f" "out/kaft-$p-$V.$e"
+          done
+          gh release view 1.2.6 --json assets --jq '.assets[].name' | sed "s/1\.2\.6/$V/" | sort > want
+          ls out | sort | diff want -
+          cd out
+          for z in *.zip *.apk; do unzip -tq "$z"; done
+          for t in *.tar.xz; do xz -t "$t"; done
+          for z in *.zip; do unzip -p "$z" '*frontend/ui/kaft/version.lua' | grep -q "\"$V\""; done
+      - name: Draft, upload, compare, publish
+        run: |
+          gh release create "$V" --draft --target "$SHA" --title "Kaft $V" --notes-file .github/release-notes.md out/*
+          (cd out && sha256sum * | awk '{print $2, "sha256:" $1}' | sort) > local
+          gh api "repos/$GH_REPO/releases?per_page=10" --jq ".[]|select(.tag_name==\"$V\")|.assets[]|.name+\" \"+.digest" | sort > remote
+          diff local remote
+          gh release edit "$V" --draft=false --latest
