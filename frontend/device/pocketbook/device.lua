@@ -20,7 +20,8 @@ local function yes() return true end
 local function no() return false end
 
 local ext_path = "/mnt/ext1/system/config/extensions.cfg"
-local app_name = "koreader.app"
+local app = os.getenv("KAFT_APP") or "koreader" -- the start script and the folder are called this
+local app_name = app .. ".app"
 
 local PocketBook = Generic:extend{
     model = "PocketBook",
@@ -295,7 +296,7 @@ function PocketBook:notifyBookState(title, document)
             fo:close()
         end
     end
-    inkview.SetSubtaskInfo(inkview.GetCurrentTask(), 0, title and (title .. " - koreader") or "koreader", fn or _("N/A"))
+    inkview.SetSubtaskInfo(inkview.GetCurrentTask(), 0, title and (title .. " - Kaft") or "Kaft", fn or _("N/A"))
 end
 
 function PocketBook:setDateTime(year, month, day, hour, min, sec)
@@ -467,7 +468,7 @@ end
 function PocketBook:isStartupScriptUpToDate()
     local md5 = require("ffi/MD5")
     -- Compare the hash of the *active* script to the *potential* one.
-    return md5.sumFile("/tmp/koreader.app") == md5.sumFile("../koreader.app")
+    return md5.sumFile("/tmp/koreader.app") == md5.sumFile("../" .. app_name)
 end
 
 function PocketBook:UIManagerReady(uimgr)

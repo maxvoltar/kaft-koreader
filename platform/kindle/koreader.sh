@@ -7,6 +7,14 @@ SCRIPT_DIR="$(CDPATH='' cd "$(dirname "$0")" && pwd -P)"
 # NOTE: We need to remember the *actual* KOREADER_DIR, not the relocalized version in /tmp...
 export KOREADER_DIR="${KOREADER_DIR:-${SCRIPT_DIR}}"
 UNPACK_DIR="${KOREADER_DIR%/*}"
+# Kaft: an update holds a folder "koreader". When Kaft is in a folder with another name, such as "kaft",
+# it is unpacked through a link called "koreader" instead, in memory: the storage can't hold links.
+# Anything next to that folder belongs to an install in "koreader", and stays in memory.
+if [ "${KOREADER_DIR##*/}" != "koreader" ]; then
+    UNPACK_DIR="/var/tmp/kaft-unpack"
+    mkdir -p "${UNPACK_DIR}"
+    ln -sfn "${KOREADER_DIR}" "${UNPACK_DIR}/koreader"
+fi
 
 # NOTE: Stupid workaround to make sure the script we end up running is a *copy*,
 # living in a magical land that doesn't suffer from gross filesystem deficiencies.
@@ -155,7 +163,7 @@ ko_update_check() {
         logmsg "Updating KOReader . . ."
         ks_installing
         # Keep a copy of the old manifest for cleaning leftovers later.
-        cp "${KOREADER_DIR}/ota/package.index" /tmp/
+        cp "${KOREADER_DIR}/ota/package.index" /tmp/ 2>/dev/null || : >/tmp/package.index # none on a first install
         # NOTE: To avoid blowing up when an executable get truncated during use, we copy our binaries to the system's
         # tmpfs, and run them from there (c.f., #4602)...  This is most likely a side-effect of the weird fuse overlay
         # being used for /mnt/us (vs. the real vfat on /mnt/base-us), which we cannot use because it's been mounted
