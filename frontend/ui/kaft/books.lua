@@ -33,6 +33,8 @@ for ext in ("epub epub3 pdf mobi azw azw3 prc pdb fb2 fb3 cbz cbr cbt cb7 djvu d
     EXTENSIONS[ext] = true
 end
 local MAX_DEPTH = 8
+-- Where Kaft itself lives: "koreader" when it was installed over KOReader, "kaft" otherwise.
+local OWN_FOLDERS = { koreader = true, kaft = true }
 local KINDLE_FOLDERS = {
     audible = true, extensions = true, fonts = true, jobman = true, kmc = true, libkh = true, screenshots = true, system = true,
 }
@@ -61,7 +63,7 @@ function Books.folderFor(folder)
     local depth = 0
     for name in folder:gmatch("[^/]+") do
         depth = depth + 1
-        if name:lower() == "koreader" or name:match("%.sdr$") or KINDLE_FOLDERS[name:lower()] then return "" end
+        if OWN_FOLDERS[name:lower()] or name:match("%.sdr$") or KINDLE_FOLDERS[name:lower()] then return "" end
     end
     return depth <= MAX_DEPTH and folder or ""
 end
@@ -78,8 +80,8 @@ local function scan(dir, depth, out)
             local path = dir .. "/" .. name
             local mode = lfs.attributes(path, "mode")
             if mode == "directory" then
-                -- KOReader's own folder, its per-book settings and the Kindle's folders hold no books.
-                if depth < MAX_DEPTH and name ~= "koreader" and not name:match("%.sdr$")
+                -- Kaft's own folder, its per-book settings and the Kindle's folders hold no books.
+                if depth < MAX_DEPTH and not OWN_FOLDERS[name] and not name:match("%.sdr$")
                     and not (KINDLE_FOLDERS[name] and Device:isKindle() and dir == Device.home_dir) then
                     scan(path, depth + 1, out)
                 end
@@ -103,7 +105,7 @@ local function readFolder(dir, depth, mtime)
                 local path = dir .. "/" .. name
                 local mode = lfs.attributes(path, "mode")
                 if mode == "directory" then
-                    if depth < MAX_DEPTH and name ~= "koreader" and not name:match("%.sdr$")
+                    if depth < MAX_DEPTH and not OWN_FOLDERS[name] and not name:match("%.sdr$")
                         and not (KINDLE_FOLDERS[name] and Device:isKindle() and dir == Device.home_dir) then
                         table.insert(entry.dirs, path)
                     end

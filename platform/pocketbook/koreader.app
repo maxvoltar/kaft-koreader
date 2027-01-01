@@ -7,8 +7,15 @@ export GLIBC_TUNABLES="${GLIBC_TUNABLES}${GLIBC_TUNABLES:+:}glibc.rtld.execstack
 export LC_ALL="en_US.UTF-8"
 
 UNPACK_DIR='/mnt/ext1'
+# Kaft: "kaft.app" starts the folder "kaft" next to it. Any other name starts "koreader".
+if [ -z "${KAFT_APP}" ]; then
+    case "${0##*/}" in
+        [Kk]aft.app) export KAFT_APP="kaft" ;;
+        *) export KAFT_APP="koreader" ;;
+    esac
+fi
 # KOReader's working directory.
-KOREADER_DIR="${UNPACK_DIR}/applications/koreader"
+KOREADER_DIR="${UNPACK_DIR}/applications/${KAFT_APP}"
 
 # Relocalize ourselves to /tmp: this is used by KOReader to detect if the
 # original script has changed after an update (requiring a complete restart
@@ -47,7 +54,8 @@ ko_update_check() {
         "${KOREADER_DIR}/fbink" --cls
         "${KOREADER_DIR}/fbink" -q -y -7 -pmh "Updating Kaft"
         # Keep a copy of the old manifest for cleaning leftovers later.
-        sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.old
+        : >/tmp/package.index.old # stays empty on a first install
+        [ -f "${KOREADER_DIR}/ota/package.index" ] && sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.old
         # Setup the FBInk daemon
         export FBINK_NAMED_PIPE="/tmp/.koreader.fbink"
         rm -f "${FBINK_NAMED_PIPE}"
@@ -56,14 +64,26 @@ ko_update_check() {
         # fifo from hanging if fbink crashed (even with no one reading, its
         # buffer should still be big enough to never be full either).
         exec 3<>"${FBINK_NAMED_PIPE}"
-        (cd "${UNPACK_DIR}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >&3)
+        # An update holds "koreader.app" and a folder "koreader". For "kaft", it is unpacked through a link
+        # with that name instead, in memory: the storage can't hold links.
+        unpack_to="${UNPACK_DIR}"
+        if [ "${KAFT_APP}" != "koreader" ]; then
+            unpack_to="/tmp/kaft-unpack"
+            mkdir -p "${unpack_to}/applications"
+            ln -sfn "${KOREADER_DIR}" "${unpack_to}/applications/koreader"
+        fi
+        (cd "${unpack_to}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >&3)
         fail=$?
+        if [ "${fail}" -eq 0 ] && [ "${KAFT_APP}" != "koreader" ]; then
+            cp -f "${unpack_to}/applications/koreader.app" "${UNPACK_DIR}/applications/${KAFT_APP}.app"
+            fail=$?
+        fi
         kill -TERM "${FBINK_PID}"
         # Cleanup behind us...
         if [ "${fail}" -eq 0 ]; then
             # Cleanup leftovers from previous install.
             sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.new
-            (cd "${UNPACK_DIR}" && grep -xvFf /tmp/package.index.new /tmp/package.index.old | xargs -r rm -vf)
+            (cd "${unpack_to}" && grep -xvFf /tmp/package.index.new /tmp/package.index.old | xargs -r rm -vf)
             "${KOREADER_DIR}/fbink" -q -y -6 -pm "Update successful :)"
             "${KOREADER_DIR}/fbink" -q -y -5 -pm "Kaft will start momentarily . . ."
         else
@@ -156,7 +176,7 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
         "${KOREADER_DIR}/fbink" -q -b -c -B GRAY9 -m -y 1 "Don't Panic! (Crash n°${CRASH_COUNT} -> ${RETURN_VALUE})"
         if [ "${CRASH_COUNT}" -eq 1 ]; then
             # Warn that we're sleeping for a bit...
-            "${KOREADER_DIR}/fbink" -q -b -O -m -y 2 "KOReader will restart in 15 sec."
+            "${KOREADER_DIR}/fbink" -q -b -O -m -y 2 "Kaft will restart in 15 sec."
         fi
         # U+1F4A3, the hard way, because we can't use \u or \U escape sequences...
         # shellcheck disable=SC2039,SC3003

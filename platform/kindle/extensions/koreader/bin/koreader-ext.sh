@@ -39,50 +39,39 @@ update_koreader() {
 
     found_koreader_package="false"
     # Try to find a koreader package... Behavior undefined if there are multiple packages...
-    for file in /mnt/us/koreader-kindle*.tar.xz /mnt/us/koreader-kindle*.targz /mnt/us/koreader-kindle*.zip; do
+    for file in /mnt/us/kaft-kindle*.zip; do
         if [ -f "${file}" ]; then
             found_koreader_package="${file}"
-            case "${file}" in
-                *.tar.xz) koreader_pkg_type='txz' ;;
-                *.targz) koreader_pkg_type='tgz' ;;
-                *.zip) koreader_pkg_type='zip' ;;
-            esac
             break
         fi
     done
 
     if [ "${found_koreader_package}" = "false" ]; then
         # Go away
-        logmsg "No KOReader package found"
+        logmsg "No Kaft package found"
     else
         # Do we want to do a clean install?
         if [ "${do_clean_install}" = "true" ]; then
-            logmsg "Removing current KOReader directory . . ."
+            logmsg "Removing current Kaft directory . . ."
             rm -rf /mnt/us/koreader
             logmsg "Uninstall finished."
         fi
 
         # Get the version of the package...
         koreader_pkg_ver="${found_koreader_package%.*}"
-        koreader_pkg_ver="${koreader_pkg_ver#*-v}"
-        # Strip the date purely because of screen space constraints
-        koreader_pkg_ver="${koreader_pkg_ver%_*}"
+        koreader_pkg_ver="${koreader_pkg_ver#*-kindle*-}"
         # Install it!
-        logmsg "Updating to KOReader ${koreader_pkg_ver} . . ."
-        if case "${koreader_pkg_type}" in
-            txz) tar -C '/mnt/us' -xJf "${found_koreader_package}" ;;
-            tgz) tar -C '/mnt/us' -xzf "${found_koreader_package}" ;;
-            zip) unzip -q -o "${found_koreader_package}" -d '/mnt/us' ;;
-        esac then
+        logmsg "Updating to Kaft ${koreader_pkg_ver} . . ."
+        if unzip -q -o "${found_koreader_package}" -d '/mnt/us'; then
             # Cleanup behind us...
             rm -f "${found_koreader_package}"
             # Flush to disk first...
             sync
-            logmsg "Update to v${koreader_pkg_ver} successful :)"
+            logmsg "Update to ${koreader_pkg_ver} successful :)"
         else
             # Flush to disk first anyway...
             sync
-            logmsg "Failed to update to v${koreader_pkg_ver} :("
+            logmsg "Failed to update to ${koreader_pkg_ver} :("
         fi
     fi
 }

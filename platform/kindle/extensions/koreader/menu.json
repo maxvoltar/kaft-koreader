@@ -1,76 +1,76 @@
 {
 	"items": [
 	{
-		"name": "KOReader",
+		"name": "Kaft",
 		"priority": 0,
 		"items": [
 		{
-			"name": "Start KOReader",
+			"name": "Start Kaft",
 			"if": "\"KindleVoyage\" -m!",
 			"priority": 2,
 			"action": "/mnt/us/koreader/koreader.sh",
 			"params": "--kual",
 			"status": false,
-			"internal": "status Start KOReader"
+			"internal": "status Start Kaft"
 		},
 		{
-			"name": "Start KOReader",
+			"name": "Start Kaft",
 			"if": "\"KindleVoyage\" -m",
 			"priority": 2,
 			"action": "/mnt/us/koreader/koreader.sh",
 			"params": "--kual",
 			"exitmenu": false,
 			"status": false,
-			"internal": "status Start KOReader"
+			"internal": "status Start Kaft"
 		},
 		{
-			"name": "Start KOReader (no framework)",
+			"name": "Start Kaft (no framework)",
 			"priority": 4,
 			"action": "/mnt/us/koreader/koreader.sh",
 			"params": "--kual --framework_stop",
 			"status": false,
-			"internal": "status Kill the framework and start KOReader"
+			"internal": "status Kill the framework and start Kaft"
 		},
 		{
-			"name": "Start KOReader (ASAP)",
+			"name": "Start Kaft (ASAP)",
 			"if": "\"KindleVoyage\" -m!",
 			"priority": 6,
 			"action": "/mnt/us/koreader/koreader.sh",
 			"params": "--kual --asap",
 			"status": false,
-			"internal": "status Start KOReader ASAP"
+			"internal": "status Start Kaft ASAP"
 		},
 		{
-			"name": "Start KOReader (ASAP)",
+			"name": "Start Kaft (ASAP)",
 			"if": "\"KindleVoyage\" -m",
 			"priority": 6,
 			"action": "/mnt/us/koreader/koreader.sh",
 			"params": "--kual --asap",
 			"exitmenu": false,
 			"status": false,
-			"internal": "status Start KOReader ASAP"
+			"internal": "status Start Kaft ASAP"
 		},
 		{
 			"name": "Tools",
 			"priority": 7,
 			"items": [
 			{
-				"name": "Update KOReader",
+				"name": "Update Kaft",
 				"priority": 1,
 				"action": "./bin/koreader-ext.sh",
 				"params": "update_koreader",
 				"exitmenu": false,
 				"refresh": false,
-				"internal": "status Try to update KOReader . . ."
+				"internal": "status Try to update Kaft . . ."
 			},
 			{
-				"name": "Clean Install of KOReader",
+				"name": "Clean Install of Kaft",
 				"priority": 2,
 				"action": "./bin/koreader-ext.sh",
 				"params": "install_koreader",
 				"exitmenu": false,
 				"refresh": false,
-				"internal": "status Try to install KOReader from scratch . . ."
+				"internal": "status Try to install Kaft from scratch . . ."
 			},
 			{
 				"name": "Start SSH server",

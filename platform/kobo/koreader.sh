@@ -7,6 +7,14 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 # NOTE: We need to remember the *actual* KOREADER_DIR, not the relocalized version in /tmp...
 export KOREADER_DIR="${KOREADER_DIR:-${SCRIPT_DIR}}"
 UNPACK_DIR="${KOREADER_DIR%/*}"
+# Kaft: an update holds a folder "koreader". When Kaft is in a folder with another name, such as "kaft",
+# it is unpacked through a link called "koreader" instead, in memory: the storage can't hold links.
+# Anything next to that folder belongs to an install in "koreader", and stays in memory.
+if [ "${KOREADER_DIR##*/}" != "koreader" ]; then
+    UNPACK_DIR="/tmp/kaft-unpack"
+    mkdir -p "${UNPACK_DIR}"
+    ln -sfn "${KOREADER_DIR}" "${UNPACK_DIR}/koreader"
+fi
 
 # We rely on starting from our working directory, and it needs to be set, sane and absolute.
 cd "${KOREADER_DIR:-/dev/null}" || exit
@@ -111,7 +119,7 @@ ko_update_check() {
     if [ -f "${NEWUPDATE}" ]; then
         ks_installing
         # Keep a copy of the old manifest for cleaning leftovers later.
-        cp "${KOREADER_DIR}/ota/package.index" /tmp/
+        cp "${KOREADER_DIR}/ota/package.index" /tmp/ 2>/dev/null || : >/tmp/package.index # none on a first install
         (cd "${UNPACK_DIR}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >"${KS_PROGRESS}")
         fail=$?
         # Cleanup behind us...

@@ -7,6 +7,7 @@ The kernel does the USB part (configfs, function mass_storage), next to Amazon's
 is paused while Kaft runs, so nothing else uses the cable. A restart of the Kindle undoes all of it.
 ]]
 
+local DataStorage = require("datastorage")
 local ffi = require("ffi")
 local ffiUtil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
@@ -20,7 +21,7 @@ local MB = 1024 * 1024
 
 local Drive = {
     -- base-us is the storage itself. The kernel can't use a file through /mnt/us, Amazon's layer on top of it.
-    IMAGE = "/mnt/base-us/koreader/kaft-drive.img",
+    IMAGE = "/mnt/base-us/" .. ffiUtil.basename(DataStorage:getFullDataDir()) .. "/kaft-drive.img",
     GADGETS = "/sys/kernel/config/usb_gadget",
     UDC = "/sys/class/udc",
     MOUNT = "/var/tmp/kaft-drive",
