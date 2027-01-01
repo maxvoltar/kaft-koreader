@@ -23,7 +23,8 @@ local KEYS = {
 -- What someone who never read a book starts with, as in Kaft for CrossPoint.
 local FIRST = {
     copt_line_spacing = 120, copt_word_spacing = { 100, 75 }, hyphenation = false,
-    style_tweaks = { paragraph_whitespace_half = true, paragraph_indent_5 = true }, style_tweaks_enabled = true,
+    style_tweaks = { text_align_most_left = true, paragraph_whitespace_half = true, paragraph_indent_5 = true },
+    style_tweaks_enabled = true,
 }
 
 local function collect(data)

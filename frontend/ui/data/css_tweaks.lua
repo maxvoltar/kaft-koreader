@@ -265,7 +265,8 @@ DocFragment {
                 conflicts_with = { "text_align_all_left", "text_align_most_justify" },
                 title = _("Left align most text"),
                 description = _("Enforce left alignment of text in common text elements."),
-                css = [[body, p, li { text-align: left !important; }]],
+                -- Kaft: the default, so right-to-left text keeps starting at the right
+                css = [[body, p, li { text-align: start !important; }]],
                 priority = 2, -- so it overrides the justify below
             },
             {
