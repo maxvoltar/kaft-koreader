@@ -112,7 +112,30 @@ function Sync.level(plugin)
                 page:refresh()
             end },
             { text = _("Advanced"), tap = function() page:push(advanced(plugin)) end },
-            { text = _("Sign out"), tap = function()
+        }
+    end
+    local function askUsername(page)
+        ask(page, _("Username"), username, function(text) username = text end)
+    end
+    local function askPassword(page)
+        ask(page, _("Password"), "", function(text) password = text end, true)
+    end
+    local function signedOut(page)
+        local server = { text = _("Server"), value = (serverName(settings.custom_server)),
+            tap = function() page:push(serverChoices(page, plugin)) end }
+        -- NextBook's usernames and passwords come from its phone app, so scanning a code is always less work.
+        if pairsWithPhone(settings) then return { server } end
+        return {
+            server,
+            { text = _("Username"), value = username ~= "" and username or _("Not set"),
+                tap = function() askUsername(page) end },
+            { text = _("Password"), value = password ~= "" and "••••••" or _("Not set"),
+                tap = function() askPassword(page) end },
+        }
+    end
+    local function buttons(page)
+        if plugin:isSignedIn() then
+            return { { text = _("Sign out"), tap = function()
                 local auto_sync = settings.auto_sync
                 if pairsWithPhone(settings) then
                     settings.username, username = nil, "" -- a random one, of no use to type again
@@ -122,12 +145,22 @@ function Sync.level(plugin)
                 password = ""
                 plugin.updated = true
                 page:refresh()
-            end },
-        }
-    end
-    local function signedOut(page)
+            end } }
+        end
+        if pairsWithPhone(settings) then
+            return { { text = _("Pair with NextBook"), tap = function()
+                require("ui/kaft/pair").show{
+                    server = settings.custom_server:gsub("/+$", ""),
+                    on_connected = function(...) plugin:signInPaired(...) end,
+                    on_close = function() page:refresh() end,
+                }
+            end } }
+        end
         local function account(fn, waiting)
             return function()
+                -- Something is missing to sign in with: ask for it.
+                if username == "" then return askUsername(page) end
+                if password == "" then return askPassword(page) end
                 NetworkMgr:runWhenOnline(function()
                     local info = Notification:new{ text = waiting, working = true, timeout = false }
                     UIManager:show(info)
@@ -137,32 +170,14 @@ function Sync.level(plugin)
                 end)
             end
         end
-        local server = { text = _("Server"), value = (serverName(settings.custom_server)),
-            tap = function() page:push(serverChoices(page, plugin)) end }
-        if pairsWithPhone(settings) then
-            -- Its usernames and passwords come from its phone app, so scanning a code is always less work.
-            return { server, { text = _("Pair with NextBook"), tap = function()
-                require("ui/kaft/pair").show{
-                    server = settings.custom_server:gsub("/+$", ""),
-                    on_connected = function(...) plugin:signInPaired(...) end,
-                    on_close = function() page:refresh() end,
-                }
-            end } }
-        end
-        local incomplete = username == "" or password == ""
         return {
-            server,
-            { text = _("Username"), value = username ~= "" and username or _("Not set"),
-                tap = function() ask(page, _("Username"), username, function(text) username = text end) end },
-            { text = _("Password"), value = password ~= "" and "••••••" or _("Not set"),
-                tap = function() ask(page, _("Password"), "", function(text) password = text end, true) end },
-            { text = _("Sign in"), disabled = incomplete, tap = account(plugin.doLogin, _("Signing in")) },
-            { text = _("Create account"), disabled = incomplete, tap = account(plugin.doRegister, _("Creating your account")) },
+            { text = _("Sign in"), tap = account(plugin.doLogin, _("Signing in")) },
+            { text = _("Create account"), tap = account(plugin.doRegister, _("Creating your account")) },
         }
     end
     return { title = _("Progress sync"), rows = function(page)
         return plugin:isSignedIn() and signedIn(page) or signedOut(page)
-    end }
+    end, buttons = buttons }
 end
 
 function Sync.row(page, plugin)

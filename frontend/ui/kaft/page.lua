@@ -6,6 +6,8 @@ A level: { title, value (or a function), rows = function(page) return {...} end,
   intro = {icon, title, text} (above the rows, which then sit at the bottom), on_button = function(page, key),
   pinned = function() return row end (a row that stays above the others),
   button = { text, tap } (stays below the rows),
+  buttons = function(page) return { { text, tap }, ... } end (the same for the actions of a screen: the first one is black and
+    lowest, the others are gray and above it),
   reserve = function() return px end (room kept free at the bottom),
   body = function(page) return view end (instead of rows: text like in the book, see ui/kaft/bookview) }
 ]]
@@ -96,6 +98,16 @@ function Page:drawIntro(bb, intro, rows, top, bottom)
     return rows_y
 end
 
+--- Draws the buttons from the bottom up. Returns where the space above them ends.
+function Page:drawButtons(bb, buttons, bottom)
+    for i, button in ipairs(buttons) do
+        -- A button row has 16 px around the button; between two buttons it is 10.
+        local y = bottom - px(BUTTON_H) - (i - 1) * px(40 + 10)
+        Rows.draw(self, bb, { kind = "button", strong = i == 1, text = button.text, tap = button.tap }, y)
+    end
+    return #buttons > 0 and bottom - px(BUTTON_H) - (#buttons - 1) * px(40 + 10) or bottom
+end
+
 --- A button on the reader itself was pressed (ui/kaft/buttons.lua). Returns true if this screen used it.
 function Page:onReaderButton(key)
     local level = self:current()
@@ -139,6 +151,7 @@ function Page:draw(bb)
         Rows.draw(self, bb, { kind = "button", text = level.button.text, tap = level.button.tap }, bottom)
         Kit.divider(bb, 0, bottom, self.w)
     end
+    if level.buttons then bottom = self:drawButtons(bb, level.buttons(self), bottom) end
     if level.crumbs then self:drawCrumbs(bb, bottom, self.h - bottom, level.crumbs(self)) end
     if level.view then
         level.view:draw(bb, top, bottom, self.w)
