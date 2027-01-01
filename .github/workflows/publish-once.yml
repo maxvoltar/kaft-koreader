@@ -17,7 +17,11 @@ jobs:
         run: '[ -z "$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[]|select(.tag_name==\"$V\")|.id")" ]'
       - name: Download and name the files
         run: |
-          gh run download 53166486094 --dir in
+          # These artifacts are the files themselves, not wrapped in a zip, so "gh run download" can't open them.
+          mkdir in
+          gh api "repos/$GH_REPO/actions/runs/53166486094/artifacts?per_page=100" --jq '.artifacts[]|[.id,.name,.digest]|@tsv' > list
+          cut -f1,2 list | xargs -P 8 -L 1 sh -c 'gh api "repos/$GH_REPO/actions/artifacts/$1/zip" > "in/$2"' _
+          awk -F'\t' '{sub("sha256:","",$3); print $3 "  in/" $2}' list | sha256sum -c --quiet
           mkdir out
           find in -type f | while read -r f; do
             b=$(basename "$f"); e=${b##*.}; case $b in *.tar.xz) e=tar.xz;; esac
