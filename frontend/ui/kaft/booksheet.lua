@@ -176,7 +176,7 @@ end
 function BookSheet.addToSeries(file, changed)
     local options = { { text = _("New series"), icon = "plus", tap = function() BookSheet.newSeries(file, changed) end } }
     for _i, series in ipairs(Books.seriesList()) do
-        table.insert(options, { text = series.name, tap = function() BookSheet.pickNumber(file, series, changed) end })
+        table.insert(options, { text = series.name, icon = "series", tap = function() BookSheet.pickNumber(file, series, changed) end })
     end
     Picker.show{ title = _("Add to series"), options = options }
 end
