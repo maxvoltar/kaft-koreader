@@ -251,7 +251,7 @@ function Screen:draw(bb)
             T(_("Current version: %1"), Updates.running()))
     elseif state == "loading" then
         local bar = px(8)
-        local y = self:drawEmpty(bb, top, bottom, "empty-sync", _("Updating"),
+        local y = self:drawEmpty(bb, top, bottom, "empty-install", _("Updating"),
             T("%1 / %2 MB", megabytes(self.done), megabytes(self.release.size)), nil, px(16) + bar)
         local w = math.min(px(278), self.w - px(32))
         Kit.progress(bb, (self.w - w) / 2, y + px(16), w, bar, self.done / self.release.size)
@@ -260,7 +260,7 @@ function Screen:draw(bb)
     elseif state == "failed" then
         self:drawEmpty(bb, top, bottom, "empty-settings", _("Update failed"), self.detail or "")
     elseif state == "ready" then
-        self:drawEmpty(bb, top, bottom, "empty-logo", _("Installing the update"), _("Kaft restarts when it’s done."))
+        self:drawEmpty(bb, top, bottom, "empty-install", _("Installing the update"), _("Kaft restarts when it’s done."))
     end
 end
 

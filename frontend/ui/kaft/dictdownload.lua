@@ -76,7 +76,7 @@ function DictDownload.show(lang, dicts, download)
 
     local function confirm(dict)
         local text = T(_("%1 to %2, %3 entries. License: %4"), dict.lang_in, dict.lang_out, dict.entries, dict.license)
-        Picker.confirm(dict.name, text, _("Download"), function() download(dict) end, "cloud")
+        Picker.confirm(dict.name, text, _("Download"), function() download(dict) end, "install")
     end
 
     level = {

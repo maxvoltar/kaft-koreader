@@ -82,7 +82,7 @@ def text_font(name, weight, characters):
 def icon_font():
     """The icons fill the em, like their pictures. The round ends of the progress bar are half a circle, as high as the em."""
     glyphs, widths = {".notdef": TTGlyphPen(None).glyph()}, {".notdef": 960}
-    for name, svg, mirrored in (("logo", "empty-logo", False), ("install", "empty-sync", True), ("failed", "error", False),
+    for name, svg, mirrored in (("logo", "empty-logo", False), ("install", "empty-install", False), ("failed", "error", False),
                                 ("usb", "empty-usb", False), ("clear", "clear", False)):
         with open(ICONS + svg + ".svg", encoding="utf-8") as file:
             picture = file.read()
