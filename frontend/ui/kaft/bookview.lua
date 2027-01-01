@@ -74,7 +74,7 @@ function BookView:new(ui, html, css)
     setType(doc, conf, book and ui.font.font_face or G_reader_settings:readSetting("cre_font") or doc.default_font)
     doc:setEmbeddedStyleSheet(0)
     doc:setEmbeddedFonts(0)
-    local look = book and ui.styletweak:getCssText() or "body { text-align: start !important; }"
+    local look = book and ui.styletweak:getCssText() or "body { -cr-hint: no-justify; }"
     doc:setStyleSheet(doc.default_css, look .. "\n" .. (css or ""))
     doc:setPageMargins(0, 0, 0, 0) -- kept free in draw
     return setmetatable({ doc = doc, conf = conf, pos = 0 }, BookView)

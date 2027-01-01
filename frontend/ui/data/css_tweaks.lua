@@ -265,8 +265,9 @@ DocFragment {
                 conflicts_with = { "text_align_all_left", "text_align_most_justify" },
                 title = _("Left align most text"),
                 description = _("Enforce left alignment of text in common text elements."),
-                -- Kaft: the default, so right-to-left text keeps starting at the right
-                css = [[body, p, li { text-align: start !important; }]],
+                -- Kaft: only justified text moves, to where its lines start. What the book centers stays centered.
+                -- (patches/crengine-no-justify.patch)
+                css = [[body { -cr-hint: no-justify; }]],
                 priority = 2, -- so it overrides the justify below
             },
             {

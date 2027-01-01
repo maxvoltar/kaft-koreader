@@ -1,0 +1,49 @@
+diff --git a/crengine/include/cssdef.h b/crengine/include/cssdef.h
+index 3fbcacee..1a8a3c3a 100644
+--- a/crengine/include/cssdef.h
++++ b/crengine/include/cssdef.h
+@@ -444,6 +444,10 @@ enum css_generic_value_t {
+ // the right things to avoid any overflow.
+ #define CSS_CR_HINT_NO_CAP_IMAGE_SIZE       0x00000020 // -cr-hint: no-cap-image-size
+ 
++// Kaft: text that would be justified starts at the left instead (right in RTL text); text the book
++// centers or aligns to a side keeps its own alignment.
++#define CSS_CR_HINT_NO_JUSTIFY              0x00000040 // -cr-hint: no-justify (inheritable)
++
+ // A node with these should be considered as TOC item of level N when building alternate TOC
+ #define CSS_CR_HINT_TOC_LEVEL1              0x00000100 // -cr-hint: toc-level1
+ #define CSS_CR_HINT_TOC_LEVEL2              0x00000200 // -cr-hint: toc-level2
+@@ -489,7 +493,7 @@ enum css_generic_value_t {
+ #define CSS_CR_HINT_EXTEND_FOOTNOTE_INPAGE  0x10000000 // -cr-hint: extend-footnote-inpage
+ 
+ // A few of them are inheritable, most are not.
+-#define CSS_CR_HINT_INHERITABLE_MASK        0x0000000E
++#define CSS_CR_HINT_INHERITABLE_MASK        0x0000004E
+ #define CSS_CR_HINT_INHERITABLE_EARLY_MASK  0x00800000 // inherited before stylesheets are applied
+ 
+ // Macro for easier checking
+diff --git a/crengine/src/lvrend.cpp b/crengine/src/lvrend.cpp
+index 75b3274a..47ffdea2 100644
+--- a/crengine/src/lvrend.cpp
++++ b/crengine/src/lvrend.cpp
+@@ -11172,6 +11172,8 @@ void setNodeStyle( ldomNode * enode, css_style_ref_t parent_style, LVFontRef par
+         pstyle->cr_hint.value |= (parent_style->cr_hint.value & CSS_CR_HINT_INHERITABLE_MASK);
+         pstyle->cr_hint.type = css_val_unspecified;
+     }
++    if ( pstyle->text_align == css_ta_justify && STYLE_HAS_CR_HINT(pstyle, NO_JUSTIFY) )
++        pstyle->text_align = css_ta_start;
+ 
+     // font-weight
+     // acording to https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight#meaning_of_relative_weights
+diff --git a/crengine/src/lvstsheet.cpp b/crengine/src/lvstsheet.cpp
+index 81be9ad9..d5785ae1 100644
+--- a/crengine/src/lvstsheet.cpp
++++ b/crengine/src/lvstsheet.cpp
+@@ -4038,6 +4038,7 @@ bool LVCssDeclaration::parse( const char * &decl, bool higher_importance, lxmlDo
+                         else if ( substr_icompare("footnote", decl) )               hints |= CSS_CR_HINT_FOOTNOTE;
+                         else if ( substr_icompare("footnote-ignore", decl) )        hints |= CSS_CR_HINT_FOOTNOTE_IGNORE;
+                         else if ( substr_icompare("no-cap-image-size", decl) )      hints |= CSS_CR_HINT_NO_CAP_IMAGE_SIZE;
++                        else if ( substr_icompare("no-justify", decl) )             hints |= CSS_CR_HINT_NO_JUSTIFY;
+                         else if ( substr_icompare("no-presentational", decl) ) {
+                             // "-cr-hint: no-presentational" can be explicitely set on a node so any presentational-hint
+                             // later selector is not matching, to avoid (some) presentational hints. For this to be
