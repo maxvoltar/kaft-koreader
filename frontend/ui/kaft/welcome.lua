@@ -28,16 +28,16 @@ local function gestures()
     local warmth = light and Device:hasNaturalLight()
     local list = {
         { text = _("Swipe down from the top"),
-            desc = warmth and _("Shows light and warmth controls and more.")
-                or light and _("Shows light controls and more.") or _("Shows sleep, inverted colors and more.") },
+            desc = warmth and _("Light and warmth controls and more.")
+                or light and _("Light controls and more.") or _("Shows sleep, inverted colors and more.") },
         { text = _("Swipe up from the bottom"), desc = _("Go back to the home screen.") },
         { text = _("Hold a book, file or word"), desc = _("Shows more options.") },
     }
     if SideSwipe.enabled() then
         table.insert(list, warmth and { text = _("Swipe up or down on the sides"),
-                desc = _("Left for brightness, right for warmth. Works while reading and on the home screen.") }
+                desc = _("Left for brightness, right for warmth. In books and on the home screen.") }
             or { text = _("Swipe up or down on the left"),
-                desc = _("Changes the brightness. Works while reading and on the home screen.") })
+                desc = _("Changes the brightness. In books and on the home screen.") })
     end
     table.insert(list, { desc = _("Opens the reading menu, can be customized."),
         text = TapTargets.current().id == "menu_top" and _("Tap the top of a page") or _("Tap the middle of a page") })
