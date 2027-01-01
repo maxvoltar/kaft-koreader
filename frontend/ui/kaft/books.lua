@@ -192,6 +192,16 @@ function Books.info(file, full)
     return book
 end
 
+--- The ISBN out of what a book says about itself: one identifier per line, "ISBN:978..." or only the number.
+function Books.isbn(identifiers)
+    for line in (identifiers or ""):gmatch("[^\n]+") do
+        local digits = line:gsub("^.*:", ""):gsub("[%s-]", "")
+        if digits:match("^97[89]%d%d%d%d%d%d%d%d%d%d$") or line:lower():find("isbn") and digits:match("^%d%d%d%d%d%d%d%d%d[%dXx]$") then
+            return digits
+        end
+    end
+end
+
 -- Reads the titles of every book the cover cache knows in one query, instead of one query per book.
 local function readAllInfos(files)
     local missing = false

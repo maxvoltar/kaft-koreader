@@ -20,9 +20,12 @@ local MATCHING = { { _("File contents"), 0 }, { _("File name"), 1 } } -- KOReade
 
 -- The servers offered by name; any other address is Custom. More can be added here.
 -- book_changes: takes finished marks and star ratings, the way CrossPoint Sync does.
+-- old: an earlier address that keeps working. pair: signs in with a code for the phone (ui/kaft/pair); its usernames
+-- are random, so the account has a name of its own.
 local SERVERS = {
     { "KOReader", nil }, -- the plugin's default
     { "CrossPoint Sync", "https://sync.crosspointreader.com", book_changes = true },
+    { "NextBook", "https://sync.getnextbook.com", old = "https://sync.nextbook.ai", book_changes = true, pair = true },
 }
 
 -- A server's name, or the address of one that has none, and its place in SERVERS.
@@ -30,7 +33,7 @@ local function serverName(url)
     local address = url and url:gsub("/+$", "")
     if address and address:match("^https://sync%.koreader%.rocks") then address = nil end
     for i, server in ipairs(SERVERS) do
-        if server[2] == address then return server[1], i end
+        if server[2] == address or address and server.old == address then return server[1], i end
     end
     return (address:gsub("^%a+://", ""))
 end
@@ -38,6 +41,16 @@ end
 function Sync.takesBookChanges(url)
     local _, i = serverName(url)
     return i ~= nil and SERVERS[i].book_changes == true
+end
+
+local function pairsWithPhone(settings)
+    local _, i = serverName(settings.custom_server)
+    return i ~= nil and SERVERS[i].pair == true
+end
+
+-- Who is signed in, as the server's own app shows it if it gave a name.
+local function accountName(settings)
+    return settings.kaft_account or settings.username
 end
 
 local function ask(page, title, input, done, secret)
@@ -91,7 +104,7 @@ function Sync.level(plugin)
     local username, password = settings.username or "", ""
     local function signedIn(page)
         return {
-            { text = serverName(settings.custom_server), value = username, disabled = true },
+            { text = serverName(settings.custom_server), value = accountName(settings), disabled = true },
             { text = _("Sync on sleep"), toggle = settings.kaft_sync_on_sleep and true or false, tap = function()
                 settings.kaft_sync_on_sleep = not settings.kaft_sync_on_sleep
                 if plugin.ui.document then plugin:registerEvents() end
@@ -101,6 +114,9 @@ function Sync.level(plugin)
             { text = _("Advanced"), tap = function() page:push(advanced(plugin)) end },
             { text = _("Sign out"), tap = function()
                 local auto_sync = settings.auto_sync
+                if pairsWithPhone(settings) then
+                    settings.username, username = nil, "" -- a random one, of no use to type again
+                end
                 plugin:logout()
                 settings.auto_sync = auto_sync -- KOReader turns it on here
                 password = ""
@@ -121,10 +137,21 @@ function Sync.level(plugin)
                 end)
             end
         end
+        local server = { text = _("Server"), value = (serverName(settings.custom_server)),
+            tap = function() page:push(serverChoices(page, plugin)) end }
+        if pairsWithPhone(settings) then
+            -- Its usernames and passwords come from its phone app, so scanning a code is always less work.
+            return { server, { text = _("Pair with NextBook"), tap = function()
+                require("ui/kaft/pair").show{
+                    server = settings.custom_server:gsub("/+$", ""),
+                    on_connected = function(...) plugin:signInPaired(...) end,
+                    on_close = function() page:refresh() end,
+                }
+            end } }
+        end
         local incomplete = username == "" or password == ""
         return {
-            { text = _("Server"), value = (serverName(settings.custom_server)),
-                tap = function() page:push(serverChoices(page, plugin)) end },
+            server,
             { text = _("Username"), value = username ~= "" and username or _("Not set"),
                 tap = function() ask(page, _("Username"), username, function(text) username = text end) end },
             { text = _("Password"), value = password ~= "" and "••••••" or _("Not set"),
@@ -140,7 +167,7 @@ end
 
 function Sync.row(page, plugin)
     if not plugin then return end
-    return { text = _("Progress sync"), value = plugin:isSignedIn() and plugin.settings.username or nil,
+    return { text = _("Progress sync"), value = plugin:isSignedIn() and accountName(plugin.settings) or nil,
         tap = function() page:push(Sync.level(plugin)) end }
 end
 

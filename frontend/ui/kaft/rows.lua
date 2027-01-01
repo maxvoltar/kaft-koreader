@@ -159,6 +159,9 @@ function Rows.keypad(panel, bb, y, w, s)
     local border, cy = px(2), fy + math.floor(px(48) / 2)
     Kit.plate(bb, fx, fy, fw, fh, 8, Kit.INK)
     Kit.plate(bb, fx + border, fy + border, fw - 2 * border, fh - 2 * border, 6, Kit.PAPER)
+    if s.note then -- a line above the field
+        Kit.text(bb, s.note, w / 2, fy - px(32 + 10), { style = "value", align = "center", w = w - px(2 * PAD) })
+    end
     local caret_h = px(28)
     local tx = fx + border + px(12)
     tx = tx + Kit.text(bb, s.digits, tx, cy, { style = "key" })

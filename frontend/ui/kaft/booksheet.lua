@@ -21,16 +21,6 @@ local _ = require("gettext")
 
 local BookSheet = {}
 
--- The ISBN out of what a book says about itself: one identifier per line, "ISBN:978..." or only the number.
-local function isbnIn(identifiers)
-    for line in (identifiers or ""):gmatch("[^\n]+") do
-        local digits = line:gsub("^.*:", ""):gsub("[%s-]", "")
-        if digits:match("^97[89]%d%d%d%d%d%d%d%d%d%d$") or line:lower():find("isbn") and digits:match("^%d%d%d%d%d%d%d%d%d[%dXx]$") then
-            return digits
-        end
-    end
-end
-
 -- What only the book itself knows: its ISBN and its chapters. A book the engine has to lay out before it knows
 -- the chapters gives them only when asked for (`chapters`), because that can take a while.
 local function readBook(file, chapters)
@@ -42,7 +32,7 @@ local function readBook(file, chapters)
     local ok, err = pcall(function()
         local loaded = not doc.loadDocument or doc:loadDocument(chapters and true or false)
         if not loaded then return end
-        found.isbn = isbnIn(doc:getProps().identifiers)
+        found.isbn = Books.isbn(doc:getProps().identifiers)
         if chapters and doc.render then doc:render() end
         if chapters or not doc.render then found.chapters = doc:getToc() or {} end
     end)

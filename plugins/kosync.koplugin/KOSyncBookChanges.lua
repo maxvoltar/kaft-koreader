@@ -31,7 +31,7 @@ function BookChanges:save(account, books)
 end
 
 --- change: { finished = true or false } or { rating = 0.5 to 5, or false without one }.
--- metadata: title and authors, or nil.
+-- metadata: title, authors and isbn if known, or nil.
 function BookChanges:note(account, document, metadata, change)
     local books = self:load(account)
     local book
@@ -43,7 +43,7 @@ function BookChanges:note(account, document, metadata, change)
         table.insert(books, book)
         if #books > MAX_BOOKS then table.remove(books, 1) end
     end
-    if metadata then book.title, book.authors = metadata.title, metadata.authors end
+    if metadata then book.title, book.authors, book.isbn = metadata.title, metadata.authors, metadata.isbn end
     for key, value in pairs(change) do book[key] = value end
     self:save(account, books)
 end
@@ -73,7 +73,7 @@ function BookChanges:send(client, credentials, account, with_details)
         if book.title and with_details then
             -- First, so that a book the server has never seen can be matched.
             table.insert(requests, { "update_documents",
-                { items = {{ document = book.document, title = book.title, authors = book.authors }} } })
+                { items = {{ document = book.document, title = book.title, authors = book.authors, isbn = book.isbn }} } })
         end
         if book.finished ~= nil then
             -- null: the server goes back to telling the status from the place in the book.

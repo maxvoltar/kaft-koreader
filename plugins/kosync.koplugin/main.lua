@@ -609,8 +609,19 @@ function KOSync:doLogin(username, password, menu)
     Device:setIgnoreInput(false)
 end
 
+-- Kaft: NextBook has given this reader a username and password of its own (ui/kaft/pair). account: its owner's name there.
+function KOSync:signInPaired(username, password, account)
+    self.settings.username = username
+    self.settings.userkey = md5(password)
+    self.settings.kaft_account = account ~= "" and account or nil
+    self.settings.send_metadata = true -- NextBook finds a book by its title, author and ISBN
+    self.updated = true
+    self:onFlushSettings() -- the password is given only once
+end
+
 function KOSync:logout(menu)
     self.settings.userkey = nil
+    self.settings.kaft_account = nil -- Kaft
     self.settings.auto_sync = true
     -- Clear any queued progress for the old account
     local KOSyncQueue = require("KOSyncQueue")
@@ -672,6 +683,7 @@ function KOSync:getMetadata()
         filename = self:getFileName(),
         title = props.display_title,
         authors = props.authors,
+        isbn = require("ui/kaft/books").isbn(self.ui.document:getProps().identifiers), -- Kaft
     }
 end
 
@@ -1110,9 +1122,8 @@ function KOSync:onBookChanged(file, change)
     if not document then return end
     local metadata
     if self.settings.send_metadata then
-        local props = open and self.ui.doc_props
-        local info = not props and require("ui/kaft/books").info(file)
-        metadata = props and { title = props.display_title, authors = props.authors }
+        local info = not open and require("ui/kaft/books").info(file)
+        metadata = open and self:getMetadata()
             or { title = info.title, authors = info.author }
     end
     require("KOSyncBookChanges"):note(account, document, metadata, change)
