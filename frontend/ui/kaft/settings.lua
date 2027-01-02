@@ -60,7 +60,7 @@ local function scaleRow(page)
     end
     return Options.choice(page, _("Scale"), options, now, function(size)
         if size == now then return end
-        G_reader_settings:saveSetting("kaft_scale", size)
+        Scale.set(size)
         UIManager:askForRestart(T(_("Scale changes to %1 after a restart."), size))
     end)
 end
