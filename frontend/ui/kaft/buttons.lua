@@ -1,7 +1,8 @@
 --[[--
 What the reader's own buttons do: a press, a double press and a hold, for each button.
 
-The actions work on the page of a book. In lists and menus every button keeps its usual job.
+The actions work on the page of a book. In lists and menus every button keeps its usual job, except
+one that puts the reader to sleep: that works everywhere.
 `filter` sees each key before KOReader does; a key without choices passes through untouched.
 ]]
 
@@ -21,6 +22,7 @@ local function send(name, arg)
 end
 
 -- page: the key that turns the page, so that holding it keeps turning pages.
+-- everywhere: also works outside a book. It waits until the button is let go, or that would wake the reader.
 local ACTIONS = {
     { id = "none", text = _("Not set"), run = function() end },
     { id = "next_page", text = _("Next page"), run = send("GotoViewRel", 1), page = "LPgFwd" },
@@ -33,6 +35,8 @@ local ACTIONS = {
     { id = "frontlight", text = _("Toggle frontlight"), run = send("ToggleFrontlight"),
         hidden = not Device:hasFrontlight() },
     { id = "refresh", text = _("Refresh screen"), run = send("FullRefresh") },
+    { id = "sleep", text = _("Sleep"), run = function() Device:suspend() end, everywhere = true,
+        hidden = not Device:isPocketBook() }, -- the others have a power button for it
 }
 local BY_ID = {}
 for _i, action in ipairs(ACTIONS) do BY_ID[action.id] = action end
@@ -189,7 +193,7 @@ end
 local function run(id)
     UIManager:nextTick(function()
         local ui = reader()
-        if ui and topWidget() == ui then BY_ID[id].run(ui) end
+        if BY_ID[id].everywhere or ui and topWidget() == ui then BY_ID[id].run(ui) end
     end)
 end
 
@@ -233,16 +237,21 @@ local function onPress(key)
         return
     end
     local saved = Buttons.saved(key)
-    if not saved or widget ~= reader() then return key end
+    if not saved then return key end
+    local in_book = widget == reader()
+    local everywhere = BY_ID[Buttons.get(key, "press")].everywhere
+    if not in_book and not everywhere then return key end
 
     local state = {}
     down[key] = state
+    if not in_book then return end
     if once then
         state.done = true
         run(Buttons.get(key, "double"))
         return
     end
     if not saved.double and not saved.hold then
+        if everywhere then return end
         local id = Buttons.get(key, "press")
         state.done, state.as = true, BY_ID[id].page
         if not state.as then run(id) end

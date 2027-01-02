@@ -212,7 +212,7 @@ function PocketBook:init()
             local ui = require("ui/uimanager")
             if ev.code == C.EVT_HIDE or ev.code == C.EVT_BACKGROUND then
                 ui:flushSettings()
-                self.in_background, self.sleep_asked = true, false -- Kaft
+                self.in_background = true -- Kaft
                 if not quasiSuspended then
                     quasiSuspended = true
                     return "Suspend"
@@ -358,19 +358,7 @@ end
 
 --- Kaft: asks the PocketBook to lock itself, as its own lock icon does. It tells us by sending us to the background.
 function PocketBook:suspend()
-    self.sleep_asked = true
     logger.info("Kaft sleep: asking the PocketBook, answer", inkview.SendGlobalRequest(C.REQ_KEYLOCK))
-    UIManager:scheduleIn(2, function()
-        if not self.sleep_asked then return end
-        -- No answer: hand the same request (149, 65) to the app that locks the screen.
-        logger.info("Kaft sleep: still awake, asking taskmgr.app")
-        os.execute([[for d in /proc/[0-9]*; do if read -r name <"$d/comm" && [ "$name" = taskmgr.app ]; then ]]
-            .. [[/ebrmain/bin/iv2sh SendEventTo "${d#/proc/}" 149 65; fi; done >/dev/null 2>&1 &]])
-        UIManager:scheduleIn(3, function()
-            logger.info("Kaft sleep:", self.sleep_asked and "still awake" or "asleep")
-            self.sleep_asked = false
-        end)
-    end)
 end
 
 function PocketBook:reboot()
@@ -498,12 +486,14 @@ function PocketBook:setEventHandlers(uimgr)
     UIManager.event_handlers.Resume = function()
         self.powerd:afterResume()
         require("ui/kaft/lockscreen").changed() -- Kaft
+        require("ui/kaft/idlesleep").restart()
     end
     UIManager.event_handlers.Exit = function()
         local Event = require("ui/event")
         UIManager:broadcastEvent(Event:new("Close"))
         UIManager:quit(0)
     end
+    require("ui/kaft/idlesleep").start(inkview) -- Kaft
 end
 
 local function getBrowser()

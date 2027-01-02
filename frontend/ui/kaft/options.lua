@@ -70,6 +70,15 @@ function Options.sleepScreenRow(page)
         tap = function() page:push(Options.sleepScreen()) end }
 end
 
+--- For a PocketBook. The other readers have this row from KOReader's Auto power save.
+function Options.sleepTimeRow(page)
+    local IdleSleep = require("ui/kaft/idlesleep")
+    local options = {}
+    for i, minutes in ipairs({ 1, 2, 5, 10, 15, 20, 30 }) do options[i] = { T(_("%1 min"), minutes), minutes * 60 } end
+    table.insert(options, { _("Never"), IdleSleep.NEVER })
+    return choice(page, _("Time to sleep"), options, IdleSleep.get(), IdleSleep.set)
+end
+
 --- One page: what to show, with the options of the chosen one below it.
 function Options.sleepScreen()
     return { title = _("Sleep screen"), rows = function(page)

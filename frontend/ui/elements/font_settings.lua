@@ -20,7 +20,7 @@ local function getDir(isUser)
         return isUser and home .. "/fonts;" .. home .. "/koreader/fonts"
                        or "/system/fonts"
     elseif Device:isPocketBook() then
-        return isUser and "/mnt/ext1/system/fonts"
+        return isUser and "/mnt/ext1/system/fonts;/mnt/ext1/fonts"
                        or "/ebrmain/adobefonts;/ebrmain/fonts"
     elseif Device:isRemarkable() then
         return isUser and LINUX_FONT_PATH
