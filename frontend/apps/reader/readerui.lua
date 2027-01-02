@@ -524,6 +524,7 @@ function ReaderUI:init()
         v()
     end
     self.postReaderReadyCallback = nil
+    require("ui/kaft/lockscreen").changed() -- Kaft
     self.reloading = nil
     self.opening_message = nil
     if self.after_open_callback then

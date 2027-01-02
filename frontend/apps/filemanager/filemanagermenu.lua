@@ -1150,7 +1150,8 @@ function FileManagerMenu:onSwipeShowMenu(ges)
 end
 
 function FileManagerMenu:onKeyPressShowMenu(_, key_ev)
-    return self:onShowMenu()
+    require("ui/kaft/controlpanel").show() -- Kaft: KOReader's own menu is out of reach
+    return true
 end
 
 function FileManagerMenu:onSetDimensions(dimen)

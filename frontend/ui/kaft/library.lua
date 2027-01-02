@@ -415,6 +415,7 @@ function Library.show(fm)
     -- REAGL readers clean the screen without a flash, as the Kindle's own home screen does.
     UIManager:show(Library.instance, Device.isREAGL and Device:isREAGL() and "partial" or "full")
     require("ui/kaft/welcome").showOnce()
+    require("ui/kaft/lockscreen").changed()
 end
 
 function Library:onCloseWidget()

@@ -73,11 +73,20 @@ local function deviceButtons()
         keys = { "Home" }
     elseif Device:isBookeen() then
         keys = { "LPgBack", "LPgFwd", "Home" }
+    elseif Device:isPocketBook() then
+        keys = { "Home", "LPgBack", "LPgFwd", "Menu" }
     else
         keys = { "LPgBack", "LPgFwd" }
     end
     if #keys > 0 and ownsPower() then table.insert(keys, "Power") end
     return keys
+end
+
+-- Presses that never reach Kaft. On a PocketBook the Menu button is also the power button, and holding
+-- Home opens the list of running apps.
+local function taken(key, gesture)
+    if not Device:isPocketBook() then return false end
+    return key == "Menu" and gesture ~= "press" or key == "Home" and gesture == "hold"
 end
 
 local device_buttons
@@ -279,7 +288,7 @@ local function buttonLevel(key)
             local text, id = gesture[1], gesture[2]
             if not PRESS[key] and id ~= "double" then
                 table.insert(rows, { text = text, value = id == "press" and _("Sleep") or _("Power off"), mark = "lock" })
-            else
+            elseif not taken(key, id) then
                 table.insert(rows, Options.choice(page, text, Buttons.options(), Buttons.get(key, id),
                     function(action) Buttons.set(key, id, action) end))
             end

@@ -71,10 +71,11 @@ function ControlPanel:draw(bb)
     local powerd = Device:getPowerDevice()
     local rows = (Device:hasFrontlight() and 1 or 0) + (Device:hasNaturalLight() and 1 or 0)
     local tiles = {}
-    if Device:canSuspend() then
+    if Device:canSuspend() or Device:isPocketBook() then
         table.insert(tiles, { icon = "sleep", text = _("Sleep device"), tap = function()
             self:close()
-            UIManager:nextTick(function() UIManager:suspend() end)
+            -- A PocketBook is asked to sleep; UIManager only handles what comes after it did.
+            UIManager:nextTick(function() (Device:isPocketBook() and Device or UIManager):suspend() end)
         end })
     end
     table.insert(tiles, { icon = "inverted", text = _("Invert colors"), on = Screen.night_mode, tap = function()
@@ -163,6 +164,10 @@ function ControlPanel:dismiss()
 end
 
 function ControlPanel:back() self:dismiss() end
+function ControlPanel:onKaftMenu()
+    self:dismiss()
+    return true
+end
 function ControlPanel:onOutside() self:dismiss() end
 
 function ControlPanel:onSwiped(direction)

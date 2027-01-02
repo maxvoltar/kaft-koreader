@@ -61,6 +61,10 @@ function ReaderMenu:back()
 end
 
 function ReaderMenu:onOutside() self:close() end
+function ReaderMenu:onKaftMenu()
+    self:close()
+    return true
+end
 
 function ReaderMenu:onSwiped(direction)
     local view = self.stack[#self.stack]

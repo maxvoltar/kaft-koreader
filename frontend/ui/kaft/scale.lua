@@ -36,8 +36,18 @@ function Scale.fromDPI(screen)
     G_reader_settings:delSetting("screen_dpi")
 end
 
+-- Sizes follow the width of the screen in pixels, so they come out smaller on a small screen.
+-- M is made for 7 inch. A 6 inch PocketBook starts with L, which is about as big there.
+local function defaultFor(device)
+    local screen = device.screen
+    local inches = math.min(screen:getWidth(), screen:getHeight()) / (device.display_dpi or 300)
+    return device:isPocketBook() and inches < 4 and "L" or "M"
+end
+
 --- Called once at startup: a new size needs a restart, as sizes are kept in many places.
-function Scale.apply(screen)
+function Scale.apply(device)
+    local screen = device.screen
+    Scale.DEFAULT = defaultFor(device)
     Scale.fromDPI(screen)
     local factor = factorOf(Scale.current())
     screen.scaleForBook = screen.scaleBySize

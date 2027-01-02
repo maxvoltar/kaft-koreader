@@ -344,7 +344,7 @@ function Device:init()
     end
 
     -- Kaft: the Scale setting sizes the interface, instead of a screen DPI
-    require("ui/kaft/scale").apply(self.screen)
+    require("ui/kaft/scale").apply(self)
 
     -- Night mode
     self.orig_hw_nightmode = self.screen:getHWNightmode()

@@ -40,6 +40,7 @@ function Panel:init()
         self.key_events.KaftBack = { { Device.input.group.Back } }
         self.key_events.KaftNext = { { Device.input.group.PgFwd } }
         self.key_events.KaftPrev = { { Device.input.group.PgBack } }
+        self.key_events.KaftMenu = { { "Menu" } }
     end
     self:measure()
     self:setup()
@@ -141,6 +142,12 @@ function Panel:onKaftBack() self:back() return true end
 function Panel:onKaftNext() self:onSwiped("north", 0, { x = 0, y = 0 }) return true end
 function Panel:onKaftPrev() self:onSwiped("south", 0, { x = 0, y = 0 }) return true end
 function Panel:back() self:close() end
+
+-- The Menu button opens the control panel, as the swipe from the top edge does. In a book it opens the reader menu.
+function Panel:onKaftMenu()
+    require("ui/kaft/controlpanel").show()
+    return true
+end
 
 -- The Home button goes home from every screen, as the swipe from the bottom edge does.
 function Panel:onHome()

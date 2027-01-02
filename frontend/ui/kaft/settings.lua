@@ -134,7 +134,7 @@ local function displayRows(page, fm)
                 and _("Kaft couldn’t tell whether this Kindle shows ads, so the Kindle decides what you see while it sleeps.")
                 or _("Your Kindle shows ads while it sleeps. Remove the ads from your Kindle to choose a book cover here.") }
         end })
-    elseif Device:supportsScreensaver() then
+    elseif Device:supportsScreensaver() or Device:isPocketBook() then
         table.insert(rows, Options.sleepScreenRow(page))
     end
     append(rows, Menus.rows(page, Menus.pick(fm.menu.tab_item_table, { "autosuspend" })))
