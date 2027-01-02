@@ -3,7 +3,7 @@
 # Everything here only draws. A screen that fails must never stop an update or a start, so drawing happens
 # in subshells, nothing returns a status that matters, and installing doesn't wait for a screen.
 #
-# Needs KOREADER_DIR.
+# Needs KOREADER_DIR. With KS_SHARED, every fbink draws in the same screen buffer, also on sunxi.
 # An update replaces the files in KOREADER_DIR, so the screens work with copies.
 
 # Copy what drawing needs to $1, a folder in memory where programs can run. $2 is the fbink to use.
@@ -67,8 +67,8 @@ ks_measure() {
     fi
     KS_UNIT="${viewWidth}"
     [ "${viewHeight}" -lt "${viewWidth}" ] && KS_UNIT="${viewHeight}"
-    if [ "${isSunxi}" = "1" ]; then
-        # Every fbink has its own screen buffer there, so each part has to show itself.
+    if [ "${isSunxi}" = "1" ] && [ -z "${KS_SHARED}" ]; then
+        # On a Kobo every fbink has its own screen buffer then, so each part has to show itself.
         KS_BATCH=""
         KS_WAVEFORM="-W REAGL"
     else

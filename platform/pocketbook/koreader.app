@@ -46,24 +46,30 @@ fi
 # we're first, so publish our instance
 echo $$ >/tmp/koreader.pid
 
+# Kaft: the screens while installing and starting. Without them everything else still has to work.
+if [ -f "${KOREADER_DIR}/resources/kaft/start/screens.sh" ]; then
+    # shellcheck source=/dev/null
+    . "${KOREADER_DIR}/resources/kaft/start/screens.sh"
+else
+    KS_PROGRESS="/dev/null"
+    ks_setup() { :; }
+    ks_installing() { :; }
+    ks_installed() { :; }
+    ks_start() { :; }
+    ks_crashed() { :; }
+fi
+# shellcheck disable=SC2034
+KS_SHARED="yes"
+ks_setup /tmp/kaft-start "${KOREADER_DIR}/fbink"
+
 # update to new version from OTA directory
 ko_update_check() {
     NEWUPDATE="${KOREADER_DIR}/ota/update.tar.xz"
     if [ -f "${NEWUPDATE}" ]; then
-        # Clear screen to delete UI leftovers
-        "${KOREADER_DIR}/fbink" --cls
-        "${KOREADER_DIR}/fbink" -q -y -7 -pmh "Updating Kaft"
+        ks_installing
         # Keep a copy of the old manifest for cleaning leftovers later.
         : >/tmp/package.index.old # stays empty on a first install
         [ -f "${KOREADER_DIR}/ota/package.index" ] && sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.old
-        # Setup the FBInk daemon
-        export FBINK_NAMED_PIPE="/tmp/.koreader.fbink"
-        rm -f "${FBINK_NAMED_PIPE}"
-        FBINK_PID="$("${KOREADER_DIR}/fbink" --daemon 1 %KOREADER% -q -y -6 -P 0)"
-        # Open a handle to the fifo ourselves too: this prevent writes to the
-        # fifo from hanging if fbink crashed (even with no one reading, its
-        # buffer should still be big enough to never be full either).
-        exec 3<>"${FBINK_NAMED_PIPE}"
         # An update holds "koreader.app" and a folder "koreader". For "kaft", it is unpacked through a link
         # with that name instead, in memory: the storage can't hold links.
         unpack_to="${UNPACK_DIR}"
@@ -72,30 +78,20 @@ ko_update_check() {
             mkdir -p "${unpack_to}/applications"
             ln -sfn "${KOREADER_DIR}" "${unpack_to}/applications/koreader"
         fi
-        (cd "${unpack_to}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >&3)
+        (cd "${unpack_to}" && "${KOREADER_DIR}/unpack" -X "${NEWUPDATE}" >"${KS_PROGRESS}")
         fail=$?
         if [ "${fail}" -eq 0 ] && [ "${KAFT_APP}" != "koreader" ]; then
             cp -f "${unpack_to}/applications/koreader.app" "${UNPACK_DIR}/applications/${KAFT_APP}.app"
             fail=$?
         fi
-        kill -TERM "${FBINK_PID}"
         # Cleanup behind us...
         if [ "${fail}" -eq 0 ]; then
             # Cleanup leftovers from previous install.
             sed 's,^../,,' "${KOREADER_DIR}/ota/package.index" >/tmp/package.index.new
             (cd "${unpack_to}" && grep -xvFf /tmp/package.index.new /tmp/package.index.old | xargs -r rm -vf)
-            "${KOREADER_DIR}/fbink" -q -y -6 -pm "Update successful :)"
-            "${KOREADER_DIR}/fbink" -q -y -5 -pm "Kaft will start momentarily . . ."
-        else
-            # Uh oh...
-            "${KOREADER_DIR}/fbink" -q -y -6 -pmh "Update failed :("
-            "${KOREADER_DIR}/fbink" -q -y -5 -pm "Kaft may fail to function properly!"
         fi
+        ks_installed "${fail}"
         rm -f /tmp/package.index.old /tmp/package.index.new "${NEWUPDATE}" # always purge newupdate to prevent update loops
-        # Fifo cleanup: close our handle, and unlink the path too (in case fbink crashed).
-        exec 3>&-
-        rm -f "${FBINK_NAMED_PIPE}"
-        unset FBINK_NAMED_PIPE FBINK_PID
         # Ensure everything is flushed to disk before we restart. This *will* stall for a while on slow storage!
         sync
     fi
@@ -127,6 +123,11 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
     if [ "${RETURN_VALUE}" -eq ${KO_RC_RESTART} ]; then
         # Do an update check now, so we can actually update KOReader via the "Restart KOReader" menu entry ;).
         ko_update_check
+    fi
+
+    # When it crashes over and over, leave the reason on screen.
+    if [ "${CRASH_COUNT}" -le 1 ]; then
+        ks_start
     fi
 
     ./reader.lua "$@" >>crash.log 2>&1
@@ -161,33 +162,13 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
             ALWAYS_ABORT="false"
         fi
 
-        # Show a fancy bomb on screen
-        viewWidth=600
-        viewHeight=800
-        FONTH=16
-        eval "$("${KOREADER_DIR}/fbink" -e | tr ';' '\n' | grep -e viewWidth -e viewHeight -e FONTH | tr '\n' ';')"
-        # Compute margins & sizes relative to the screen's resolution, so we end up with a similar layout, no matter the device.
-        # Height @ ~56.7%, w/ a margin worth 1.5 lines
-        # shellcheck disable=SC2003
-        bombHeight="$(expr ${viewHeight} / 2 + ${viewHeight} / 15)"
-        # shellcheck disable=SC2003
-        bombMargin="$(expr ${FONTH} + ${FONTH} / 2)"
-        # With a little notice at the top of the screen, on a big gray screen of death ;).
-        "${KOREADER_DIR}/fbink" -q -b -c -B GRAY9 -m -y 1 "Don't Panic! (Crash n°${CRASH_COUNT} -> ${RETURN_VALUE})"
-        if [ "${CRASH_COUNT}" -eq 1 ]; then
-            # Warn that we're sleeping for a bit...
-            "${KOREADER_DIR}/fbink" -q -b -O -m -y 2 "Kaft will restart in 15 sec."
+        # Kaft: say so on screen, with the reason. The rest is in crash.log.
+        if [ "${ALWAYS_ABORT}" = "true" ] || [ "${CRASH_COUNT}" -ge 5 ]; then
+            ks_crashed "Crashed" crash.log "${RETURN_VALUE}"
+        else
+            ks_crashed "Crashed, starting" crash.log "${RETURN_VALUE}"
         fi
-        # U+1F4A3, the hard way, because we can't use \u or \U escape sequences...
-        # shellcheck disable=SC2039,SC3003
-        "${KOREADER_DIR}/fbink" -q -b -O -m -t regular=${KOREADER_DIR}/fonts/freefont/FreeSerif.ttf,px="${bombHeight}",top="${bombMargin}" -- $'\xf0\x9f\x92\xa3'
-        # And then print the tail end of the log on the bottom of the screen...
-        crashLog="$(tail -n 25 crash.log | sed -e 's/\t/    /g')"
-        # The idea for the margins being to leave enough room for an fbink -Z bar, small horizontal margins, and a font size based on what 6pt looked like @ 265dpi
-        # shellcheck disable=SC2003
-        "${KOREADER_DIR}/fbink" -q -b -O -t regular=${KOREADER_DIR}/fonts/droid/DroidSansMono.ttf,top="$(expr ${viewHeight} / 2 + ${FONTH} '*' 2 + ${FONTH} / 2)",left="$(expr ${viewWidth} / 60)",right="$(expr ${viewWidth} / 60)",px="$(expr ${viewHeight} / 64)" -- "${crashLog}"
-        # So far, we hadn't triggered an actual screen refresh, do that now, to make sure everything is bundled in a single flashing refresh.
-        ${KOREADER_DIR}/fbink -q -f -s
+
         # Cue a lemming's faceplant sound effect!
 
         {
