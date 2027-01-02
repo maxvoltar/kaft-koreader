@@ -137,7 +137,7 @@ local function displayRows(page, fm)
     elseif Device:supportsScreensaver() or Device:isPocketBook() then
         table.insert(rows, Options.sleepScreenRow(page))
     end
-    append(rows, Menus.rows(page, Menus.pick(fm.menu.tab_item_table, { "autosuspend" })))
+    append(rows, Menus.rows(page, Menus.pick(fm.menu.tab_item_table, { "autosuspend", "screen_timeout" })))
     if require("ui/kaft/idlesleep").supported() then table.insert(rows, Options.sleepTimeRow(page)) end
     if Device:hasEinkScreen() then table.insert(rows, Options.refreshRow(page)) end
     if Insets.supported() then

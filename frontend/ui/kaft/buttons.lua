@@ -35,8 +35,9 @@ local ACTIONS = {
     { id = "frontlight", text = _("Toggle frontlight"), run = send("ToggleFrontlight"),
         hidden = not Device:hasFrontlight() },
     { id = "refresh", text = _("Refresh screen"), run = send("FullRefresh") },
-    { id = "sleep", text = _("Sleep"), run = function() Device:suspend() end, everywhere = true,
-        hidden = not Device:isPocketBook() }, -- the others have a power button for it
+    -- A PocketBook is asked to sleep; UIManager only handles what comes after it did.
+    { id = "sleep", text = _("Sleep"), run = function() (Device:isPocketBook() and Device or UIManager):suspend() end,
+        everywhere = true, hidden = not (Device:canSuspend() or Device:isPocketBook()) },
 }
 local BY_ID = {}
 for _i, action in ipairs(ACTIONS) do BY_ID[action.id] = action end
@@ -140,19 +141,27 @@ function Buttons.saved(key)
     return all and all[key]
 end
 
+-- What a gesture does if nothing else is chosen. Some Bookeens have no button for the light: holding Home does it.
+local function usualAction(key, gesture)
+    if gesture == "press" and PRESS[key] then return PRESS[key] end
+    if gesture == "hold" and key == "Home" and Device:isBookeen() and Device:getDeviceGeneration() == 6 then
+        return "frontlight"
+    end
+    return "none"
+end
+
 --- The action for a gesture: "press", "double" or "hold".
 function Buttons.get(key, gesture)
     local saved = Buttons.saved(key)
     local id = saved and saved[gesture]
     if id and BY_ID[id] then return id end
-    return gesture == "press" and PRESS[key] or "none"
+    return usualAction(key, gesture)
 end
 
 function Buttons.set(key, gesture, id)
     local all = G_reader_settings:readSetting(KEY) or {}
     local saved = all[key] or {}
-    local usual = gesture == "press" and PRESS[key] or "none"
-    saved[gesture] = id ~= usual and id or nil
+    saved[gesture] = id ~= usualAction(key, gesture) and id or nil
     all[key] = next(saved) and saved or nil
     G_reader_settings:saveSetting(KEY, all)
 end
@@ -163,11 +172,12 @@ function Buttons.valueText(key, gesture)
     return BY_ID[Buttons.get(key, gesture)].text
 end
 
---- Every action as an option for a list: { { text, id }, ... }
-function Buttons.options()
+--- Every action for a button as an option for a list: { { text, id }, ... }
+function Buttons.options(key)
     local options = {}
     for _i, action in ipairs(ACTIONS) do
-        if not action.hidden then table.insert(options, { action.text, action.id }) end
+        -- A press of the power button already is Sleep.
+        if not action.hidden and (PRESS[key] or action.id ~= "sleep") then table.insert(options, { action.text, action.id }) end
     end
     return options
 end
@@ -250,7 +260,7 @@ local function onPress(key)
         run(Buttons.get(key, "double"))
         return
     end
-    if not saved.double and not saved.hold then
+    if not saved.double and Buttons.get(key, "hold") == "none" then
         if everywhere then return end
         local id = Buttons.get(key, "press")
         state.done, state.as = true, BY_ID[id].page
@@ -298,7 +308,7 @@ local function buttonLevel(key)
             if not PRESS[key] and id ~= "double" then
                 table.insert(rows, { text = text, value = id == "press" and _("Sleep") or _("Power off"), mark = "lock" })
             elseif not taken(key, id) then
-                table.insert(rows, Options.choice(page, text, Buttons.options(), Buttons.get(key, id),
+                table.insert(rows, Options.choice(page, text, Buttons.options(key), Buttons.get(key, id),
                     function(action) Buttons.set(key, id, action) end))
             end
         end

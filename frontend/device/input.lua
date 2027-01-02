@@ -820,7 +820,8 @@ function Input:handleKeyBoardEv(ev)
         return
     end
 
-    if self.event_map_adapter[keycode] then
+    -- Kaft: a button with choices of its own (Settings > Controls > Button mapping) follows those instead.
+    if self.event_map_adapter[keycode] and not require("ui/kaft/buttons").saved(keycode) then
         return self.event_map_adapter[keycode](ev)
     end
 

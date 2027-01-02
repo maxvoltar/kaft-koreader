@@ -64,54 +64,63 @@ function TimeoutHelper:getTimeoutMenuTable()
                 text = _("Use system settings"),
                 enabled_func = function() return canModifyTimeout(system) end,
                 checked_func = function() return timeoutEquals(system) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(system) end
             },
             {
                 text = humanReadableTimeout(timeout_custom1),
                 enabled_func = function() return canModifyTimeout(timeout_custom1) end,
                 checked_func = function() return timeoutEquals(timeout_custom1) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom1) end
             },
             {
                 text = humanReadableTimeout(timeout_custom2),
                 enabled_func = function() return canModifyTimeout(timeout_custom2) end,
                 checked_func = function() return timeoutEquals(timeout_custom2) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom2) end
             },
             {
                 text = humanReadableTimeout(timeout_custom3),
                 enabled_func = function() return canModifyTimeout(timeout_custom3) end,
                 checked_func = function() return timeoutEquals(timeout_custom3) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom3) end
             },
             {
                 text = humanReadableTimeout(timeout_custom4),
                 enabled_func = function() return canModifyTimeout(timeout_custom4) end,
                 checked_func = function() return timeoutEquals(timeout_custom4) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom4) end
             },
             {
                 text = humanReadableTimeout(timeout_custom5),
                 enabled_func = function() return canModifyTimeout(timeout_custom5) end,
                 checked_func = function() return timeoutEquals(timeout_custom5) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom5) end
             },
             {
                 text = humanReadableTimeout(timeout_custom6),
                 enabled_func = function() return canModifyTimeout(timeout_custom6) end,
                 checked_func = function() return timeoutEquals(timeout_custom6) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom6) end
             },
             {
                 text = humanReadableTimeout(timeout_custom7),
                 enabled_func = function() return canModifyTimeout(timeout_custom7) end,
                 checked_func = function() return timeoutEquals(timeout_custom7) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(timeout_custom7) end
             },
             {
                 text = _("Keep screen on"),
                 enabled_func = function() return canModifyTimeout(screenOn) end,
                 checked_func = function() return timeoutEquals(screenOn) end,
+                radio = true,
                 callback = function() saveAndApplyTimeout(screenOn) end
             },
         }
