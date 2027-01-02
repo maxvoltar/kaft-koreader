@@ -20,10 +20,11 @@ KOREADER_DIR="${UNPACK_DIR}/applications/${KAFT_APP}"
 # Relocalize ourselves to /tmp: this is used by KOReader to detect if the
 # original script has changed after an update (requiring a complete restart
 # from the parent launcher).
+# Kaft: everything in /tmp carries our name, so KOReader can run next to us.
 if [ "$(dirname "${0}")" != '/tmp' ]; then
-    cp -pf "${0}" '/tmp/koreader.app'
-    chmod 777 '/tmp/koreader.app'
-    exec '/tmp/koreader.app' "$@"
+    cp -pf "${0}" "/tmp/${KAFT_APP}.app"
+    chmod 777 "/tmp/${KAFT_APP}.app"
+    exec "/tmp/${KAFT_APP}.app" "$@"
 fi
 
 # load our own shared libraries if possible, solely because we don't control InkView, and we'd rather not it have load duplicate system libs...
@@ -31,10 +32,10 @@ fi
 export LD_LIBRARY_PATH="${KOREADER_DIR}/libs${LD_LIBRARY_PATH+:}${LD_LIBRARY_PATH}"
 
 # file through which we communicate instanced opens
-export KO_PATH_OPEN_BOOK="/tmp/.koreader.open"
+export KO_PATH_OPEN_BOOK="/tmp/.${KAFT_APP}.open"
 
 # check for and notify a running instance
-INSTANCE_PID=$(cat /tmp/koreader.pid 2>/dev/null)
+INSTANCE_PID=$(cat "/tmp/${KAFT_APP}.pid" 2>/dev/null)
 if [ "${INSTANCE_PID}" != "" ] && [ -e "/proc/${INSTANCE_PID}" ]; then
     echo "$@" >"${KO_PATH_OPEN_BOOK}"
     exec $(if [ -f "/usr/bin/iv2sh" ]; then echo /usr/bin/iv2sh; else echo /ebrmain/bin/iv2sh; fi) SetActiveTask "${INSTANCE_PID}" 0
@@ -44,7 +45,7 @@ fi
 /mnt/secure/su /bin/chmod 644 /dev/input/*
 
 # we're first, so publish our instance
-echo $$ >/tmp/koreader.pid
+echo $$ >"/tmp/${KAFT_APP}.pid"
 
 # Kaft: the screens while installing and starting. Without them everything else still has to work.
 if [ -f "${KOREADER_DIR}/resources/kaft/start/screens.sh" ]; then
@@ -97,6 +98,20 @@ ko_update_check() {
     fi
 }
 
+# Kaft: the PocketBook ends every app when it turns off, or when a computer takes over the storage. Sometimes at once
+# (SIGKILL), and that isn't a crash. But it also happens when memory runs out. So let go of the storage and see if it goes.
+ended_by_system() {
+    [ "${1}" -eq 137 ] || [ "${1}" -eq 143 ] || return 1
+    cd / || return 1
+    waited=0
+    while [ "${waited}" -lt 10 ]; do
+        sleep 1
+        [ -f "${KOREADER_DIR}/reader.lua" ] || return 0
+        waited=$((waited + 1))
+    done
+    ! cd "${KOREADER_DIR}"
+}
+
 # we're always starting from our working directory
 cd ${KOREADER_DIR} || exit
 
@@ -109,7 +124,7 @@ if [ -e crash.log ]; then
     mv -f crash.log.new crash.log
 fi
 
-export KO_EXIT_CODE="/tmp/.koreader.exit"
+export KO_EXIT_CODE="/tmp/.${KAFT_APP}.exit"
 CRASH_COUNT=0
 CRASH_TS=0
 CRASH_PREV_TS=0
@@ -131,11 +146,14 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
     fi
 
     ./reader.lua "$@" >>crash.log 2>&1
+    CHILD_STATUS=$?
 
     # Account for the fact a hard crash may have prevented the KO_EXIT_CODE file from being written to...
     if [ -f "${KO_EXIT_CODE}" ]; then
         RETURN_VALUE="$(cat ${KO_EXIT_CODE})"
         rm -f "${KO_EXIT_CODE}"
+    elif ended_by_system "${CHILD_STATUS}"; then
+        RETURN_VALUE=0
     else
         # If we couldn't find it, something went horribly wrong ;).
         RETURN_VALUE=42
@@ -173,7 +191,7 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
 
         {
             echo "!!!!"
-            echo "Uh oh, something went awry... (Crash n°${CRASH_COUNT}: $(date +'%x @ %X'))"
+            echo "Uh oh, something went awry... (Crash n°${CRASH_COUNT}: $(date +'%x @ %X'), ended with ${CHILD_STATUS})"
         } >>crash.log 2>&1
         if [ "${CRASH_COUNT}" -lt 5 ] && [ "${ALWAYS_ABORT}" = "false" ]; then
             echo "Attempting to restart KOReader . . ." >>crash.log 2>&1
@@ -207,10 +225,13 @@ while [ "${RETURN_VALUE}" -ne 0 ]; do
     fi
 done
 
-rm -f "/tmp/koreader.pid"
+rm -f "/tmp/${KAFT_APP}.pid"
 
-if pidof reader.lua >/dev/null 2>&1; then
-    killall -TERM reader.lua
-fi
+# Kaft: only what we started ourselves, as KOReader's process has the same name.
+for pid in $(pidof reader.lua 2>/dev/null); do
+    if [ "$(cd "/proc/${pid}/cwd" 2>/dev/null && pwd -P)" = "${KOREADER_DIR}" ]; then
+        kill -TERM "${pid}"
+    fi
+done
 
 exit "${RETURN_VALUE}"
