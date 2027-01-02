@@ -134,7 +134,8 @@ local function displayRows(page, fm)
                 and _("Kaft couldn’t tell whether this Kindle shows ads, so the Kindle decides what you see while it sleeps.")
                 or _("Your Kindle shows ads while it sleeps. Remove the ads from your Kindle to choose a book cover here.") }
         end })
-    elseif Device:supportsScreensaver() or Device:isPocketBook() then
+    elseif Device:supportsScreensaver() and Device:canSuspend() or Device:isPocketBook() then
+        -- Not on a reMarkable Paper Pro: its own software puts it to sleep, with its own screen.
         table.insert(rows, Options.sleepScreenRow(page))
     end
     append(rows, Menus.rows(page, Menus.pick(fm.menu.tab_item_table, { "autosuspend", "screen_timeout" })))

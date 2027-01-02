@@ -73,7 +73,7 @@ local function deviceButtons()
     elseif Device:isKobo() then
         keys = model:match("^Kobo_trilogy") and { "Home" } or { "RPgBack", "RPgFwd" }
     elseif Device:isRemarkable() then -- only the first one has more than a power button
-        keys = model == "reMarkable" and { "LPgBack", "Home", "RPgFwd" } or {}
+        keys = model:match("^reMarkable %a*%s?1") and { "LPgBack", "Home", "RPgFwd" } or {}
     elseif Device:isCervantes() then
         keys = { "Home" }
     elseif Device:isBookeen() then
