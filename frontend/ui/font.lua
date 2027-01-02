@@ -396,6 +396,12 @@ function Font:getFace(font, size, faceindex)
         end
         if not ok then
             logger.err("#! Font ", font, " (", realname, ") not supported: ", ftsize)
+            -- Kaft: the interface goes on in Allo when the chosen font can't be opened.
+            if ui_fonts[font] then
+                ok, ftsize, grow = pcall(VarFont.newFaceSize, UIFont.ALLO, weight, size)
+            end
+        end
+        if not ok then
             return nil
         end
         --- Freetype font face wrapper object
@@ -457,6 +463,7 @@ end
 -- @treturn ui.font.FontFaceObj face face to use for drawing
 -- @treturn bool bold adjusted bold properties
 function Font:getAdjustedFace(face, bold)
+    face = face or self:getFace("cfont") -- Kaft: a font that can't be opened is no reason to crash
     if face.is_real_bold then
         -- No adjustment needed: main real bold font will ensure
         -- fallback fonts use their associated bold font or

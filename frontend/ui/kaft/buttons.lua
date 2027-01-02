@@ -1,7 +1,8 @@
 --[[--
 What the reader's own buttons do: a press, a double press and a hold, for each button.
 
-The actions work on the page of a book. In lists and menus every button keeps its usual job.
+The actions work on the page of a book. In lists and menus every button keeps its usual job, except
+one that puts the reader to sleep: that works everywhere.
 `filter` sees each key before KOReader does; a key without choices passes through untouched.
 ]]
 
@@ -21,6 +22,7 @@ local function send(name, arg)
 end
 
 -- page: the key that turns the page, so that holding it keeps turning pages.
+-- everywhere: also works outside a book. It waits until the button is let go, or that would wake the reader.
 local ACTIONS = {
     { id = "none", text = _("Not set"), run = function() end },
     { id = "next_page", text = _("Next page"), run = send("GotoViewRel", 1), page = "LPgFwd" },
@@ -33,6 +35,9 @@ local ACTIONS = {
     { id = "frontlight", text = _("Toggle frontlight"), run = send("ToggleFrontlight"),
         hidden = not Device:hasFrontlight() },
     { id = "refresh", text = _("Refresh screen"), run = send("FullRefresh") },
+    -- A PocketBook is asked to sleep; UIManager only handles what comes after it did.
+    { id = "sleep", text = _("Sleep"), run = function() (Device:isPocketBook() and Device or UIManager):suspend() end,
+        everywhere = true, hidden = not (Device:canSuspend() or Device:isPocketBook()) },
 }
 local BY_ID = {}
 for _i, action in ipairs(ACTIONS) do BY_ID[action.id] = action end
@@ -68,16 +73,25 @@ local function deviceButtons()
     elseif Device:isKobo() then
         keys = model:match("^Kobo_trilogy") and { "Home" } or { "RPgBack", "RPgFwd" }
     elseif Device:isRemarkable() then -- only the first one has more than a power button
-        keys = model == "reMarkable" and { "LPgBack", "Home", "RPgFwd" } or {}
+        keys = model:match("^reMarkable %a*%s?1") and { "LPgBack", "Home", "RPgFwd" } or {}
     elseif Device:isCervantes() then
         keys = { "Home" }
     elseif Device:isBookeen() then
         keys = { "LPgBack", "LPgFwd", "Home" }
+    elseif Device:isPocketBook() then
+        keys = { "Home", "LPgBack", "LPgFwd", "Menu" }
     else
         keys = { "LPgBack", "LPgFwd" }
     end
     if #keys > 0 and ownsPower() then table.insert(keys, "Power") end
     return keys
+end
+
+-- Presses that never reach Kaft. On a PocketBook the Menu button is also the power button, and holding
+-- Home opens the list of running apps.
+local function taken(key, gesture)
+    if not Device:isPocketBook() then return false end
+    return key == "Menu" and gesture ~= "press" or key == "Home" and gesture == "hold"
 end
 
 local device_buttons
@@ -127,19 +141,27 @@ function Buttons.saved(key)
     return all and all[key]
 end
 
+-- What a gesture does if nothing else is chosen. Some Bookeens have no button for the light: holding Home does it.
+local function usualAction(key, gesture)
+    if gesture == "press" and PRESS[key] then return PRESS[key] end
+    if gesture == "hold" and key == "Home" and Device:isBookeen() and Device:getDeviceGeneration() == 6 then
+        return "frontlight"
+    end
+    return "none"
+end
+
 --- The action for a gesture: "press", "double" or "hold".
 function Buttons.get(key, gesture)
     local saved = Buttons.saved(key)
     local id = saved and saved[gesture]
     if id and BY_ID[id] then return id end
-    return gesture == "press" and PRESS[key] or "none"
+    return usualAction(key, gesture)
 end
 
 function Buttons.set(key, gesture, id)
     local all = G_reader_settings:readSetting(KEY) or {}
     local saved = all[key] or {}
-    local usual = gesture == "press" and PRESS[key] or "none"
-    saved[gesture] = id ~= usual and id or nil
+    saved[gesture] = id ~= usualAction(key, gesture) and id or nil
     all[key] = next(saved) and saved or nil
     G_reader_settings:saveSetting(KEY, all)
 end
@@ -150,11 +172,12 @@ function Buttons.valueText(key, gesture)
     return BY_ID[Buttons.get(key, gesture)].text
 end
 
---- Every action as an option for a list: { { text, id }, ... }
-function Buttons.options()
+--- Every action for a button as an option for a list: { { text, id }, ... }
+function Buttons.options(key)
     local options = {}
     for _i, action in ipairs(ACTIONS) do
-        if not action.hidden then table.insert(options, { action.text, action.id }) end
+        -- A press of the power button already is Sleep.
+        if not action.hidden and (PRESS[key] or action.id ~= "sleep") then table.insert(options, { action.text, action.id }) end
     end
     return options
 end
@@ -180,7 +203,7 @@ end
 local function run(id)
     UIManager:nextTick(function()
         local ui = reader()
-        if ui and topWidget() == ui then BY_ID[id].run(ui) end
+        if BY_ID[id].everywhere or ui and topWidget() == ui then BY_ID[id].run(ui) end
     end)
 end
 
@@ -224,16 +247,21 @@ local function onPress(key)
         return
     end
     local saved = Buttons.saved(key)
-    if not saved or widget ~= reader() then return key end
+    if not saved then return key end
+    local in_book = widget == reader()
+    local everywhere = BY_ID[Buttons.get(key, "press")].everywhere
+    if not in_book and not everywhere then return key end
 
     local state = {}
     down[key] = state
+    if not in_book then return end
     if once then
         state.done = true
         run(Buttons.get(key, "double"))
         return
     end
-    if not saved.double and not saved.hold then
+    if not saved.double and Buttons.get(key, "hold") == "none" then
+        if everywhere then return end
         local id = Buttons.get(key, "press")
         state.done, state.as = true, BY_ID[id].page
         if not state.as then run(id) end
@@ -279,8 +307,8 @@ local function buttonLevel(key)
             local text, id = gesture[1], gesture[2]
             if not PRESS[key] and id ~= "double" then
                 table.insert(rows, { text = text, value = id == "press" and _("Sleep") or _("Power off"), mark = "lock" })
-            else
-                table.insert(rows, Options.choice(page, text, Buttons.options(), Buttons.get(key, id),
+            elseif not taken(key, id) then
+                table.insert(rows, Options.choice(page, text, Buttons.options(key), Buttons.get(key, id),
                     function(action) Buttons.set(key, id, action) end))
             end
         end

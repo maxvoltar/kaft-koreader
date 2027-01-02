@@ -39,8 +39,13 @@ local function sleepTypes()
         table.insert(types, { _("Clock"), "clock", _("Uses a little more battery") })
     end
     table.insert(types, { _("Your own picture"), "document_cover" })
-    table.insert(types, { _("Leave the page as it is"), "disable" })
+    table.insert(types, { Device:isPocketBook() and _("Set by the PocketBook") or _("Leave the page as it is"), "disable" })
     return types
+end
+
+local function sleepScreenChanged(page)
+    page:refresh()
+    require("ui/kaft/lockscreen").changed()
 end
 
 local function choosePicture(page)
@@ -56,13 +61,22 @@ local function choosePicture(page)
             G_reader_settings:saveSetting("screensaver_document_cover", file)
             G_reader_settings:saveSetting("screensaver_type", "document_cover")
             G_reader_settings:makeFalse("screensaver_show_message")
-            page:refresh()
+            sleepScreenChanged(page)
         end }
 end
 
 function Options.sleepScreenRow(page)
     return { text = _("Sleep screen"), value = find(sleepTypes(), G_reader_settings:readSetting("screensaver_type")),
         tap = function() page:push(Options.sleepScreen()) end }
+end
+
+--- For a PocketBook. The other readers have this row from KOReader's Auto power save.
+function Options.sleepTimeRow(page)
+    local IdleSleep = require("ui/kaft/idlesleep")
+    local options = {}
+    for i, minutes in ipairs({ 1, 2, 5, 10, 15, 20, 30 }) do options[i] = { T(_("%1 min"), minutes), minutes * 60 } end
+    table.insert(options, { _("Never"), IdleSleep.NEVER })
+    return choice(page, _("Time to sleep"), options, IdleSleep.get(), IdleSleep.set)
 end
 
 --- One page: what to show, with the options of the chosen one below it.
@@ -80,7 +94,7 @@ function Options.sleepScreen()
             table.insert(rows, { kind = "segments", child = true, labels = labels, current = current, set = function(i)
                 if i == current then return end
                 set(options[i][2])
-                page:refresh()
+                sleepScreenChanged(page)
             end })
         end
         for _i, o in ipairs(sleepTypes()) do
@@ -89,7 +103,7 @@ function Options.sleepScreen()
                 if kind == "document_cover" and not picture then return choosePicture(page) end
                 G_reader_settings:saveSetting("screensaver_type", kind)
                 if kind ~= "disable" then G_reader_settings:makeFalse("screensaver_show_message") end
-                page:refresh()
+                sleepScreenChanged(page)
             end })
             if kind == now and kind == "cover" then
                 segments({ { _("Tiled"), "tiled" }, { _("Fill"), "fill" }, { _("Fit"), "fit" } },

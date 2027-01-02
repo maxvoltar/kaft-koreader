@@ -72,7 +72,7 @@ fi
 export STARDICT_DATA_DIR="data/dict"
 
 # export external font directory
-export EXT_FONT_DIR="/usr/lib/fonts"
+export EXT_FONT_DIR="/mnt/public/fonts;/usr/lib/fonts"
 
 # we keep at most 500k worth of crash log
 if [ -e crash.log ]; then
