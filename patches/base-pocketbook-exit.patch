@@ -1,0 +1,13 @@
+diff --git a/ffi/input_pocketbook.lua b/ffi/input_pocketbook.lua
+index 202c2da..0b54de4 100644
+--- a/ffi/input_pocketbook.lua
++++ b/ffi/input_pocketbook.lua
+@@ -311,6 +311,8 @@ local function translateEvent(t, par1, par2)
+         -- Handle those as MiscEvent as this makes it easy to return a string directly,
+         -- which can be used in uimanager.lua as an event_handler index.
+         genEmuEvent(C.EV_MSC, t, 0)
++        -- Kaft: InkView may end us as soon as this returns, so front saves now.
++        if t == C.EVT_EXIT and input.onExit then input.onExit() end
+     elseif t == C.EVT_ORIENTATION then
+         updateTimestamp()
+ 

@@ -107,6 +107,7 @@ function ControlPanel:draw(bb)
             min = 1, max = #steps, value = now, label = _("Brightness"), text = steps[now].percent .. "%",
             set = function(i)
                 if i == now then return end
+                now = i -- a drag keeps calling this one
                 powerd:setIntensity(steps[i].level)
                 self:changed()
             end,
@@ -120,6 +121,7 @@ function ControlPanel:draw(bb)
         local warmth = powerd:frontlightWarmth() or 0
         local function set(v)
             if v == warmth then return end
+            warmth = v
             powerd:setWarmth(v)
             self:changed()
         end

@@ -226,6 +226,7 @@ function PocketBook:init()
                     return "Resume"
                 end
             elseif ev.code == C.EVT_EXIT then
+                self.onExit() -- Kaft
                 -- Auto shutdown event from inkview framework,
                 -- gracefully close everything and let the framework shutdown the device.
                 return "Exit"
@@ -267,22 +268,37 @@ function PocketBook:init()
     else
         self.canSuspend = yes
     end
+    self.input.input.onExit = self.onExit -- Kaft
     self.powerd = require("device/pocketbook/powerd"):new{device = self}
     self:setAutoStandby(true)
     Generic.init(self)
 end
 
-function PocketBook:exit()
-    -- Exit code can be shoddy on some devices due to broken library dtors calling _exit(0) from os.exit(N)
+local function writeExitCode(code)
     local ko_exit = os.getenv("KO_EXIT_CODE")
     if ko_exit then
         local f = io.open(ko_exit, "w+")
         if f then
-            -- As returned by UIManager:run() in reader.lua
-            f:write(tostring(UIManager._exit_code))
+            f:write(tostring(code))
             f:close()
         end
     end
+end
+
+--- Kaft: the PocketBook asks us to stop, because it turns off or a computer takes over the storage. It doesn't wait
+-- long, so first say that this is no crash, and save the page.
+local exiting
+function PocketBook.onExit()
+    if exiting then return end
+    exiting = true
+    writeExitCode(0)
+    if UIManager then UIManager:flushSettings() end
+end
+
+function PocketBook:exit()
+    -- Exit code can be shoddy on some devices due to broken library dtors calling _exit(0) from os.exit(N)
+    -- As returned by UIManager:run() in reader.lua
+    writeExitCode(UIManager._exit_code)
 
     Generic.exit(self)
 end
@@ -471,7 +487,7 @@ end
 function PocketBook:isStartupScriptUpToDate()
     local md5 = require("ffi/MD5")
     -- Compare the hash of the *active* script to the *potential* one.
-    return md5.sumFile("/tmp/koreader.app") == md5.sumFile("../" .. app_name)
+    return md5.sumFile("/tmp/" .. app_name) == md5.sumFile("../" .. app_name)
 end
 
 function PocketBook:UIManagerReady(uimgr)
