@@ -493,7 +493,7 @@ function PocketBook:setEventHandlers(uimgr)
         UIManager:broadcastEvent(Event:new("Close"))
         UIManager:quit(0)
     end
-    require("ui/kaft/idlesleep").start(inkview) -- Kaft
+    require("ui/kaft/idlesleep").start(inkview, uimgr) -- Kaft
 end
 
 local function getBrowser()

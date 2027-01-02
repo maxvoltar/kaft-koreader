@@ -10,7 +10,6 @@ only the time chosen in Kaft counts.
 
 local Device = require("device")
 local PluginShare = require("pluginshare")
-local UIManager = require("ui/uimanager")
 local ffi = require("ffi")
 local logger = require("logger")
 local time = require("ui/time")
@@ -64,7 +63,8 @@ function IdleSleep.set(seconds)
     IdleSleep.restart()
 end
 
-function IdleSleep.start(lib)
+--- UIManager calls this while it loads itself, so it can't be required here.
+function IdleSleep.start(lib, UIManager)
     if not IdleSleep.supported() then return end
     pcall(ffi.cdef, [[
         void SetHardTimer(const char *name, void (*callback)(void), int ms);

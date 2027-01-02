@@ -33,7 +33,7 @@ describe("Kaft time to sleep on PocketBook", function()
             SetHardTimer = function(_name, _callback, ms) alarm = clock + ms / 1000 end,
             SetAutoPowerOff = function(on) off.power = on end,
             SetAutoKeylock = function(on) off.lock = on end,
-        })
+        }, UIManager)
     end)
     after_each(function()
         Device.isPocketBook, Device.canSuspend, Device.suspend = old.isPocketBook, old.canSuspend, old.suspend
